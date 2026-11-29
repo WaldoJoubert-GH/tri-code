@@ -430,7 +430,7 @@ function Box(props: { project?: Project }) {
   return (
     <div class="gtf pal">
       <div class="gin">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></svg>
+        <Icon name="search" size={14} />
         <input
           ref={(el) => { input = el; requestAnimationFrame(() => el.focus()); }}
           spellcheck={false}

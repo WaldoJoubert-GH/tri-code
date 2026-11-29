@@ -7,6 +7,7 @@ import changelog from "../../CHANGELOG.md?raw";
 import { renderMarkdown } from "../shared/text/markdown";
 import { Modal } from "../shared/ui/Modal";
 import { appVersion, checkForUpdates, installUpdate, updateReady, updateStatus } from "./updater";
+import { Icon } from "../shared/ui/lucide";
 import "./files.css";
 
 export const [aboutOpen, setAboutOpen] = createSignal(false);
@@ -41,7 +42,7 @@ export function AboutDialog() {
         <div class="about">
           <header>
             <span>tri-code <span class="ver">v{appVersion}</span></span>
-            <button aria-label="Close" onClick={() => setAboutOpen(false)}>×</button>
+            <button aria-label="Close" onClick={() => setAboutOpen(false)}><Icon name="x" size={14} /></button>
           </header>
           <div class="upd">
             <span>{statusText()}</span>

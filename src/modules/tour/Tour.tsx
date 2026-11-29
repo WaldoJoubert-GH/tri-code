@@ -13,6 +13,7 @@ import { flashHints, hintsShown } from "../../shared/keys/hints";
 import { runHotkey, tabMenuOpen, toggleTabMenu } from "../../shared/nav";
 import { modLabel } from "../../shared/keys/modkey";
 import { Modal } from "../../shared/ui/Modal";
+import { Icon } from "../../shared/ui/lucide";
 
 const [step, setStep] = createSignal(0);
 /** "tour" while walking the stops, "end" for the closing card. */
@@ -268,7 +269,7 @@ export function Tour() {
             <div class="tn">{step() + 1} of {STOPS.length}</div>
             <h4>{stop().title}</h4>
             <p>{stop().body()}</p>
-            <div class="try" classList={{ did: did() }}>{did() ? "✓ That's it" : <>Try it: {stop().try.label(sample()!)}</>}</div>
+            <div class="try" classList={{ did: did() }}>{did() ? <><Icon name="check" size={13} /> That's it</> : <>Try it: {stop().try.label(sample()!)}</>}</div>
             <div class="row">
               <button class="g-btn quiet" onClick={finish}>Skip tour</button>
               <span class="grow" />

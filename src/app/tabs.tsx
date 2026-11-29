@@ -25,9 +25,9 @@ import { Caps, HoldFace, KeyList } from "../shared/keys/Keys";
 import { hintsShown, holdMenuShown } from "../shared/keys/hints";
 import { type TabMenuAt, closeTabMenu, tabMenu, tabMenuOpen, toggleTabMenu } from "../shared/nav";
 
-/** Glyphs of the windows that aren't terminals (those show their agent's icon). */
+/** Lucide icons of the windows that aren't terminals (those show their agent's icon); the palette's New commands use the same. */
 const GLYPH: Record<Exclude<TabKind, "term">, string> = {
-  browser: "◎", issues: "☑", editor: "▤", git: "±", agents: "⚙", db: "⛁", docker: "▣", monitor: "▥", news: "◉", calc: "=",
+  browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss", calc: "calculator",
 };
 
 /** The panels the New window menu offers under the agents, with the key that also opens one. */
@@ -47,12 +47,12 @@ const PANELS: { kind: Exclude<TabKind, "term">; /** The Keymap action that also 
 /** What the strip shows for a window. An editor is named by the file it shows. */
 const label = (t: Tab) => (t.kind === "editor" ? (t.path ?? "").split("/").pop() || "editor" : tabName(t));
 
-/** A window's glyph: its agent's lucide icon for a terminal or web app, else the kind's glyph. */
+/** A window's glyph: its agent's lucide icon for a terminal or web app, else the kind's. */
 function Glyph(props: { tab: Tab }) {
   const agentIcon = () => agentOf(props.tab)?.icon ?? (props.tab.kind === "term" ? "square-terminal" : "globe");
   return (
     <Show when={props.tab.kind !== "term" && !props.tab.agent} fallback={<Icon name={agentIcon()} size={13} class="glyph" />}>
-      <span class="glyph" aria-hidden="true">{GLYPH[props.tab.kind as Exclude<TabKind, "term">]}</span>
+      <Icon name={GLYPH[props.tab.kind as Exclude<TabKind, "term">]} size={13} class="glyph" />
     </Show>
   );
 }
@@ -122,7 +122,7 @@ export function TabMenu() {
                       newPanel(p, k.kind);
                     }}
                   >
-                    <span class="mslot"><HoldFace id={k.key}><span class="glyph" aria-hidden="true">{GLYPH[k.kind]}</span></HoldFace></span>
+                    <span class="mslot"><HoldFace id={k.key}><span class="glyph" aria-hidden="true"><Icon name={GLYPH[k.kind]} size={15} /></span></HoldFace></span>
                     {k.kind === "agents" ? "commands" : k.kind === "db" ? "database" : k.kind}
                     <Show when={!hintsShown()}><Caps id={k.key} /></Show>
                   </button>

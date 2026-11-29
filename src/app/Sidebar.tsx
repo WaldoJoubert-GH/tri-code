@@ -235,7 +235,7 @@ export default function Sidebar() {
           <HoldFace id={stepKey(w)} when={!shelf}>
             {w.parent ? tileLabel(w) : shelvedRepo ? <IconFace project={w} /> : <Icon name="git-branch" size={12} />}
             <Show when={labelOf(w).mark}>
-              {(m) => <span class={`mark ${m()}`} title={m() === "named" ? "Named" : "Repos are on different branches"}>{m() === "named" ? "◆" : "≠"}</span>}
+              {(m) => <span class={`mark ${m()}`} title={m() === "named" ? "Named" : "Repos are on different branches"}><Icon name={m() === "named" ? "diamond" : "equal-not"} size={8} class={m() === "named" ? "fill" : ""} /></span>}
             </Show>
             {/* The collapsed rail has no room for the row's shield: it rides the tile's corner there. */}
             <Show when={sandboxOf(w)}>
@@ -275,7 +275,7 @@ export default function Sidebar() {
             title={w.copy ? "Finish: copy the changes back and delete the copy" : "Remove worktree"}
             aria-label={`${w.copy ? "Finish" : "Remove worktree"} ${labelOf(w).text}`}
             onClick={(e) => (e.stopPropagation(), void removeWorktree(w))}
-          >×</button>
+          ><Icon name="x" size={12} /></button>
         </Show>
       </div>
     );
@@ -428,8 +428,8 @@ export default function Sidebar() {
                   <Icon name={envLocked(host) ? "lock" : "lock-open"} size={12} />
                 </button>
               </Show>
-              <button class="env-add" title={`Open a project on ${host}`} aria-label={`Open a project on ${host}`} onClick={() => openProjectDialog(host)}>+</button>
-              <button class="env-x" title="Remove environment" aria-label={`Remove environment ${host}`} onClick={() => removeEnv(host)}>×</button>
+              <button class="env-add" title={`Open a project on ${host}`} aria-label={`Open a project on ${host}`} onClick={() => openProjectDialog(host)}><Icon name="plus" size={12} /></button>
+              <button class="env-x" title="Remove environment" aria-label={`Remove environment ${host}`} onClick={() => removeEnv(host)}><Icon name="x" size={12} /></button>
             </h2>
             </Show>
             <For
@@ -519,9 +519,9 @@ export default function Sidebar() {
                       openAppearance(e.currentTarget, p.id);
                     }}
                   >
-                    ◐
+                    <Icon name="palette" size={12} />
                   </button>
-                  <button class="x" title="Remove project" aria-label={`Remove ${p.name}`} onClick={(e) => (e.stopPropagation(), remove(p))}>×</button>
+                  <button class="x" title="Remove project" aria-label={`Remove ${p.name}`} onClick={(e) => (e.stopPropagation(), remove(p))}><Icon name="x" size={12} /></button>
                 </div>
                 <Show when={hasRows(p)}>
                   {/* Every checkout of the repo, the repo's own folder first: one row each, open or
@@ -535,7 +535,7 @@ export default function Sidebar() {
                           <span class="wtile"><Icon name="folder-x" size={11} /></span>
                           <span class="bn">{l.label}</span>
                           <span class="sub">not in git</span>
-                          <button class="x" title="Delete this folder" aria-label={`Delete ${l.label}`} onClick={(e) => (e.stopPropagation(), void endLeftover(l))}>×</button>
+                          <button class="x" title="Delete this folder" aria-label={`Delete ${l.label}`} onClick={(e) => (e.stopPropagation(), void endLeftover(l))}><Icon name="x" size={12} /></button>
                         </div>
                       )}
                     </For>

@@ -83,7 +83,7 @@ export function OpenProjectDialog() {
           <div class="open-dlg">
             <header>
               <span>Open project</span>
-              <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeOpenProject}>×</button>
+              <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeOpenProject}><Icon name="x" size={14} /></button>
             </header>
             <nav>
               <div class="mt">Environments</div>
@@ -558,7 +558,7 @@ export function FolderPicker(props: {
             <For each={shown()} fallback={<div class="note">{q() && !isPath() ? `No folder matches “${q()}”` : isPath() ? <><Key k="Enter" /> jumps to that path</> : "No subfolders"}</div>}>
               {(d, i) => (
                 <div class="row" classList={{ sel: i() === sel(), ws: d.ws }} onClick={() => enter(d)} onMouseMove={() => setSel(i())}>
-                  <span class="ic">{d.ws ? <Icon name="braces" size={11} /> : "▸"}</span>
+                  <span class="ic">{d.ws ? <Icon name="braces" size={11} /> : <Icon name="chevron-right" size={11} />}</span>
                   <span class="nm">{d.name}</span>
                   <Show when={isRepo(d.name) && !d.ws}><span class="git">git</span></Show>
                   <Show when={d.ws}><span class="git" title="A VS Code workspace: opens the folder it is in">workspace</span></Show>

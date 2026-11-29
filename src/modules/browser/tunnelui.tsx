@@ -202,7 +202,7 @@ export function RemoteStart(props: { project: Project; onOpen: (url: string) => 
       <section>
         <h4>
           <Icon name="server" size={12} /> Listening on {env()}
-          <button class="link" onClick={() => refetch()} disabled={ports.loading}>{ports.loading ? "scanning…" : "↻ Rescan"}</button>
+          <button class="link" onClick={() => refetch()} disabled={ports.loading}>{ports.loading ? "scanning…" : <><Icon name="refresh-cw" size={11} /> Rescan</>}</button>
         </h4>
         <Show when={!ports.error} fallback={<span class="dim">Couldn't list ports on {env()}: {String(ports.error)}</span>}>
           <Show when={ports.loading || ports()?.length} fallback={<span class="dim">Nothing of yours is listening on {env()}. Start a dev server in a terminal and rescan.</span>}>

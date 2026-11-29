@@ -70,7 +70,7 @@ function Dialog(props: { project: Project; link?: LinkedFolder }) {
       <div class="wt-dlg link-dlg" ref={box}>
         <header>
           <span><Icon name="folder-symlink" size={14} />{props.link ? `Change the folder ${props.link.name} shows` : `Link a folder to ${p.name}`}</span>
-          <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeLinkDialog}>×</button>
+          <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeLinkDialog}><Icon name="x" size={14} /></button>
         </header>
         <div class="lbody">
           <Show when={remote}>

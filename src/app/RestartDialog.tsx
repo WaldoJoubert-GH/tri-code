@@ -33,7 +33,7 @@ export function RestartDialog() {
                   <Icon name="triangle-alert" size={14} />
                   Restart to update to {u().version}?
                 </span>
-                <button type="button" title="Close (Esc)" aria-label="Close" onClick={cancelRestart}>×</button>
+                <button type="button" title="Close (Esc)" aria-label="Close" onClick={cancelRestart}><Icon name="x" size={14} /></button>
               </header>
               <div class="body">
                 <p>

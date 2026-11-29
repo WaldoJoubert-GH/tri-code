@@ -251,7 +251,7 @@ function SavedLogins(props: { profile: Profile }) {
               <div class="pf-login">
                 <span class="site">{l.origin.replace(/^https?:\/\//, "")}</span>
                 <span class="user">{l.user || "(no username)"}</span>
-                <button type="button" title="Remove this saved password" aria-label="Remove" onClick={() => void forget(l.origin, l.user)}>×</button>
+                <button type="button" title="Remove this saved password" aria-label="Remove" onClick={() => void forget(l.origin, l.user)}><Icon name="x" size={13} /></button>
               </div>
             )}
           </For>

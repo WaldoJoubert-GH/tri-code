@@ -100,7 +100,7 @@ function FontRow(props: { kind: FontKind; name: string; fonts: string[] | null; 
           <option value="">Default</option>
           <For each={options()}>{(f) => <option value={f} selected={f === saved()}>{f}</option>}</For>
         </select>
-        <button type="button" class="reset" title="Back to the default" aria-label={`Reset ${props.name} font`} disabled={!saved()} onClick={() => setFont(props.kind, undefined)}>↺</button>
+        <button type="button" class="reset" title="Back to the default" aria-label={`Reset ${props.name} font`} disabled={!saved()} onClick={() => setFont(props.kind, undefined)}><Icon name="rotate-ccw" size={13} /></button>
       </label>
       <Show when={fontMissing(saved(), props.installed)}>
         <p class="font-missing">{saved()} isn't installed here, so the default is showing. It comes back when the font does.</p>
@@ -163,7 +163,7 @@ function FileIconsSection() {
         <For each={ICON_SAMPLE}>
           {([name, dir, open, depth]) => (
             <div class="frow" classList={{ dir }} style={{ "padding-left": `${6 + depth * 12}px` }}>
-              <span class="fchev">{dir ? (open ? "▾" : "▸") : ""}</span>
+              <span class="fchev">{dir ? <Icon name={open ? "chevron-down" : "chevron-right"} size={12} /> : ""}</span>
               <FileIcon name={name} dir={dir} open={open} />
               <span class="fname">{name}</span>
             </div>
@@ -243,7 +243,7 @@ function FilesPage() {
           onChange={(e) => setSkipFolders(e.currentTarget.value.split(/[,\s]+/))}
         />
         <Show when={app.settings.skipFolders}>
-          <button type="button" class="reset" title="Back to the default list" onClick={() => setSkipFolders(undefined)}>↺</button>
+          <button type="button" class="reset" title="Back to the default list" onClick={() => setSkipFolders(undefined)}><Icon name="rotate-ccw" size={13} /></button>
         </Show>
       </label>
       <p class="note">Folder names, separated by commas or spaces, that Go to File never looks in, gitignored or not. <code>.git</code> is always skipped. Takes effect the next time the box opens.</p>
@@ -267,10 +267,10 @@ function FilesPage() {
       <div class="row">
         Layout
         <span class="set-seg" role="radiogroup" aria-label="Diff layout">
-          <For each={[["unified", "☰ Unified", "Stacked: removed lines above the added ones"], ["split", "▥ Split", "Side by side: before on the left, after on the right"]] as const}>
-            {([m, label, title]) => (
+          <For each={[["unified", "rows-2", "Unified", "Stacked: removed lines above the added ones"], ["split", "columns-2", "Split", "Side by side: before on the left, after on the right"]] as const}>
+            {([m, icon, label, title]) => (
               <button type="button" role="radio" aria-checked={(app.settings.diffMode ?? "split") === m} title={title} onClick={() => setDiffDefault(m)}>
-                {label}
+                <Icon name={icon} size={13} /> {label}
               </button>
             )}
           </For>
@@ -351,11 +351,11 @@ function SignalsPage() {
               value={app.settings.signalColors?.[s.key] ?? signalThemeColor(s.key)}
               onInput={(e) => pick(s.key, e.currentTarget.value)}
             />
-            <button type="button" class="reset" title="Back to the theme's colour" disabled={!app.settings.signalColors?.[s.key]} onClick={() => pick(s.key, undefined)}>↺</button>
+            <button type="button" class="reset" title="Back to the theme's colour" disabled={!app.settings.signalColors?.[s.key]} onClick={() => pick(s.key, undefined)}><Icon name="rotate-ccw" size={13} /></button>
           </label>
         )}
       </For>
-      <p class="note">Used by the project and workspace badges, the tabs, the status line, window borders and the agent chip. Working is blue; the others follow the theme. A colour you pick is kept in light and dark; ↺ goes back to the theme's.</p>
+      <p class="note">Used by the project and workspace badges, the tabs, the status line, window borders and the agent chip. Working is blue; the others follow the theme. A colour you pick is kept in light and dark; its reset button goes back to the theme's.</p>
     </>
   );
 }
@@ -381,7 +381,7 @@ function GitPage() {
               value={app.settings.gitColors?.[c.key] ?? themeColor(c.key)}
               onInput={(e) => setGitColor(c.key, e.currentTarget.value)}
             />
-            <button type="button" class="reset" title="Back to the theme's colour" disabled={!app.settings.gitColors?.[c.key]} onClick={() => setGitColor(c.key, undefined)}>↺</button>
+            <button type="button" class="reset" title="Back to the theme's colour" disabled={!app.settings.gitColors?.[c.key]} onClick={() => setGitColor(c.key, undefined)}><Icon name="rotate-ccw" size={13} /></button>
           </label>
         )}
       </For>
@@ -389,7 +389,7 @@ function GitPage() {
         Diff line highlight
         <input type="range" min="0" max="60" step="2" value={String(app.settings.gitTint ?? GIT_TINT)} onInput={(e) => setGitTint(+e.currentTarget.value)} />
         <span class="val">{app.settings.gitTint ?? GIT_TINT}%</span>
-        <button type="button" class="reset" title="Back to the default" disabled={app.settings.gitTint === undefined} onClick={() => setGitTint(undefined)}>↺</button>
+        <button type="button" class="reset" title="Back to the default" disabled={app.settings.gitTint === undefined} onClick={() => setGitTint(undefined)}><Icon name="rotate-ccw" size={13} /></button>
       </label>
       <div class="git-preview" aria-hidden="true">
         <For each={[["", 41, 41, "export function togglePin(id: string) {"], ["d", 42, "", "  edit(id, (p) => { p.pinned = !p.pinned; });"], ["a", "", 42, "  edit(id, (p) => (p.pinned = !p.pinned));"], ["", 43, 43, "}"]] as const}>
@@ -400,7 +400,7 @@ function GitPage() {
           )}
         </For>
       </div>
-      <p class="note">Used by the git window, diffs, the file tree's status marks and the status line. A colour you pick is kept in light and dark; ↺ goes back to the theme's.</p>
+      <p class="note">Used by the git window, diffs, the file tree's status marks and the status line. A colour you pick is kept in light and dark; its reset button goes back to the theme's.</p>
       <h4>Worktrees</h4>
       <label class="row wt-agent">
         New worktree opens
@@ -408,7 +408,7 @@ function GitPage() {
           <For each={app.agents}>{(a) => <option value={a.id}>{a.name || "untitled"}</option>}</For>
           <option value="">nothing</option>
         </select>
-        <button type="button" class="reset" title="Back to the first agent with a command" disabled={app.settings.worktreeAgent === undefined} onClick={() => setWorktreeAgent(undefined)}>↺</button>
+        <button type="button" class="reset" title="Back to the first agent with a command" disabled={app.settings.worktreeAgent === undefined} onClick={() => setWorktreeAgent(undefined)}><Icon name="rotate-ccw" size={13} /></button>
       </label>
       <p class="note">The command the New worktree dialog starts with under “and open”; you can pick more there.</p>
       <h4>Drafts</h4>
@@ -424,7 +424,7 @@ function GitPage() {
                 value={app.settings.draftCommands?.[d.kind] ?? DRAFT_COMMAND}
                 onChange={(e) => setDraftCommand(d.kind, e.currentTarget.value)}
               />
-              <button type="button" class="reset" title={`Back to ${DRAFT_COMMAND}`} disabled={app.settings.draftCommands?.[d.kind] === undefined} onClick={() => setDraftCommand(d.kind, undefined)}>↺</button>
+              <button type="button" class="reset" title={`Back to ${DRAFT_COMMAND}`} disabled={app.settings.draftCommands?.[d.kind] === undefined} onClick={() => setDraftCommand(d.kind, undefined)}><Icon name="rotate-ccw" size={13} /></button>
             </label>
             <ul class="draft-eg">
               <For each={d.examples}>{(e) => <li>{e}</li>}</For>
@@ -559,7 +559,7 @@ export function SettingsDialog() {
           <div class="settings-dlg">
             <header>
               Settings <span>every project</span>
-              <button type="button" class="x" title="Close (Esc)" aria-label="Close" onClick={closeSettings}>×</button>
+              <button type="button" class="x" title="Close (Esc)" aria-label="Close" onClick={closeSettings}><Icon name="x" size={14} /></button>
             </header>
             <nav aria-label="Settings pages">
               <For each={PAGES.filter((o) => pageShown(o.page))}>

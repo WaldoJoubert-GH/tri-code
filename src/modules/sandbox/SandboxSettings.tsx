@@ -15,6 +15,7 @@ import {
 import { flash } from "../../shared/ui/ui";
 import { closeSettings } from "../../shared/nav";
 import { isEnter } from "../../shared/ui/enterkey";
+import { Icon } from "../../shared/ui/lucide";
 
 const windows = /Windows/i.test(navigator.userAgent);
 const mac = /Mac/i.test(navigator.userAgent);
@@ -249,7 +250,7 @@ function SignIns(props: { host: string; busy: boolean; change: Change }) {
             }
           >
             <span class="sbx-tag ok">signed in</span>
-            <button type="button" class="sbx-x" title="Sign out of every sandbox (sbx secret rm anthropic)" aria-label="Sign out" disabled={props.busy} onClick={() => void props.change(signOutClaude(props.host))}>×</button>
+            <button type="button" class="sbx-x" title="Sign out of every sandbox (sbx secret rm anthropic)" aria-label="Sign out" disabled={props.busy} onClick={() => void props.change(signOutClaude(props.host))}><Icon name="x" size={13} /></button>
           </Show>
         </div>
         <div class="sbx-item">
@@ -289,7 +290,7 @@ function KeyList(props: { host: string; secrets: Secret[]; busy: boolean; change
                 <span class="sub">{s.shown || "stored"}</span>
               </div>
               <span class="sbx-tag">{s.scope.replace(/[()]/g, "")}</span>
-              <button type="button" class="sbx-x" title={`sbx secret rm ${s.service}`} aria-label={`Remove ${serviceLabel(s.service)}`} disabled={props.busy} onClick={() => void props.change(removeSecret(props.host, s.service))}>×</button>
+              <button type="button" class="sbx-x" title={`sbx secret rm ${s.service}`} aria-label={`Remove ${serviceLabel(s.service)}`} disabled={props.busy} onClick={() => void props.change(removeSecret(props.host, s.service))}><Icon name="x" size={13} /></button>
             </div>
           )}
         </For>
@@ -350,7 +351,7 @@ function Network(props: { host: string; rules: Rule[]; blocked: Blocked[]; busy:
             <div class="sbx-item">
               <span class={`sbx-tag ${r.decision === "allow" ? "ok" : "bad"}`}>{r.decision === "allow" ? "allowed" : "denied"}</span>
               <div class="grow"><code>{r.resources.join(", ")}</code><Show when={r.scope !== "global"}><span class="sub">{r.scope}</span></Show></div>
-              <button type="button" class="sbx-x" title="sbx policy rm network" aria-label="Remove rule" disabled={props.busy || !r.id} onClick={() => void props.change(removeRule(props.host, r.id))}>×</button>
+              <button type="button" class="sbx-x" title="sbx policy rm network" aria-label="Remove rule" disabled={props.busy || !r.id} onClick={() => void props.change(removeRule(props.host, r.id))}><Icon name="x" size={13} /></button>
             </div>
           )}
         </For>

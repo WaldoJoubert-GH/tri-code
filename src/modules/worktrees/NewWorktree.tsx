@@ -137,7 +137,7 @@ export function NewWorktreeDialog() {
             <div class="wt-dlg wide">
               <header>
                 <span><Icon name="git-branch-plus" size={14} /> New worktree · {repo.name}</span>
-                <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeNewWorktree}>×</button>
+                <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeNewWorktree}><Icon name="x" size={14} /></button>
               </header>
               <div class="cols">
                 <div class="body">

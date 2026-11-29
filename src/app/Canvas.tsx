@@ -557,14 +557,14 @@ export default function Canvas(props: { project: Project }) {
                       </Show>
                     </TabIcon>
                     <span>{pageTitle(pg)}</span>
-                    <button title="Close tab" onClick={(e) => { e.stopPropagation(); closeTabPage(pg.id); }}>×</button>
+                    <button title="Close tab" onClick={(e) => { e.stopPropagation(); closeTabPage(pg.id); }}><Icon name="x" size={12} /></button>
                   </div>
                 )}
               </For>
             </div>
           </Show>
           <Show when={isBrowser}>
-            <button class="newtab" title="New tab" onClick={newPage}>+</button>
+            <button class="newtab" title="New tab" onClick={newPage}><Icon name="plus" size={14} /></button>
           </Show>
           <Show when={appBar()}>
             <button title={showAddr() ? "Hide the address bar" : "Show the address bar"} onClick={() => setShowAddr(!showAddr())}>
@@ -597,7 +597,7 @@ export default function Canvas(props: { project: Project }) {
             title={withKey("Minimise", "minimise")}
             onClick={() => minimiseTab(props.project.id, id)}
           >
-            <span class="g">–</span>
+            <span class="g"><Icon name="minus" size={13} /></span>
             <Show when={hinting()}><HintCaps id="minimise" /></Show>
           </button>
           <button
@@ -606,7 +606,7 @@ export default function Canvas(props: { project: Project }) {
             title={withKey("Maximize", "maximize")}
             onClick={doMax}
           >
-            <span class="g">▢</span>
+            <span class="g"><Icon name="square" size={11} /></span>
             <Show when={hinting()}><HintCaps id="maximize" /></Show>
           </button>
           <button
@@ -615,7 +615,7 @@ export default function Canvas(props: { project: Project }) {
             title={withKey("Close", "close")}
             onClick={() => requestClose(props.project.id, id)}
           >
-            <span class="g">×</span>
+            <span class="g"><Icon name="x" size={13} /></span>
             <Show when={hinting()}><HintCaps id="close" /></Show>
           </button>
           <Show when={bare()}>{loadBar()}</Show>
@@ -623,9 +623,9 @@ export default function Canvas(props: { project: Project }) {
         {isBrowser ? (
           <>
             <div class="nav" hidden={bare()}>
-              <button title="Back" onClick={() => browserBack(pageId())}>←</button>
-              <button title="Forward" onClick={() => browserForward(pageId())}>→</button>
-              <button title="Reload" onClick={() => browserReload(pageId())}>↻</button>
+              <button title="Back" onClick={() => browserBack(pageId())}><Icon name="arrow-left" size={14} /></button>
+              <button title="Forward" onClick={() => browserForward(pageId())}><Icon name="arrow-right" size={14} /></button>
+              <button title="Reload" onClick={() => browserReload(pageId())}><Icon name="rotate-cw" size={14} /></button>
               <span class="addr" classList={{ tunnelled: isRemote(props.project) && !blank() && (here() || !!fwdOfPage(pageId())) }}>
                 <TunnelChip project={props.project} pageId={pageId()} here={here() && !blank()} openExternal={() => openExternalIn(props.project, url(), here())} />
                 <input
@@ -645,7 +645,7 @@ export default function Canvas(props: { project: Project }) {
                   title={withKey(isFav() ? "Edit favourite" : "Favourite this page", "favourite")}
                   onClick={star}
                 >
-                  {isFav() ? "★" : "☆"}
+                  <Icon name="star" size={14} class={isFav() ? "fill" : ""} />
                 </button>
               </span>
               <Show when={nativeBrowsers && !blank()}>
@@ -672,7 +672,7 @@ export default function Canvas(props: { project: Project }) {
               <Show when={nativeBrowsers}>
                 <DownloadButton tabId={id} />
               </Show>
-              <button title="Open in system browser" onClick={() => openExternalIn(props.project, url(), here())}>↗</button>
+              <button title="Open in system browser" onClick={() => openExternalIn(props.project, url(), here())}><Icon name="external-link" size={14} /></button>
               <Show when={!bare()}>{loadBar()}</Show>
             </div>
             <Show when={passwordPrompts[pageId()]}>

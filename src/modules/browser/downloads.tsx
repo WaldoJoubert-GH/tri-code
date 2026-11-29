@@ -189,7 +189,7 @@ export function DownloadBar(props: { tabId: string }) {
             </Show>
           </span>
           <Show when={d().state !== "running"}>
-            <button class="x" title="Close" onClick={() => setDismissed(props.tabId, d().id)}>×</button>
+            <button class="x" title="Close" onClick={() => setDismissed(props.tabId, d().id)}><Icon name="x" size={13} /></button>
           </Show>
           <Show when={d().state === "running"}>
             <span class="prog" classList={{ spin: !d().total }} style={{ width: d().total ? `${(d().received / d().total) * 100}%` : undefined }} />

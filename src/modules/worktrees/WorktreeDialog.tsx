@@ -66,7 +66,7 @@ function Dialog(props: { w: Project; action: WorktreeAction }) {
             <Icon name={props.action === "next" ? "git-branch-plus" : props.action === "finish" ? "trash-2" : "pencil"} size={14} />
             {title()} · {labelOf(props.w).text}
           </span>
-          <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeWorktreeDialog}>×</button>
+          <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeWorktreeDialog}><Icon name="x" size={14} /></button>
         </header>
         <div class="body">
           <Show when={props.action === "rename"}>

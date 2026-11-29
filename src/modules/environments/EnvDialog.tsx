@@ -216,7 +216,7 @@ function EnvForm(props: { host?: string; onAdded?: (host: string) => void }) {
     <form class="env-dlg" onSubmit={(e) => (e.preventDefault(), save())}>
       <header>
         <span>{original ? "Edit environment" : "New environment"}</span>
-        <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeEnvDialog}>×</button>
+        <button type="button" title="Close (Esc)" aria-label="Close" onClick={closeEnvDialog}><Icon name="x" size={14} /></button>
       </header>
       <div class="body">
         <div class="env-kind" role="group" aria-label="Kind">

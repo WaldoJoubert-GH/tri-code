@@ -262,13 +262,13 @@ function Toolbar() {
             <div class="sep" />
             <div class="seg" role="group" aria-label="Tiling layout">
               <button aria-label="Main + stack" aria-pressed={space(p).layout === "master"} title={withKey("Main + stack", "layout")} onClick={() => setLayout(p.id, "master")}>
-                <HoldFace id="layout" when={space(p).layout === "master"}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="6.5" height="11" rx="1.2" /><rect x="9.5" y="2.5" width="5" height="5" rx="1.2" /><rect x="9.5" y="8.5" width="5" height="5" rx="1.2" /></svg></HoldFace>
+                <HoldFace id="layout" when={space(p).layout === "master"}><Icon name="layout-panel-left" size={14} /></HoldFace>
               </button>
               <button aria-label="Grid" aria-pressed={space(p).layout === "grid"} title={withKey("Grid", "layout")} onClick={() => setLayout(p.id, "grid")}>
-                <HoldFace id="layout" when={space(p).layout === "grid"}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="6" height="5" rx="1.2" /><rect x="9" y="2.5" width="5.5" height="5" rx="1.2" /><rect x="1.5" y="8.5" width="6" height="5" rx="1.2" /><rect x="9" y="8.5" width="5.5" height="5" rx="1.2" /></svg></HoldFace>
+                <HoldFace id="layout" when={space(p).layout === "grid"}><Icon name="layout-grid" size={14} /></HoldFace>
               </button>
               <button aria-label="Mono (centered column)" aria-pressed={space(p).layout === "mono"} title={withKey("Mono", "layout")} onClick={() => setLayout(p.id, "mono")}>
-                <HoldFace id="layout" when={space(p).layout === "mono"}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="3.5" height="11" rx="1.2" opacity=".4" /><rect x="11" y="2.5" width="3.5" height="11" rx="1.2" opacity=".4" /><rect x="5.75" y="2.5" width="4.5" height="11" rx="1.2" /></svg></HoldFace>
+                <HoldFace id="layout" when={space(p).layout === "mono"}><Icon name="columns-3" size={14} /></HoldFace>
               </button>
             </div>
             <div class="sep" />
@@ -286,7 +286,7 @@ function Toolbar() {
         onClick={togglePalette}
       >
         <Show when={activeProject()}>
-          <HoldFace id="palette"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></svg></HoldFace>
+          <HoldFace id="palette"><Icon name="search" size={14} /></HoldFace>
           <span class="wp"><bdi>{where()}</bdi></span>
           <Caps id="palette" class="hover-caps" />
         </Show>

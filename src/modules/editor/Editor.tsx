@@ -41,6 +41,7 @@ import { asProject, hostAt, linkAt, relIn, rootAt, within } from "../../shared/l
 import { redo, undo } from "@codemirror/commands";
 import "../../app/files.css";
 import { ctrlName } from "../../shared/keys/modkey";
+import { Icon } from "../../shared/ui/lucide";
 
 /** What Preview shows: rendered Markdown, HTML or SVG, or a CSV as a table (Table mode). */
 type Preview = "md" | "html" | "svg" | "csv";
@@ -575,12 +576,12 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
           <button class="ehunk" title="Previous hunk (P)" disabled={!patchHunks().length} onClick={() => diffEl && stepHunk(diffEl, -1)}>⌃</button>
           <button class="ehunk" title="Next hunk (N)" disabled={!patchHunks().length} onClick={() => diffEl && stepHunk(diffEl, 1)}>⌄</button>
           <div class="seg" role="group" aria-label="Diff orientation">
-            <button aria-pressed={diffMode() === "unified"} title="A stacked diff" onClick={() => setDiffMode("unified")}>☰<span class="lbl"> Unified</span></button>
+            <button aria-pressed={diffMode() === "unified"} title="A stacked diff" onClick={() => setDiffMode("unified")}><Icon name="rows-2" size={13} /><span class="lbl">Unified</span></button>
             <button
               aria-pressed={diffMode() === "split"}
               title={wantedMode() === "split" && diffMode() === "unified" ? "Split needs about 660px: this pane shows unified" : "Side by side"}
               onClick={() => setDiffMode("split")}
-            >▥<span class="lbl"> Split</span></button>
+            ><Icon name="columns-2" size={13} /><span class="lbl">Split</span></button>
           </div>
         </div>
         <DiffView
@@ -736,7 +737,7 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
       <div class="edmain" ref={(el) => (mainEl = el)}>
         <div class="ftabs" role="tablist">
           <button class="ftree-tg" title={tree() ? "Hide the file tree" : "Show the file tree"} aria-pressed={tree()} onClick={() => setTree(!tree())}>
-            ▤
+            <Icon name="panel-left" size={14} />
           </button>
           <For each={files()}>
             {(f) => (
@@ -760,7 +761,7 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
                   aria-label={`Close ${f}`}
                   onClick={(e) => (e.stopPropagation(), closeFile(f))}
                 >
-                  <span class="dot">●</span><span class="x">✕</span>
+                  <span class="dot"><Icon name="circle" size={8} class="fill" /></span><span class="x"><Icon name="x" size={12} /></span>
                 </button>
               </span>
             )}
@@ -813,7 +814,7 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
             <Show when={isDirty(path())}>
               <button class="fsave" title={`Save (${ctrlName}+S)`} onClick={() => void save(path())}>Save</button>
             </Show>
-            <button title={isDirty(path()) ? "Reload (discards changes)" : "Reload"} onClick={reload}>⟳</button>
+            <button title={isDirty(path()) ? "Reload (discards changes)" : "Reload"} onClick={reload}><Icon name="refresh-cw" size={13} /></button>
           </div>
         </Show>
         <Show when={offer()}>

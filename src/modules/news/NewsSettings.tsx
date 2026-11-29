@@ -6,6 +6,7 @@ import { app } from "../../shared/state/state";
 import { feeds, newTopic, removeTopic, renameTopic, resetTopics, shiftTopic, topics } from "./news";
 import { Caps } from "../../shared/keys/Keys";
 import { isEnter } from "../../shared/ui/enterkey";
+import { Icon } from "../../shared/ui/lucide";
 
 export function NewsPage() {
   const [draft, setDraft] = createSignal("");
@@ -41,8 +42,8 @@ export function NewsPage() {
                 }}
               />
               <span class="nw-topic-n">{count(t) === 1 ? "1 feed" : `${count(t)} feeds`}</span>
-              <button type="button" title="Up" aria-label={`Move ${t} up`} disabled={i() === 0} onClick={() => shiftTopic(t, -1)}>↑</button>
-              <button type="button" title="Down" aria-label={`Move ${t} down`} disabled={i() === topics().length - 1} onClick={() => shiftTopic(t, 1)}>↓</button>
+              <button type="button" title="Up" aria-label={`Move ${t} up`} disabled={i() === 0} onClick={() => shiftTopic(t, -1)}><Icon name="arrow-up" size={13} /></button>
+              <button type="button" title="Down" aria-label={`Move ${t} down`} disabled={i() === topics().length - 1} onClick={() => shiftTopic(t, 1)}><Icon name="arrow-down" size={13} /></button>
               <button
                 type="button"
                 title={count(t) ? `Remove; its feeds move to ${topics().find((x) => x !== t)}` : "Remove"}
@@ -50,7 +51,7 @@ export function NewsPage() {
                 disabled={topics().length === 1}
                 onClick={() => removeTopic(t)}
               >
-                ×
+                <Icon name="x" size={13} />
               </button>
             </li>
           )}
@@ -60,7 +61,7 @@ export function NewsPage() {
         <input placeholder="New topic" value={draft()} spellcheck={false} onInput={(e) => setDraft(e.currentTarget.value)} />
         <button type="submit" disabled={!draft().trim() || topics().includes(draft().trim())}>Add</button>
         <Show when={app.newsTopics}>
-          <button type="button" class="reset" title="Back to World, Local, Tech, Business, Science, Other" onClick={resetTopics}>↺</button>
+          <button type="button" class="reset" title="Back to World, Local, Tech, Business, Science, Other" onClick={resetTopics}><Icon name="rotate-ccw" size={13} /></button>
         </Show>
       </form>
     </>

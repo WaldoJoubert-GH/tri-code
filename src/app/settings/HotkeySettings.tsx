@@ -13,6 +13,7 @@ import {
 import { offeredTogether, recording, scopeLabel, setRecording } from "../../modules/agents";
 import { flash } from "../../shared/ui/ui";
 import { Key, KeyList } from "../../shared/keys/Keys";
+import { Icon } from "../../shared/ui/lucide";
 
 const MODIFIERS = new Set(["Alt", "Shift", "Control", "Meta", "AltGraph", "OS"]);
 const GROUPS = ["Focus", "Arrange", "Project", "Windows and links", "Signals", "Media", "Commands", "Editor", "Browser", "Text"];
@@ -135,7 +136,7 @@ function KeySlot(props: { row: Row; i: number; add?: boolean }) {
           when={chord()}
           fallback={
             props.add
-              ? <button type="button" class="hk-add" title="Add another key" onClick={start}>+</button>
+              ? <button type="button" class="hk-add" title="Add another key" onClick={start}><Icon name="plus" size={13} /></button>
               : <button type="button" class="hk none" title="Click to add a hotkey" onClick={start}><span>no hotkey</span></button>
           }
         >
@@ -202,7 +203,7 @@ function KeyRow(props: { row: Row }) {
         <span class="txt">{r().desc}<Show when={r().kind === "agent"}> <small>command</small></Show></span>
         <Show when={r().changed}>
           <i class="hk-changed" title="Changed" />
-          <button type="button" class="hk-reset" title={`Back to ${keysText(def())}`} onClick={() => { setClash(null); setKeys(r().id, def()); }}>↺</button>
+          <button type="button" class="hk-reset" title={`Back to ${keysText(def())}`} onClick={() => { setClash(null); setKeys(r().id, def()); }}><Icon name="rotate-ccw" size={13} /></button>
         </Show>
       </dd>
       <Show when={isClash() && clash()}>{(c) => <ClashNote c={c()} />}</Show>

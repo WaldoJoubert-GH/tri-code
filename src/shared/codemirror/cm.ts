@@ -24,6 +24,7 @@ import { isKey, keysOf, sameChord, setEditorKeys, textPress } from "../keys/keym
 import type { Chord } from "../state/state";
 import { type Lang, langById, langOfName } from "./grammars";
 import { isInstalled, loadInstalled, overrideOf } from "./langs";
+import { iconSvg } from "../ui/lucide";
 
 /** The look: plain CSS with tri-code's variables, so every editor follows the theme and accent. */
 export const theme = EditorView.theme({
@@ -39,6 +40,7 @@ export const theme = EditorView.theme({
   ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent) 6%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--text)" },
   ".cm-foldGutter .cm-gutterElement": { color: "var(--muted)", padding: "0 4px" },
+  ".cm-foldGutter svg": { width: "12px", height: "12px", display: "block", marginTop: "3px" },
   ".cm-foldPlaceholder": { backgroundColor: "var(--raised)", border: "1px solid var(--line)", color: "var(--muted)" },
   ".cm-matchingBracket": { backgroundColor: "color-mix(in srgb, var(--accent) 20%, transparent)", outline: "1px solid color-mix(in srgb, var(--accent) 50%, transparent)" },
   ".cm-nonmatchingBracket": { color: "var(--bad)" },
@@ -417,7 +419,16 @@ function extensions(s: Setup): Extension {
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     history(),
-    foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸" }) }),
+    foldGutter({
+      markerDOM: (open) => {
+        // A lucide chevron; the text glyph only until the icon set has loaded.
+        const el = document.createElement("span");
+        const svg = iconSvg(open ? "chevron-down" : "chevron-right");
+        if (svg) el.innerHTML = svg;
+        else el.textContent = open ? "▾" : "▸";
+        return el;
+      },
+    }),
     drawSelection(),
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),

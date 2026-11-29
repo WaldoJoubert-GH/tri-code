@@ -314,13 +314,13 @@ export default function FileTree(props: {
     <div class="ftreewrap">
       <div class="fthead">
         <span class="proj" title={where()}>{props.project.name}</span>
-        <button title="New file" onClick={() => newFile(dirOf(rows().find((r) => r.path === sel())))}>+</button>
+        <button title="New file" onClick={() => newFile(dirOf(rows().find((r) => r.path === sel())))}><Icon name="plus" size={14} /></button>
         <Show when={linksOn()}>
           <button title="Link a folder: show another folder in this tree" aria-label="Link folder" onClick={() => openLinkDialog(props.project)}>
             <Icon name="folder-symlink" size={13} />
           </button>
         </Show>
-        <button title="Refresh (reloads the whole tree and open files)" onClick={() => refreshProject(props.project)}>⟳</button>
+        <button title="Refresh (reloads the whole tree and open files)" onClick={() => refreshProject(props.project)}><Icon name="refresh-cw" size={13} /></button>
       </div>
       <div
         class="ftree"
@@ -361,7 +361,7 @@ export default function FileTree(props: {
                 title={missing(r.root) ? `${r.root.path}\n${dirState(props.project, r.path)?.error ?? ""}` : `${r.root.host === "local" ? "" : `${r.root.host}:`}${r.root.path}`}
                 style={{ "padding-left": "6px" }}
               >
-                <span class="fchev">{missing(r.root) ? "" : isOpen(r.path) ? "▾" : "▸"}</span>
+                <span class="fchev">{missing(r.root) ? "" : <Icon name={isOpen(r.path) ? "chevron-down" : "chevron-right"} size={12} />}</span>
                 <Icon name={missing(r.root) ? "triangle-alert" : r.root.link ? "folder-symlink" : "folder"} size={13} class="frooti" />
                 <Show when={renaming() === r.path} fallback={<span class="fname">{r.name}</span>}>
                   <input
@@ -412,7 +412,7 @@ export default function FileTree(props: {
                 title={markOf(r) ? `${r.name} · ${letter(r) === "•" ? "has changes" : MARK_TITLE[markOf(r)!]}` : ignored(r) ? `${r.name} · ignored` : undefined}
                 style={{ "padding-left": `${6 + r.depth * 12}px` }}
               >
-                <span class="fchev">{r.dir ? (isOpen(r.path) ? "▾" : "▸") : ""}</span>
+                <span class="fchev">{r.dir ? <Icon name={isOpen(r.path) ? "chevron-down" : "chevron-right"} size={12} /> : ""}</span>
                 <FileIcon name={r.name} dir={r.dir} open={r.dir && isOpen(r.path)} />
                 <Show when={renaming() === r.path} fallback={<span class="fname">{r.name}</span>}>
                   <input
