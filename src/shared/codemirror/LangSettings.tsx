@@ -7,6 +7,7 @@ import { GRAMMARS, LANGS, VERSION, downloadSize, kb, type Lang } from "./grammar
 import {
   installError, installLang, installedGrammars, installing, isInstalled, loadInstalled, neverSuggest, removeLang, setNever, setSuggesting, suggesting,
 } from "./langs";
+import { OnOff, Section, Setting } from "../ui/settings";
 
 const types = (l: Lang) => l.types.slice(0, 5).map((t) => (/^[a-z0-9]+$/.test(t) ? `.${t}` : t)).join(" ");
 
@@ -53,49 +54,55 @@ export function LanguagesPage() {
 
   return (
     <>
-      <h4>Suggestions</h4>
-      <div class="row">
-        Offer a grammar when a file has none
-        <span class="set-seg" role="radiogroup" aria-label="Offer grammars">
-          <For each={[[true, "On"], [false, "Off"]] as const}>
-            {([on, label]) => (
-              <button type="button" role="radio" aria-checked={suggesting() === on} onClick={() => setSuggesting(on)}>{label}</button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">
-        Opening a file tri-code has no highlighting for shows a bar above it to install one, once per language. Off, nothing is offered,
-        and you can still install from here or from the language in the editor's status bar.
-      </p>
+      <Section title="Suggestions">
+        <Setting
+          label="Offer a grammar when a file has none" keywords="language syntax highlighting grammar suggest"
+          desc="Opening a file tri-code has no highlighting for shows a bar above it to install one, once per language. Off, nothing is offered, and you can still install from here or from the language in the editor's status bar."
+        >
+          <OnOff label="Offer grammars" on={suggesting()} set={setSuggesting} />
+        </Setting>
+      </Section>
 
-      <h4>Installed</h4>
-      <Show when={installed().length} fallback={<p class="note">None yet. Install one below, or from the bar above a file that has none.</p>}>
-        <div class="lang-list"><For each={installed()}>{(l) => row(l, true)}</For></div>
-      </Show>
-      <Show when={installError()}>
-        {(f) => <p class="lang-err">Couldn't install {f().id}: {f().msg}</p>}
-      </Show>
+      <Section title="Installed">
+        <Setting
+          label="Installed grammars" wide keywords={`language syntax highlighting grammar ${installed().map((l) => l.name).join(" ")}`}
+          desc={installed().length ? undefined : "None yet. Install one below, or from the bar above a file that has none."}
+          below={<Show when={installError()}>{(f) => <p class="set-err">Couldn't install {f().id}: {f().msg}</p>}</Show>}
+        >
+          <Show when={installed().length}>
+            <div class="lang-list"><For each={installed()}>{(l) => row(l, true)}</For></div>
+          </Show>
+        </Setting>
+      </Section>
 
-      <h4>Available</h4>
-      <input
-        class="lang-q"
-        type="search"
-        placeholder={`Search ${LANGS.length} languages or file types`}
-        spellcheck={false}
-        value={q()}
-        onInput={(e) => setQ(e.currentTarget.value)}
-      />
-      <div class="lang-list">
-        <For each={available()} fallback={<p class="note">No language matches “{q()}”.</p>}>{(l) => row(l, false)}</For>
-      </div>
-      <p class="note">
-        The TextMate grammars VS Code extensions use, from tm-grammars {VERSION}. Each is downloaded once, checked against the hash tri-code
-        ships with, and kept on this computer, so remote projects use it too. Web languages bring the HTML, CSS and script grammars they need.
-      </p>
+      <Section
+        title="Available"
+        note={
+          <>
+            The TextMate grammars VS Code extensions use, from tm-grammars {VERSION}. Each is downloaded once, checked against the hash tri-code
+            ships with, and kept on this computer, so remote projects use it too. Web languages bring the HTML, CSS and script grammars they need.
+          </>
+        }
+      >
+        <Setting label="Install a language" desc={`${LANGS.length} languages, by name or file type.`} keywords="grammar syntax highlighting textmate add" wide>
+          <input
+            class="lang-q"
+            type="search"
+            placeholder={`Search ${LANGS.length} languages or file types`}
+            aria-label="Search languages"
+            spellcheck={false}
+            value={q()}
+            onInput={(e) => setQ(e.currentTarget.value)}
+          />
+          <div class="lang-list">
+            <For each={available()} fallback={<p class="note">No language matches “{q()}”.</p>}>{(l) => row(l, false)}</For>
+          </div>
+        </Setting>
+      </Section>
 
-      <h4>Built in</h4>
-      <p class="lang-builtin">{BUILTIN.map((d) => d.name).join(", ")}</p>
+      <Section title="Built in">
+        <Setting label="Built in" desc={BUILTIN.map((d) => d.name).join(", ")} keywords="language syntax highlighting grammar" />
+      </Section>
     </>
   );
 }

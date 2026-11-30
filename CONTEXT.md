@@ -138,6 +138,10 @@ What the sidebar draws for a project: a logo file from the project, an uploaded 
 **Look**:
 The theme (System, Light or Dark) and the two fonts, Interface and Code, set in Settings › Appearance for the whole app (`look.ts`). A project's name, icon, accent, Backdrop, Backdrop Effect and Transparency are not part of it; they are in the project's Appearance panel. A saved font that isn't installed stays saved and the default shows until it is.
 
+**Settings Search**:
+The box over Settings' page list (focused on open, `/` or Ctrl+F from anywhere in Settings). Typing swaps the page for every matching Setting across all pages, grouped by page and section, with its control still working, and counts the matches beside each page. A Setting matches when every word typed starts a word of its label, description, keywords, choices, section or page. Esc clears it, then closes Settings. Every page is built of Sections (a heading over a card) of Setting rows (`shared/ui/settings.tsx`), which is what the search filters. Chosen from design/settings-search.html (variant A).
+_Avoid_: Filter, find in settings.
+
 **Backdrop**:
 What a project's windows sit on: its background (a preset drawn from the accent, or an uploaded image) with its Dim. A Worktree shows its repo's. It fills the canvas, or the whole window when Transparency takes in the sidebar and bars.
 _Avoid_: Wallpaper.

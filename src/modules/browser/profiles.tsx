@@ -16,6 +16,7 @@ import { openSettings } from "../../shared/nav";
 import { flash } from "../../shared/ui/ui";
 import { isEnter } from "../../shared/ui/enterkey";
 import { Popover } from "../../shared/ui/Popover";
+import { OnOff, Section, Setting } from "../../shared/ui/settings";
 
 /** A profile's colour as a CSS value; the --p-* tokens are tuned for light and dark. */
 export const profileColor = (p: Profile) => `var(--p-${p.color})`;
@@ -404,50 +405,60 @@ export function BrowserPage() {
     <Show
       when={nativeBrowsers && profilesSupported()}
       fallback={
-        <>
-          <h4>Profiles</h4>
-          <p class="note">
-            {nativeBrowsers
-              ? "Browser profiles need macOS 14 or later, the first version whose web view can keep their sign-ins apart. Every browser window uses one set of cookies here."
-              : "Browser windows show pages in a frame of tri-code's own window (TRICODE_FRAMED_BROWSERS is set), which can't keep sign-ins apart, so there are no profiles here."}
-          </p>
-        </>
+        <Section title="Profiles">
+          <Setting
+            label="Profiles" keywords="cookies sign-in login passwords"
+            desc={
+              nativeBrowsers
+                ? "Browser profiles need macOS 14 or later, the first version whose web view can keep their sign-ins apart. Every browser window uses one set of cookies here."
+                : "Browser windows show pages in a frame of tri-code's own window (TRICODE_FRAMED_BROWSERS is set), which can't keep sign-ins apart, so there are no profiles here."
+            }
+          />
+        </Section>
       }
     >
-      <h4>Windows</h4>
-      <div class="pf-opts">
-        <Toggle
-          on={!!app.settings.pageProfiles}
-          label="New windows give each page its own profile"
-          title="Off: a window's pages share one profile. Any window can change this from the avatar in its address bar."
-          onChange={(on) => setSettings({ pageProfiles: on ? true : undefined })}
-        />
+      <Section title="Windows">
+        <Setting
+          label="Each page its own profile" keywords="browser tab profile new window"
+          desc="New windows give each page its own profile. Off, a window's pages share one. Any window can change this from the avatar in its address bar."
+        >
+          <OnOff label="Each page its own profile" on={!!app.settings.pageProfiles} set={(on) => setSettings({ pageProfiles: on ? true : undefined })} />
+        </Setting>
         <Show when={debugSupport().devtools}>
-          <Toggle
-            on={!!app.settings.debugMenu}
-            label="Show the debug menu"
-            title={
+          <Setting
+            label="Debug menu" keywords="devtools inspector console developer"
+            desc={
               debugSupport().protocol
                 ? "A bug button in each browser window's address bar: DevTools, console errors, cache, throttling, site data and remote debugging. F12 opens DevTools with it off."
                 : "A bug button in each browser window's address bar that opens the Web Inspector. Right-click › Inspect Element does too."
             }
-            onChange={(on) => setSettings({ debugMenu: on ? true : undefined })}
-          />
+          >
+            <OnOff label="Debug menu" on={!!app.settings.debugMenu} set={(on) => setSettings({ debugMenu: on ? true : undefined })} names={["Show", "Hide"]} />
+          </Setting>
         </Show>
-      </div>
-      <h4>Profiles</h4>
-      <div class="pf-list">
-        <For each={app.profiles}>{(p) => <ProfileRow profile={p} focus={fresh() === p.id} />}</For>
-      </div>
-      <button type="button" class="pf-add" onClick={() => setFresh(addProfile())}>
-        <Icon name="plus" size={13} /> New profile
-      </button>
-      <p class="note">
-        Each profile keeps its own cookies, sign-ins, saved passwords, autofill and history, so a project can stay signed in as a
-        different person. A project's browser windows open in its profile (the avatar in a browser window's address bar changes it, for
-        the project, one window, or one page once the window's menu is set to Each page); web apps can pick one in the commands window. Personal keeps the browser data from before profiles.
-        {isMac ? " On macOS tri-code saves passwords itself, in your Keychain; macOS's web view can't fill other forms." : ""}
-      </p>
+      </Section>
+      <Section
+        title="Profiles"
+        note={
+          <>
+            A project's browser windows open in its profile (the avatar in a browser window's address bar changes it, for the project, one
+            window, or one page once the window's menu is set to Each page); web apps can pick one in the commands window. Personal keeps the browser data from before profiles.
+            {isMac ? " On macOS tri-code saves passwords itself, in your Keychain; macOS's web view can't fill other forms." : ""}
+          </>
+        }
+      >
+        <Setting
+          label="Profiles" wide keywords="cookies sign-in login passwords autofill history avatar default"
+          desc="Each keeps its own cookies, sign-ins, saved passwords, autofill and history, so a project can stay signed in as a different person."
+        >
+          <div class="pf-list">
+            <For each={app.profiles}>{(p) => <ProfileRow profile={p} focus={fresh() === p.id} />}</For>
+          </div>
+          <button type="button" class="pf-add" onClick={() => setFresh(addProfile())}>
+            <Icon name="plus" size={13} /> New profile
+          </button>
+        </Setting>
+      </Section>
     </Show>
   );
 }

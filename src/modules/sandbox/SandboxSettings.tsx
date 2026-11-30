@@ -16,6 +16,7 @@ import { flash } from "../../shared/ui/ui";
 import { closeSettings } from "../../shared/nav";
 import { isEnter } from "../../shared/ui/enterkey";
 import { Icon } from "../../shared/ui/lucide";
+import { OnOff, Section, Setting } from "../../shared/ui/settings";
 
 const windows = /Windows/i.test(navigator.userAgent);
 const mac = /Mac/i.test(navigator.userAgent);
@@ -93,114 +94,122 @@ export function SandboxPage() {
 
   return (
     <>
-      <h4>Docker Sandboxes</h4>
-      <p class="note">
-        A Sandboxed Worktree runs claude in a small VM that sees only the worktree and the repo's .git: nothing else of its host. Shells, pi and your
-        other commands stay on the host. The VM is made and given what the project needs (git as on the host, Node, bun, Rust, Go) in the background. Keys stay on the host and are added to agents' requests on the way out. Turned on per worktree in New worktree. An ssh host's projects use the sbx installed on that host, set up here with the host picked below.
-      </p>
-      <Show when={hosts().length > 1}>
-        <div class="row">
-          Host
-          <select class="sbx-host" value={host()} aria-label="Host" disabled={busy()} onChange={(e) => setSandboxHost(e.currentTarget.value)}>
-            <For each={hosts()}>{(h) => <option value={h}>{hostName(h)}</option>}</For>
-          </select>
-        </div>
-      </Show>
-      <div class="row">
-        sbx
-        <span class={`ag-state ${ready() ? "ok" : state().state === "checking" ? "" : "warn"}`}>
-          {STATE[state().state]}{state().version ? ` · ${state().version}` : ""}
-        </span>
-        <span class="ag-acts">
-          <Show when={state().state === "missing" && install()}>
-            <button type="button" class="sb-btn primary" onClick={() => void inTerminal(host(), "install sbx", install())}>Install</button>
-          </Show>
-          <Show when={state().state === "stopped"}>
-            <Show when={windows && local()}>
-              <button type="button" class="sb-btn" title="Needs admin, then a restart of Windows" onClick={() => void inTerminal(host(), "hypervisor", HYPERVISOR)}>Turn on Hypervisor Platform…</button>
+      <Section
+        title="Docker Sandboxes"
+        note="A Sandboxed Worktree runs claude in a small VM that sees only the worktree and the repo's .git: nothing else of its host. Shells, pi and your other commands stay on the host. The VM is made and given what the project needs (git as on the host, Node, bun, Rust, Go) in the background. Keys stay on the host and are added to agents' requests on the way out. Turned on per worktree in New worktree. An ssh host's projects use the sbx installed on that host, set up here with the host picked above."
+      >
+        <Show when={hosts().length > 1}>
+          <Setting label="Host" desc="Which host's sbx this page sets up." keywords="ssh machine docker">
+            <select class="set-select" value={host()} aria-label="Host" disabled={busy()} onChange={(e) => setSandboxHost(e.currentTarget.value)}>
+              <For each={hosts()}>{(h) => <option value={h}>{hostName(h)}</option>}</For>
+            </select>
+          </Setting>
+        </Show>
+        <Setting
+          label={<code>sbx</code>} keywords="docker sandbox install sign in hypervisor"
+          desc={<span class={`ag-state ${ready() ? "ok" : state().state === "checking" ? "" : "warn"}`}>{STATE[state().state]}{state().version ? ` · ${state().version}` : ""}</span>}
+          below={
+            <>
+              <Show when={state().state === "missing" && !install()}>
+                <p class="note">
+                  Install sbx on {hostName(host())} as the Docker Sandboxes docs describe for that system, then check again.
+                  <Show when={!local()}> Its sandboxes are VMs, so the host needs hardware virtualization (KVM on Linux); many cloud VMs don't offer it.</Show>
+                </p>
+              </Show>
+              <Show when={state().error && !ready()}>
+                <p class="sbx-err">{state().error}</p>
+              </Show>
+              <Show when={error()}>
+                <p class="sbx-err">{error()}</p>
+              </Show>
+            </>
+          }
+        >
+          <span class="ag-acts">
+            <Show when={state().state === "missing" && install()}>
+              <button type="button" class="sb-btn primary" onClick={() => void inTerminal(host(), "install sbx", install())}>Install</button>
             </Show>
-            <button type="button" class="sb-btn" onClick={() => void inTerminal(host(), "sbx diagnose", "sbx diagnose")}>Diagnose</button>
-          </Show>
-          <Show when={state().state === "signedOut"}>
-            <button type="button" class="sb-btn primary" onClick={() => void inTerminal(host(), "sbx login", "sbx login")}>Sign in to Docker</button>
-          </Show>
-          <button type="button" class="sb-btn quiet" disabled={busy()} onClick={() => void load()}>Check again</button>
-        </span>
-      </div>
-      <Show when={state().state === "missing" && !install()}>
-        <p class="note">
-          Install sbx on {hostName(host())} as the Docker Sandboxes docs describe for that system, then check again.
-          <Show when={!local()}> Its sandboxes are VMs, so the host needs hardware virtualization (KVM on Linux); many cloud VMs don't offer it.</Show>
-        </p>
-      </Show>
-      <Show when={state().error && !ready()}>
-        <p class="sbx-err">{state().error}</p>
-      </Show>
+            <Show when={state().state === "stopped"}>
+              <Show when={windows && local()}>
+                <button type="button" class="sb-btn" title="Needs admin, then a restart of Windows" onClick={() => void inTerminal(host(), "hypervisor", HYPERVISOR)}>Turn on Hypervisor Platform…</button>
+              </Show>
+              <button type="button" class="sb-btn" onClick={() => void inTerminal(host(), "sbx diagnose", "sbx diagnose")}>Diagnose</button>
+            </Show>
+            <Show when={state().state === "signedOut"}>
+              <button type="button" class="sb-btn primary" onClick={() => void inTerminal(host(), "sbx login", "sbx login")}>Sign in to Docker</button>
+            </Show>
+            <button type="button" class="sb-btn quiet" disabled={busy()} onClick={() => void load()}>Check again</button>
+          </span>
+        </Setting>
+        <Show when={ready()}>
+          <Setting label="New worktrees start sandboxed" desc="New worktree's Sandbox switch starts this way." keywords="worktree default docker vm">
+            <OnOff label="New worktrees start sandboxed" on={sandboxByDefault()} set={(on) => setSandboxSettings({ byDefault: on })} names={["Yes", "No"]} />
+          </Setting>
+        </Show>
+      </Section>
 
       <Show when={ready()}>
-        <div class="row">
-          New worktrees start sandboxed
-          <span class="set-seg" role="radiogroup" aria-label="New worktrees start sandboxed">
-            <For each={[[true, "Yes"], [false, "No"]] as const}>
-              {([on, label]) => (
-                <button type="button" role="radio" aria-checked={sandboxByDefault() === on} onClick={() => setSandboxSettings({ byDefault: on })}>
-                  {label}
-                </button>
-              )}
-            </For>
-          </span>
-        </div>
-
         <SignIns host={host()} busy={busy()} change={change} />
 
-        <h4>Keys</h4>
-        <p class="note">
-          Kept in {local() ? "this machine's" : `${host()}'s`} credential store and added to requests as they leave a sandbox; agents never see them. Changes reach running sandboxes at once.
-        </p>
-        <KeyList host={host()} secrets={secrets()} busy={busy()} change={change} />
+        <Section title="Keys">
+          <Setting
+            label="Keys added to requests" wide keywords="secrets api key token credential anthropic openai github 1password"
+            desc={`Kept in ${local() ? "this machine's" : `${host()}'s`} credential store and added to requests as they leave a sandbox; agents never see them. Changes reach running sandboxes at once.`}
+          >
+            <KeyList host={host()} secrets={secrets()} busy={busy()} change={change} />
+          </Setting>
+        </Section>
 
-        <h4>Network</h4>
-        <p class="note">
-          Sandboxes reach only what is allowed: AI services, package registries and other common development hosts, plus what you add. Applies to every sandbox{local() ? "" : ` on ${host()}`}.
-        </p>
-        <Network host={host()} rules={rules()} blocked={blocked()} busy={busy()} change={change} />
+        <Section title="Network">
+          <Setting
+            label="What sandboxes may reach" wide keywords="allow block firewall hosts domains policy"
+            desc={`Only what is allowed: AI services, package registries and other common development hosts, plus what you add. Applies to every sandbox${local() ? "" : ` on ${host()}`}.`}
+          >
+            <Network host={host()} rules={rules()} blocked={blocked()} busy={busy()} change={change} />
+          </Setting>
+        </Section>
 
-        <h4>Folders</h4>
-        <p class="note">
-          What every new sandbox sees besides its worktree and the repo's .git, one per line. <code>{"{repo}"}</code> is the repo's folder; end a line with
-          <code>:ro</code> for read only. An existing sandbox keeps what it was made with. The same lines for every host: a path must exist on the host the sandbox is on.
-        </p>
-        <div class="sbx-folders">
-          <textarea
-            spellcheck={false}
-            placeholder={"{repo}\\docs:ro"}
-            value={sandboxFolders().join("\n")}
-            onChange={(e) => setSandboxSettings({ folders: e.currentTarget.value.split("\n") })}
-            onKeyDown={(e) => e.stopPropagation()}
-          />
-        </div>
+        <Section title="Folders">
+          <Setting
+            label="Folders every sandbox sees" wide keywords="mount share paths read only"
+            desc={<>Besides its worktree and the repo's .git, one per line. <code>{"{repo}"}</code> is the repo's folder; end a line with <code>:ro</code> for read only. An existing sandbox keeps what it was made with. The same lines for every host: a path must exist on the host the sandbox is on.</>}
+          >
+            <div class="sbx-folders">
+              <textarea
+                spellcheck={false}
+                aria-label="Folders every sandbox sees"
+                placeholder={"{repo}\\docs:ro"}
+                value={sandboxFolders().join("\n")}
+                onChange={(e) => setSandboxSettings({ folders: e.currentTarget.value.split("\n") })}
+                onKeyDown={(e) => e.stopPropagation()}
+              />
+            </div>
+          </Setting>
+        </Section>
 
-        <h4>Sandboxes</h4>
-        <Boxes host={host()} boxes={boxes()} busy={busy()} change={change} />
+        <Section title="Sandboxes">
+          <Setting label="Sandboxes on this host" wide keywords="vm running stop remove">
+            <Boxes host={host()} boxes={boxes()} busy={busy()} change={change} />
+          </Setting>
+        </Section>
 
-        <h4>Templates</h4>
-        <p class="note">
-          A repo's first sandbox that needed tools installed is saved as its template, and its next worktrees start from it with those tools in place.
-          Remove one to have it built again.
-        </p>
-        <div class="sbx-list">
-          <For each={templates()} fallback={<div class="sbx-item"><span class="sbx-none">None yet.</span></div>}>
-            {(t) => (
-              <div class="sbx-item">
-                <div class="grow"><code>{t.tag}</code><span class="sub">{t.size ? `${Math.round(t.size / 1e6)} MB` : ""}</span></div>
-                <button type="button" class="sb-btn quiet" disabled={busy()} onClick={() => void change(removeTemplate(host(), t.tag))}>Remove</button>
-              </div>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show when={error()}>
-        <p class="sbx-err">{error()}</p>
+        <Section title="Templates">
+          <Setting
+            label="Templates" wide keywords="image cache tools"
+            desc="A repo's first sandbox that needed tools installed is saved as its template, and its next worktrees start from it with those tools in place. Remove one to have it built again."
+          >
+            <div class="sbx-list">
+              <For each={templates()} fallback={<div class="sbx-item"><span class="sbx-none">None yet.</span></div>}>
+                {(t) => (
+                  <div class="sbx-item">
+                    <div class="grow"><code>{t.tag}</code><span class="sub">{t.size ? `${Math.round(t.size / 1e6)} MB` : ""}</span></div>
+                    <button type="button" class="sb-btn quiet" disabled={busy()} onClick={() => void change(removeTemplate(host(), t.tag))}>Remove</button>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Setting>
+        </Section>
       </Show>
     </>
   );
@@ -227,45 +236,45 @@ function SignIns(props: { host: string; busy: boolean; change: Change }) {
   const signIn = () => st().signIn;
   const where = () => hostName(props.host);
   return (
-    <>
-      <h4>Agent sign-in</h4>
-      <p class="note">
-        Set up once{hostKey(props.host) === "local" ? "" : ` for ${props.host}`}, here: sign in with /login in the claude that opens, then close it. sbx keeps the login on {where()} and refreshes it; every
-        sandbox made after that starts signed in, holding only stand-ins for the tokens. Sandboxes made before still ask.
-      </p>
-      <div class="sbx-list">
-        <div class="sbx-item">
-          <div class="grow">
-            <span>Claude</span>
-            <span class="sub">
-              {signIn() === "subscription" ? "your Claude login" : signIn() === "apikey" ? "your Anthropic API key (under Keys)" : "not signed in: claude in a sandbox will ask"}
-            </span>
+    <Section title="Agent sign-in">
+      <Setting
+        label="Signed in in every sandbox" wide keywords="login claude github gh token anthropic"
+        desc={`Set up once${hostKey(props.host) === "local" ? "" : ` for ${props.host}`}, here: sign in with /login in the claude that opens, then close it. sbx keeps the login on ${where()} and refreshes it; every sandbox made after that starts signed in, holding only stand-ins for the tokens. Sandboxes made before still ask.`}
+      >
+        <div class="sbx-list">
+          <div class="sbx-item">
+            <div class="grow">
+              <span>Claude</span>
+              <span class="sub">
+                {signIn() === "subscription" ? "your Claude login" : signIn() === "apikey" ? "your Anthropic API key (under Keys)" : "not signed in: claude in a sandbox will ask"}
+              </span>
+            </div>
+            <Show
+              when={signIn()}
+              fallback={
+                <button type="button" class="sb-btn primary" disabled={props.busy} onClick={() => void signInWithClaude(props.host)}>
+                  Sign in with Claude…
+                </button>
+              }
+            >
+              <span class="sbx-tag ok">signed in</span>
+              <button type="button" class="sbx-x" title="Sign out of every sandbox (sbx secret rm anthropic)" aria-label="Sign out" disabled={props.busy} onClick={() => void props.change(signOutClaude(props.host))}><Icon name="x" size={13} /></button>
+            </Show>
           </div>
-          <Show
-            when={signIn()}
-            fallback={
-              <button type="button" class="sb-btn primary" disabled={props.busy} onClick={() => void signInWithClaude(props.host)}>
-                Sign in with Claude…
+          <div class="sbx-item">
+            <div class="grow">
+              <span>GitHub</span>
+              <span class="sub">{st().github ? "gh and git pushes work in every sandbox" : "gh and git pushes in a sandbox need a sign-in"}</span>
+            </div>
+            <Show when={!st().github} fallback={<span class="sbx-tag ok">signed in</span>}>
+              <button type="button" class="sb-btn" disabled={props.busy} title={`sbx asks gh on ${where()} for its token when it is needed`} onClick={() => void props.change(connectGithub(props.host))}>
+                Use {hostKey(props.host) === "local" ? "this machine's" : `${props.host}'s`} gh login
               </button>
-            }
-          >
-            <span class="sbx-tag ok">signed in</span>
-            <button type="button" class="sbx-x" title="Sign out of every sandbox (sbx secret rm anthropic)" aria-label="Sign out" disabled={props.busy} onClick={() => void props.change(signOutClaude(props.host))}><Icon name="x" size={13} /></button>
-          </Show>
-        </div>
-        <div class="sbx-item">
-          <div class="grow">
-            <span>GitHub</span>
-            <span class="sub">{st().github ? "gh and git pushes work in every sandbox" : "gh and git pushes in a sandbox need a sign-in"}</span>
+            </Show>
           </div>
-          <Show when={!st().github} fallback={<span class="sbx-tag ok">signed in</span>}>
-            <button type="button" class="sb-btn" disabled={props.busy} title={`sbx asks gh on ${where()} for its token when it is needed`} onClick={() => void props.change(connectGithub(props.host))}>
-              Use {hostKey(props.host) === "local" ? "this machine's" : `${props.host}'s`} gh login
-            </button>
-          </Show>
         </div>
-      </div>
-    </>
+      </Setting>
+    </Section>
   );
 }
 

@@ -12,6 +12,7 @@ import { loadIcons } from "../../shared/ui/icons";
 import { reloadSound } from "../../modules/signals";
 import { appVersion } from "../updater";
 import { flash } from "../../shared/ui/ui";
+import { Section as SettingsSection, Setting } from "../../shared/ui/settings";
 
 const LOAD = { bg: "bg_load", icon: "icon_load", sound: "sound_load" } as const;
 const SAVE = { bg: "bg_save", icon: "icon_save", sound: "sound_save" } as const;
@@ -117,30 +118,37 @@ function ImportPreview() {
 export function BackupPage() {
   return (
     <>
-      <h4>Export</h4>
-      <For each={SECTIONS}>
-        {(s) => (
-          <label class="bk-check">
-            <input type="checkbox" checked={picks().includes(s.id)} onChange={() => setPicks(toggle(picks(), s.id))} />
-            {s.name}
-          </label>
-        )}
-      </For>
-      <div class="bk-actions">
-        <button type="button" class="rc-btn" disabled={busy() || !picks().length} onClick={() => exportConfig()}>Export…</button>
-      </div>
-      <p class="note">
-        One JSON file with your preferences, hotkeys, commands, browser profiles, environments and projects, with their uploaded
-        backgrounds, icons and sounds, and My sounds with Preferences. Window layouts, Worktrees, PIN locks, phone pairing and browser cookies stay on this machine.
-      </p>
-      <h4>Import</h4>
-      <Show when={!pending()}>
-        <div class="bk-actions">
-          <button type="button" class="rc-btn" disabled={busy()} onClick={chooseImport}>Import…</button>
-        </div>
-      </Show>
-      <ImportPreview />
-      <Show when={error()}><p class="rc-err">{error()}</p></Show>
+      <SettingsSection title="Export">
+        <Setting
+          label="Export a configuration" wide keywords="backup save file json"
+          desc="One JSON file with your preferences, hotkeys, commands, browser profiles, environments and projects, with their uploaded backgrounds, icons and sounds, and My sounds with Preferences. Window layouts, Worktrees, PIN locks, phone pairing and browser cookies stay on this machine."
+        >
+          <div class="bk-checks">
+            <For each={SECTIONS}>
+              {(s) => (
+                <label class="bk-check">
+                  <input type="checkbox" checked={picks().includes(s.id)} onChange={() => setPicks(toggle(picks(), s.id))} />
+                  {s.name}
+                </label>
+              )}
+            </For>
+          </div>
+          <div class="bk-actions">
+            <button type="button" class="set-btn" disabled={busy() || !picks().length} onClick={() => exportConfig()}>Export…</button>
+          </div>
+        </Setting>
+      </SettingsSection>
+      <SettingsSection title="Import">
+        <Setting
+          label="Import a configuration" keywords="backup restore load file json"
+          desc="Shows what it would change first; nothing changes until you press Import."
+          below={<><ImportPreview /><Show when={error()}><p class="set-err">{error()}</p></Show></>}
+        >
+          <Show when={!pending()}>
+            <button type="button" class="set-btn" disabled={busy()} onClick={chooseImport}>Import…</button>
+          </Show>
+        </Setting>
+      </SettingsSection>
     </>
   );
 }

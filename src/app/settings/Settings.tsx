@@ -1,17 +1,22 @@
 // App-wide settings: a dialog with a page per topic. The Settings button at the foot of the
 // sidebar opens it on the page used last; the toolbar's ? button and the "help" hotkey open the
 // Hotkeys page. Chosen from design/settings-hotkeys.html; the Appearance page from variant B of
-// design/settings-appearance.html.
+// design/settings-appearance.html. The search over every page, and the pages as cards of rows,
+// from design/settings-search.html (variant A): typing swaps the page for every matching row,
+// grouped by page and section and still working, and counts the matches beside each page.
 
 import { invoke } from "@tauri-apps/api/core";
-import { For, Show, batch, createResource } from "solid-js";
+import { For, Show, batch, createMemo, createResource, type JSX } from "solid-js";
+import { createStore } from "solid-js/store";
+import { Dynamic } from "solid-js/web";
 import { AgentState, DRAFT_COMMAND, envIcon, envName, isLocalHost, GAP_MAX, GIT_TINT, GitColor, app, setSettings, setDraftCommand, setDiffDefault, setFont, setGap, setGitColor, setGitTint, setMonoGutter, setPreview, setClaudeUsage, setClaudeDailyTarget, setMedia, setLinkedFolders, setEnvHeaders, setClaudePace, setCommandCodeUsage, setSignalColor, setSkipFolders, setTheme, setWorktreeAgent, skipFolders, worktreeAgent } from "../../shared/state/state";
 import { type FontKind, type Theme, fontMissing, themeOf } from "../../shared/look";
 import { applySignalColors, SignalsForm } from "../../modules/signals";
 import { keyOf } from "../../shared/keys/keymap";
 import { Icon } from "../../shared/ui/lucide";
 import { Modal } from "../../shared/ui/Modal";
-import { Caps, KeyList } from "../../shared/keys/Keys";
+import { Caps, Key, KeyList } from "../../shared/keys/Keys";
+import { FindContext, OnOff, Seg, Section, Setting, findWords } from "../../shared/ui/settings";
 import { HotkeysPage } from "./HotkeySettings";
 import { RemotePage } from "../../modules/phone";
 import { BrowserPage } from "../../modules/browser";
@@ -22,7 +27,7 @@ import { CliPage } from "../cli/CliSettings";
 import { SandboxPage } from "../../modules/sandbox";
 import { LanguagesPage } from "../../shared/codemirror/LangSettings";
 import { PREVIEWS, previewOn } from "../../shared/preview";
-import { type SettingsPage, closeSettings, pageShown, setSettingsPage, settingsPage } from "../../shared/nav";
+import { type SettingsPage, closeSettings, pageShown, setSettingsPage, setSettingsQuery, settingsPage, settingsQuery } from "../../shared/nav";
 import { openEnvDialog } from "../../modules/environments";
 import { openWelcome } from "../../modules/welcome";
 import { ICON_THEMES, type IconTheme } from "../../shared/ui/fileicons";
@@ -30,51 +35,18 @@ import { FileIcon } from "../../modules/editor";
 import "../files.css";
 import { linksOn } from "../../shared/links";
 
-const PAGES: { page: SettingsPage; name: string; icon: string }[] = [
-  { page: "appearance", name: "Appearance", icon: "palette" },
-  { page: "windows", name: "Windows", icon: "layout-panel-left" },
-  { page: "agents", name: "Agents", icon: "bot" },
-  { page: "environments", name: "Environments", icon: "server" },
-  { page: "files", name: "Files", icon: "folder-search" },
-  { page: "languages", name: "Languages", icon: "code" },
-  { page: "git", name: "Git", icon: "git-branch" },
-  { page: "sandbox", name: "Sandbox", icon: "shield" },
-  { page: "signals", name: "Signals", icon: "bell" },
-  { page: "browser", name: "Browser", icon: "globe" },
-  { page: "news", name: "News", icon: "rss" },
-  { page: "remote", name: "Remote", icon: "smartphone" },
-  { page: "cli", name: "Command line", icon: "square-terminal" },
-  { page: "hotkeys", name: "Hotkeys", icon: "keyboard" },
-  { page: "backup", name: "Backup", icon: "archive" },
-  { page: "preview", name: "Preview", icon: "flask-conical" },
-];
-
 /** Settings › Preview: each preview feature with its own switch, all off until turned on. */
 function PreviewPage() {
   return (
-    <>
-      <h4>Preview features</h4>
-      <p class="note">Still being built and off by default. Turn one on to try it. Off, it is hidden everywhere; turning it on again brings back what it made.</p>
+    <Section title="Preview features" note="Still being built and off by default. Turn one on to try it. Off, it is hidden everywhere; turning it on again brings back what it made.">
       <For each={PREVIEWS}>
         {(f) => (
-          <div class="row preview-row">
-            <span class="preview-tx">
-              <b><Icon name={f.icon} size={13} /> {f.name}</b>
-              <span class="note">{f.about}</span>
-            </span>
-            <span class="set-seg" role="radiogroup" aria-label={f.name}>
-              <For each={[[false, "Off"], [true, "On"]] as const}>
-                {([on, label]) => (
-                  <button type="button" role="radio" aria-checked={previewOn(f.id) === on} onClick={() => setPreview(f.id, on)}>
-                    {label}
-                  </button>
-                )}
-              </For>
-            </span>
-          </div>
+          <Setting label={<span class="set-ic"><Icon name={f.icon} size={13} />{f.name}</span>} desc={f.about} keywords="preview experimental beta">
+            <OnOff label={f.name} on={previewOn(f.id)} set={(on) => setPreview(f.id, on)} />
+          </Setting>
         )}
       </For>
-    </>
+    </Section>
   );
 }
 
@@ -85,7 +57,7 @@ const THEMES: { theme: Theme; name: string; icon: string; title: string }[] = [
 ];
 
 /** One font's row: a dropdown of what's installed, with a warning if the saved font isn't. */
-function FontRow(props: { kind: FontKind; name: string; fonts: string[] | null; installed: string[] | null }) {
+function FontRow(props: { kind: FontKind; name: string; desc: string; fonts: string[] | null; installed: string[] | null }) {
   const saved = () => (props.kind === "ui" ? app.settings.fontUi : app.settings.fontMono);
   // A saved font stays in the list while it's missing, or the dropdown would say Default.
   const options = () => {
@@ -93,32 +65,16 @@ function FontRow(props: { kind: FontKind; name: string; fonts: string[] | null; 
     return s && !props.fonts?.includes(s) ? [s, ...(props.fonts ?? [])] : props.fonts ?? [];
   };
   return (
-    <>
-      <label class="row font-row">
-        <span class="lbl">{props.name}</span>
-        <select value={saved() ?? ""} onChange={(e) => setFont(props.kind, e.currentTarget.value)}>
-          <option value="">Default</option>
-          <For each={options()}>{(f) => <option value={f} selected={f === saved()}>{f}</option>}</For>
-        </select>
-        <button type="button" class="reset" title="Back to the default" aria-label={`Reset ${props.name} font`} disabled={!saved()} onClick={() => setFont(props.kind, undefined)}><Icon name="rotate-ccw" size={13} /></button>
-      </label>
-      <Show when={fontMissing(saved(), props.installed)}>
-        <p class="font-missing">{saved()} isn't installed here, so the default is showing. It comes back when the font does.</p>
-      </Show>
-    </>
-  );
-}
-
-/** A two-or-more-way choice as a segmented control. */
-function Seg<T>(props: { label: string; value: T; items: readonly (readonly [T, string, string?])[]; set: (v: T) => void }) {
-  return (
-    <span class="set-seg" role="radiogroup" aria-label={props.label}>
-      <For each={props.items}>
-        {([v, name, title]) => (
-          <button type="button" role="radio" aria-checked={props.value === v} title={title} onClick={() => props.set(v)}>{name}</button>
-        )}
-      </For>
-    </span>
+    <Setting
+      label={props.name} desc={props.desc} keywords="font typeface" changed={!!saved()} onReset={() => setFont(props.kind, undefined)}
+      resetTitle={`Back to the default ${props.name.toLowerCase()} font`}
+      below={<Show when={fontMissing(saved(), props.installed)}><p class="font-missing">{saved()} isn't installed here, so the default is showing. It comes back when the font does.</p></Show>}
+    >
+      <select class="set-select" aria-label={`${props.name} font`} value={saved() ?? ""} onChange={(e) => setFont(props.kind, e.currentTarget.value)}>
+        <option value="">Default</option>
+        <For each={options()}>{(f) => <option value={f} selected={f === saved()}>{f}</option>}</For>
+      </select>
+    </Setting>
   );
 }
 
@@ -130,34 +86,29 @@ const ICON_SAMPLE: [string, boolean, boolean, number][] = [
 function FileIconsSection() {
   const theme = () => app.settings.fileIcons ?? "classic";
   return (
-    <>
-      <h4>File icons</h4>
-      <div class="row">
-        Icon theme
+    <Section title="File icons" note={<>The palette's <b>File Icon Theme…</b> previews each one as you move through them.</>}>
+      <Setting label="Icon theme" desc="The editor's file tree, its tabs and Go to File." keywords="file icons tree">
         <Seg<IconTheme> label="File icon theme" value={theme()} items={ICON_THEMES.map((t) => [t.id, t.name, t.blurb] as const)}
           set={(v) => setSettings({ fileIcons: v === "classic" ? undefined : v })} />
-      </div>
+      </Setting>
       <Show when={theme() === "atom" || theme() === "material"}>
-        <div class="row icon-opt">
-          Folders
+        <Setting label="Folders" keywords="file icons">
           <Seg label="Folders" value={!!app.settings.iconPlainFolders}
             items={[[false, "By name", "src, docs, assets… each in its own colour and badge"], [true, "Plain", "Every folder the same grey"]]}
             set={(v) => setSettings({ iconPlainFolders: v || undefined })} />
-        </div>
+        </Setting>
       </Show>
       <Show when={theme() === "atom"}>
-        <div class="row icon-opt">
-          Open folders
+        <Setting label="Open folders" keywords="file icons">
           <Seg label="Open folders" value={!!app.settings.iconFilledOpen}
             items={[[false, "Hollow", "Expanded folders as an outline"], [true, "Filled", "Expanded folders like closed ones"]]}
             set={(v) => setSettings({ iconFilledOpen: v || undefined })} />
-        </div>
-        <div class="row icon-opt">
-          Colour
+        </Setting>
+        <Setting label="Colour" keywords="file icons color mono">
           <Seg label="Icon colour" value={!!app.settings.iconMono}
             items={[[false, "Coloured", "Each kind of file in its own colour"], [true, "Mono", "Every icon in the text colour"]]}
             set={(v) => setSettings({ iconMono: v || undefined })} />
-        </div>
+        </Setting>
       </Show>
       <div class="icon-sample" aria-hidden="true">
         <For each={ICON_SAMPLE}>
@@ -170,8 +121,7 @@ function FileIconsSection() {
           )}
         </For>
       </div>
-      <p class="note">The editor's file tree, its tabs and Go to File. The palette's <b>File Icon Theme…</b> previews each one as you move through them.</p>
-    </>
+    </Section>
   );
 }
 
@@ -183,48 +133,35 @@ function AppearancePage() {
   const theme = () => themeOf(app.settings);
   return (
     <>
-      <h4>Theme</h4>
-      <div class="row">
-        <span class="set-seg theme-seg" role="radiogroup" aria-label="Theme">
-          <For each={THEMES}>
-            {(t) => (
-              <button type="button" role="radio" aria-checked={theme() === t.theme} title={t.title} onClick={() => setTheme(t.theme)}>
-                <Icon name={t.icon} size={12} />
-                {t.name}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">{theme() === "system" ? "Follows your OS, and changes when it does." : `Stays ${theme()} whatever your OS is set to.`} Terminals and the editor change too. Colours you picked under Git and Signals are kept.</p>
-      <h4>Keys</h4>
-      <div class="row">
-        Key colour
-        <span class="set-seg" role="radiogroup" aria-label="Key colour">
-          <For each={[[false, "Neutral", "Plain keys, like a keyboard's"], [true, "Accent", "Keys in the project's accent colour"]] as const}>
-            {([accent, name, title]) => (
-              <button type="button" role="radio" aria-checked={!!app.settings.accentKeys === accent} title={title} onClick={() => setSettings({ accentKeys: accent || undefined })}>
-                {name}
-              </button>
-            )}
-          </For>
-        </span>
-        <KeyList keys={["Shift", "W"]} class="key-sample" />
-      </div>
-      <p class="note">Every key the app draws, in hints, panels, dialogs and Settings.</p>
+      <Section title="Theme">
+        <Setting
+          label="Theme" keywords="dark light mode colour color scheme"
+          desc={`${theme() === "system" ? "Follows your OS, and changes when it does." : `Stays ${theme()} whatever your OS is set to.`} Terminals and the editor change too; colours picked under Git and Signals are kept.`}
+        >
+          <Seg<Theme> label="Theme" value={theme()} items={THEMES.map((t) => [t.theme, t.name, t.title, t.icon] as const)} set={setTheme} />
+        </Setting>
+      </Section>
+      <Section title="Keys">
+        <Setting label="Key colour" desc="Every key the app draws, in hints, panels, dialogs and Settings." keywords="keycap hotkey colour">
+          <KeyList keys={["Shift", "W"]} class="key-sample" />
+          <Seg label="Key colour" value={!!app.settings.accentKeys}
+            items={[[false, "Neutral", "Plain keys, like a keyboard's"], [true, "Accent", "Keys in the project's accent colour"]]}
+            set={(accent) => setSettings({ accentKeys: accent || undefined })} />
+        </Setting>
+      </Section>
       <FileIconsSection />
-      <h4>Fonts</h4>
-      <FontRow kind="ui" name="Interface" fonts={fonts()?.all ?? null} installed={fonts()?.all ?? null} />
-      <FontRow kind="mono" name="Code" fonts={fonts()?.mono ?? null} installed={fonts()?.all ?? null} />
-      <div class="font-sample" aria-hidden="true">
-        <div class="ui"><b>Open project</b><span>Worktrees and agents</span></div>
-        <pre>
-          <span class="fs-dir">~/tri-code</span> $ git status{"\n"}
-          <span class="fs-add">A</span> src/Settings.tsx  <span class="fs-mod">M</span> src/styles.css{"\n"}
-          0O 1lI {"{}[]"} =&gt; != &lt;= ===
-        </pre>
-      </div>
-      <p class="note">Interface is for menus, panels and labels. Code is for terminals, the editor and diffs, so it only lists monospaced fonts.</p>
+      <Section title="Fonts">
+        <FontRow kind="ui" name="Interface" desc="Menus, panels and labels." fonts={fonts()?.all ?? null} installed={fonts()?.all ?? null} />
+        <FontRow kind="mono" name="Code" desc="Terminals, the editor and diffs, so only monospaced fonts are listed." fonts={fonts()?.mono ?? null} installed={fonts()?.all ?? null} />
+        <div class="font-sample" aria-hidden="true">
+          <div class="ui"><b>Open project</b><span>Worktrees and agents</span></div>
+          <pre>
+            <span class="fs-dir">~/tri-code</span> $ git status{"\n"}
+            <span class="fs-add">A</span> src/Settings.tsx  <span class="fs-mod">M</span> src/styles.css{"\n"}
+            0O 1lI {"{}[]"} =&gt; != &lt;= ===
+          </pre>
+        </div>
+      </Section>
     </>
   );
 }
@@ -232,51 +169,41 @@ function AppearancePage() {
 function FilesPage() {
   return (
     <>
-      <h4>Go to File</h4>
-      <label class="row skip-row">
-        Skip folders
-        <textarea
-          rows={2}
-          spellcheck={false}
-          value={skipFolders().join(", ")}
-          title="Folder names, wherever they are. Gitignored files elsewhere are still found."
-          onChange={(e) => setSkipFolders(e.currentTarget.value.split(/[,\s]+/))}
-        />
-        <Show when={app.settings.skipFolders}>
-          <button type="button" class="reset" title="Back to the default list" onClick={() => setSkipFolders(undefined)}><Icon name="rotate-ccw" size={13} /></button>
-        </Show>
-      </label>
-      <p class="note">Folder names, separated by commas or spaces, that Go to File never looks in, gitignored or not. <code>.git</code> is always skipped. Takes effect the next time the box opens.</p>
-      <h4>Linked folders</h4>
-      <div class="row">
-        Linked folders
-        <span class="set-seg" role="radiogroup" aria-label="Linked folders">
-          <For each={[[true, "On"], [false, "Off"]] as const}>
-            {([on, label]) => (
-              <button type="button" role="radio" aria-checked={linksOn() === on} onClick={() => setLinkedFolders(on)}>
-                {label}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">
-        Show other folders beside a project's own: an extra root each in the Editor's tree, and their files in Go to File. A project on an ssh host can link a folder there or on this computer. Link one from the tree's header or Link folder… in <Caps id="palette" />. Off, they are hidden and each project's links are kept for when it is on again.
-      </p>
-      <h4>Diffs</h4>
-      <div class="row">
-        Layout
-        <span class="set-seg" role="radiogroup" aria-label="Diff layout">
-          <For each={[["unified", "rows-2", "Unified", "Stacked: removed lines above the added ones"], ["split", "columns-2", "Split", "Side by side: before on the left, after on the right"]] as const}>
-            {([m, icon, label, title]) => (
-              <button type="button" role="radio" aria-checked={(app.settings.diffMode ?? "split") === m} title={title} onClick={() => setDiffDefault(m)}>
-                <Icon name={icon} size={13} /> {label}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">For the git window and the editor's Diff, in every project. The toggle in a diff still switches one project; choosing here resets them all. Split shows unified in a pane narrower than about 660px.</p>
+      <Section title="Go to File">
+        <Setting
+          label="Skip folders" wide keywords="ignore exclude search node_modules"
+          desc={<>Folder names, separated by commas or spaces, that Go to File never looks in, gitignored or not. <code>.git</code> is always skipped. Takes effect the next time the box opens.</>}
+          changed={!!app.settings.skipFolders} onReset={() => setSkipFolders(undefined)} resetTitle="Back to the default list"
+        >
+          <textarea
+            class="set-text"
+            rows={2}
+            spellcheck={false}
+            aria-label="Skip folders"
+            value={skipFolders().join(", ")}
+            title="Folder names, wherever they are. Gitignored files elsewhere are still found."
+            onChange={(e) => setSkipFolders(e.currentTarget.value.split(/[,\s]+/))}
+          />
+        </Setting>
+      </Section>
+      <Section title="Linked folders">
+        <Setting
+          label="Linked folders" keywords="link roots"
+          desc={<>Other folders beside a project's own: an extra root each in the Editor's tree, and their files in Go to File. A project on an ssh host can link a folder there or on this computer. Link one from the tree's header or Link folder… in <Caps id="palette" />. Off, they are hidden and each project's links are kept for when it is on again.</>}
+        >
+          <OnOff label="Linked folders" on={linksOn()} set={setLinkedFolders} />
+        </Setting>
+      </Section>
+      <Section title="Diffs">
+        <Setting
+          label="Layout" keywords="diff unified split side by side"
+          desc="For the git window and the editor's Diff, in every project. The toggle in a diff still switches one project; choosing here resets them all. Split shows unified in a pane narrower than about 660px."
+        >
+          <Seg label="Diff layout" value={app.settings.diffMode ?? "split"}
+            items={[["unified", "Unified", "Stacked: removed lines above the added ones", "rows-2"], ["split", "Split", "Side by side: before on the left, after on the right", "columns-2"]]}
+            set={setDiffDefault} />
+        </Setting>
+      </Section>
     </>
   );
 }
@@ -310,22 +237,18 @@ function signalThemeColor(key: AgentState) {
 /** Settings › Environments: the machines projects run on, as the Welcome window's Machines step. */
 function EnvironmentsPage() {
   return (
-    <>
-      <h4>Environments</h4>
+    <Section title="Environments" note="Projects are grouped by Environment in the sidebar. A host needs ssh that logs in with a key, and ideally shpool. To remove one, right-click its header in the sidebar.">
       <For each={app.environments}>
         {(h) => (
-          <div class="row env-row">
-            <Icon name={envIcon(h)} size={14} />
-            <span class="env-tx"><b>{envName(h)}</b>{isLocalHost(h) ? "this computer" : `over ssh · ${h}`}</span>
+          <Setting label={<span class="set-ic"><Icon name={envIcon(h)} size={14} />{envName(h)}</span>} desc={isLocalHost(h) ? "this computer" : `over ssh · ${h}`} keywords="machine host ssh remote server">
             <button type="button" class="set-btn" onClick={() => openEnvDialog(h)}>Edit…</button>
-          </div>
+          </Setting>
         )}
       </For>
-      <div class="row">
-        <button type="button" class="set-btn" onClick={() => openEnvDialog()}><Icon name="plus" size={12} />Add an ssh host</button>
-      </div>
-      <p class="note">Projects are grouped by Environment in the sidebar. A host needs ssh that logs in with a key, and ideally shpool. To remove one, right-click its header in the sidebar.</p>
-    </>
+      <Setting label="Add an ssh host" desc="Another machine to run projects on." keywords="machine host ssh remote server new environment">
+        <button type="button" class="set-btn" onClick={() => openEnvDialog()}><Icon name="plus" size={12} />Add…</button>
+      </Setting>
+    </Section>
   );
 }
 
@@ -338,24 +261,32 @@ function SignalsPage() {
     });
   return (
     <>
-      <div class="set-signals"><SignalsForm /></div>
-      <h4>Colours</h4>
-      <For each={SIGNAL_COLORS}>
-        {(s) => (
-          <label class={`row signal-color s-${s.key}`}>
-            <span class={`sg s-${s.key}`} />
-            {s.name}
-            <input
-              type="color"
-              aria-label={`${s.name} colour`}
-              value={app.settings.signalColors?.[s.key] ?? signalThemeColor(s.key)}
-              onInput={(e) => pick(s.key, e.currentTarget.value)}
-            />
-            <button type="button" class="reset" title="Back to the theme's colour" disabled={!app.settings.signalColors?.[s.key]} onClick={() => pick(s.key, undefined)}><Icon name="rotate-ccw" size={13} /></button>
-          </label>
-        )}
-      </For>
-      <p class="note">Used by the project and workspace badges, the tabs, the status line, window borders and the agent chip. Working is blue; the others follow the theme. A colour you pick is kept in light and dark; its reset button goes back to the theme's.</p>
+      <Section title="Sounds and alerts">
+        <Setting
+          label="Every project" wide desc="The status line's bell opens the same."
+          keywords="sound audio volume alert notification desktop do not disturb dnd my sounds needs you blocked done error badge"
+        >
+          <div class="set-signals"><SignalsForm /></div>
+        </Setting>
+      </Section>
+      <Section title="Colours" note="Used by the project and workspace badges, the tabs, the status line, window borders and the agent chip. Working is blue; the others follow the theme. A colour you pick is kept in light and dark; its reset button goes back to the theme's.">
+        <For each={SIGNAL_COLORS}>
+          {(s) => (
+            <Setting
+              label={<span class={`set-ic signal-color s-${s.key}`}><span class={`sg s-${s.key}`} />{s.name}</span>} keywords="colour color signal badge"
+              changed={!!app.settings.signalColors?.[s.key]} onReset={() => pick(s.key, undefined)} resetTitle="Back to the theme's colour"
+            >
+              <input
+                type="color"
+                class="set-color"
+                aria-label={`${s.name} colour`}
+                value={app.settings.signalColors?.[s.key] ?? signalThemeColor(s.key)}
+                onInput={(e) => pick(s.key, e.currentTarget.value)}
+              />
+            </Setting>
+          )}
+        </For>
+      </Section>
     </>
   );
 }
@@ -370,69 +301,65 @@ const DRAFT_ROWS = [
 function GitPage() {
   return (
     <>
-      <h4>Colours</h4>
-      <For each={GIT_COLORS}>
-        {(c) => (
-          <label class="row git-color">
-            <span class={`g-st ${c.cls}`}>{c.letter}</span>
-            {c.name}
-            <input
-              type="color"
-              value={app.settings.gitColors?.[c.key] ?? themeColor(c.key)}
-              onInput={(e) => setGitColor(c.key, e.currentTarget.value)}
-            />
-            <button type="button" class="reset" title="Back to the theme's colour" disabled={!app.settings.gitColors?.[c.key]} onClick={() => setGitColor(c.key, undefined)}><Icon name="rotate-ccw" size={13} /></button>
-          </label>
-        )}
-      </For>
-      <label class="row git-tint">
-        Diff line highlight
-        <input type="range" min="0" max="60" step="2" value={String(app.settings.gitTint ?? GIT_TINT)} onInput={(e) => setGitTint(+e.currentTarget.value)} />
-        <span class="val">{app.settings.gitTint ?? GIT_TINT}%</span>
-        <button type="button" class="reset" title="Back to the default" disabled={app.settings.gitTint === undefined} onClick={() => setGitTint(undefined)}><Icon name="rotate-ccw" size={13} /></button>
-      </label>
-      <div class="git-preview" aria-hidden="true">
-        <For each={[["", 41, 41, "export function togglePin(id: string) {"], ["d", 42, "", "  edit(id, (p) => { p.pinned = !p.pinned; });"], ["a", "", 42, "  edit(id, (p) => (p.pinned = !p.pinned));"], ["", 43, 43, "}"]] as const}>
-          {([k, o, n, t]) => (
-            <div class={`dv-urow ${k}`}>
-              <span class="ln">{o}</span><span class="ln">{n}</span><span class="mk">{k === "a" ? "+" : k === "d" ? "−" : ""}</span><span class="tx">{t}</span>
-            </div>
+      <Section title="Colours" note="Used by the git window, diffs, the file tree's status marks and the status line. A colour you pick is kept in light and dark; its reset button goes back to the theme's.">
+        <For each={GIT_COLORS}>
+          {(c) => (
+            <Setting
+              label={<span class="set-ic"><span class={`g-st ${c.cls}`}>{c.letter}</span>{c.name}</span>} keywords="colour color status"
+              changed={!!app.settings.gitColors?.[c.key]} onReset={() => setGitColor(c.key, undefined)} resetTitle="Back to the theme's colour"
+            >
+              <input type="color" class="set-color" aria-label={`${c.name} colour`} value={app.settings.gitColors?.[c.key] ?? themeColor(c.key)} onInput={(e) => setGitColor(c.key, e.currentTarget.value)} />
+            </Setting>
           )}
         </For>
-      </div>
-      <p class="note">Used by the git window, diffs, the file tree's status marks and the status line. A colour you pick is kept in light and dark; its reset button goes back to the theme's.</p>
-      <h4>Worktrees</h4>
-      <label class="row wt-agent">
-        New worktree opens
-        <select value={worktreeAgent()} onChange={(e) => setWorktreeAgent(e.currentTarget.value)}>
-          <For each={app.agents}>{(a) => <option value={a.id}>{a.name || "untitled"}</option>}</For>
-          <option value="">nothing</option>
-        </select>
-        <button type="button" class="reset" title="Back to the first agent with a command" disabled={app.settings.worktreeAgent === undefined} onClick={() => setWorktreeAgent(undefined)}><Icon name="rotate-ccw" size={13} /></button>
-      </label>
-      <p class="note">The command the New worktree dialog starts with under “and open”; you can pick more there.</p>
-      <h4>Drafts</h4>
-      <For each={DRAFT_ROWS}>
-        {(d) => (
-          <div class="draft-kind">
-            <label class="row draft-row">
-              {d.name}
+        <Setting
+          label="Diff line highlight" desc="How strongly added and removed lines are tinted." keywords="tint colour color"
+          changed={app.settings.gitTint !== undefined} onReset={() => setGitTint(undefined)}
+        >
+          <input type="range" class="set-range" aria-label="Diff line highlight" min="0" max="60" step="2" value={String(app.settings.gitTint ?? GIT_TINT)} onInput={(e) => setGitTint(+e.currentTarget.value)} />
+          <span class="set-val">{app.settings.gitTint ?? GIT_TINT}%</span>
+        </Setting>
+        <div class="git-preview" aria-hidden="true">
+          <For each={[["", 41, 41, "export function togglePin(id: string) {"], ["d", 42, "", "  edit(id, (p) => { p.pinned = !p.pinned; });"], ["a", "", 42, "  edit(id, (p) => (p.pinned = !p.pinned));"], ["", 43, 43, "}"]] as const}>
+            {([k, o, n, t]) => (
+              <div class={`dv-urow ${k}`}>
+                <span class="ln">{o}</span><span class="ln">{n}</span><span class="mk">{k === "a" ? "+" : k === "d" ? "−" : ""}</span><span class="tx">{t}</span>
+              </div>
+            )}
+          </For>
+        </div>
+      </Section>
+      <Section title="Worktrees">
+        <Setting
+          label="New worktree opens" desc="The command the New worktree dialog starts with under “and open”; you can pick more there." keywords="branch agent command"
+          changed={app.settings.worktreeAgent !== undefined} onReset={() => setWorktreeAgent(undefined)} resetTitle="Back to the first agent with a command"
+        >
+          <select class="set-select" aria-label="New worktree opens" value={worktreeAgent()} onChange={(e) => setWorktreeAgent(e.currentTarget.value)}>
+            <For each={app.agents}>{(a) => <option value={a.id}>{a.name || "untitled"}</option>}</For>
+            <option value="">nothing</option>
+          </select>
+        </Setting>
+      </Section>
+      <Section title="Drafts" note="Each command runs in the project folder on the project's host, with the prompt on stdin. Its stdout is the draft. A failure on stderr, or a non-zero exit, shows as ✦ draft failed.">
+        <For each={DRAFT_ROWS}>
+          {(d) => (
+            <Setting
+              label={d.name} wide keywords="draft command ai claude pi commit message pull request pr review"
+              changed={app.settings.draftCommands?.[d.kind] !== undefined} onReset={() => setDraftCommand(d.kind, undefined)} resetTitle={`Back to ${DRAFT_COMMAND}`}
+              below={<ul class="draft-eg"><For each={d.examples}>{(e) => <li>{e}</li>}</For></ul>}
+            >
               <input
                 type="text"
+                class="set-input mono"
                 spellcheck={false}
                 aria-label={`${d.name} draft command`}
                 value={app.settings.draftCommands?.[d.kind] ?? DRAFT_COMMAND}
                 onChange={(e) => setDraftCommand(d.kind, e.currentTarget.value)}
               />
-              <button type="button" class="reset" title={`Back to ${DRAFT_COMMAND}`} disabled={app.settings.draftCommands?.[d.kind] === undefined} onClick={() => setDraftCommand(d.kind, undefined)}><Icon name="rotate-ccw" size={13} /></button>
-            </label>
-            <ul class="draft-eg">
-              <For each={d.examples}>{(e) => <li>{e}</li>}</For>
-            </ul>
-          </div>
-        )}
-      </For>
-      <p class="note">Each command runs in the project folder on the project's host, with the prompt on stdin. Its stdout is the draft. A failure on stderr, or a non-zero exit, shows as ✦ draft failed.</p>
+            </Setting>
+          )}
+        </For>
+      </Section>
     </>
   );
 }
@@ -441,158 +368,229 @@ function WindowsPage() {
   const steps = () => [keyOf("gap-less"), keyOf("gap-more")].filter(Boolean).join(" / ");
   return (
     <>
-      <h4>Windows</h4>
-      <label class="row">
-        Gap between windows
-        <span class="px">
-          <input
-            type="number" min={0} max={GAP_MAX} value={app.gap}
-            title={steps() ? `${steps()} step it` : ""}
-            onInput={(e) => e.currentTarget.value !== "" && setGap(+e.currentTarget.value)}
-            onBlur={(e) => (e.currentTarget.value = String(app.gap))}
-          />
-          px
-        </span>
-      </label>
-      <label class="row">
-        Carousel gutter
-        <span class="px">
-          <input
-            type="number" min={0} placeholder="auto" value={app.settings.monoGutter ?? ""}
-            title="Width each side of the centred window, where its neighbours peek. Empty is auto; 0 hides them."
-            onInput={(e) => setMonoGutter(e.currentTarget.value === "" ? undefined : +e.currentTarget.value)}
-          />
-          px
-        </span>
-      </label>
-      <p class="note">The carousel gutter is the space each side of the centred window. Leave it empty for auto; 0 hides the neighbours.</p>
-      <h4>Sidebar</h4>
-      <div class="row">
-        Environment headers
-        <span class="set-seg" role="radiogroup" aria-label="Environment headers">
-          <For each={[["show", "Show", "A header over each Environment, always"], ["auto", "Auto", "Hidden while there's only one Environment"], ["hide", "Hide", "No headers: one list of projects"]] as const}>
-            {([v, label, title]) => (
-              <button type="button" role="radio" aria-checked={(app.settings.envHeaders ?? "show") === v} title={title} onClick={() => setEnvHeaders(v)}>
-                {label}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">Hidden, the projects run on as one list, still grouped by Environment. Right-click a project for its Environment, and a lock on its icon shows when it has a PIN. An Environment with no projects shows only in Open project.</p>
-      <h4>Media</h4>
-      <div class="row">
-        Media controls
-        <span class="set-seg" role="radiogroup" aria-label="Media controls">
-          <For each={[[true, "On"], [false, "Off"]] as const}>
-            {([on, label]) => (
-              <button type="button" role="radio" aria-checked={(app.settings.media !== false) === on} onClick={() => setMedia(on)}>
-                {label}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">
-        What this computer is playing (Spotify, a browser tab, anything in Windows' media flyout; MPRIS players through playerctl on Linux) shows above Settings in the sidebar, with play, pause, skip and seek. Hidden while nothing plays. <Caps id="media-play" /> plays or pauses, <Caps id="media-next" /> and <Caps id="media-prev" /> skip (Hotkeys changes them). Off, nothing is watched. Not on macOS yet.
-      </p>
-      <h4>Status line</h4>
-      <div class="row">
-        Claude usage
-        <span class="set-seg" role="radiogroup" aria-label="Claude usage">
-          <For each={[[true, "Show"], [false, "Hide"]] as const}>
-            {([on, label]) => (
-              <button type="button" role="radio" aria-checked={(app.settings.claudeUsage !== false) === on} onClick={() => setClaudeUsage(on)}>
-                {label}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">The session and weekly limits at the bottom right, read with Claude Code's login every 5 minutes. Hidden, it isn't fetched.</p>
-      <label class="row">
-        Claude daily target
-        <span class="px">
-          <input
-            type="number" min={0} max={100} step={1} placeholder="off" value={app.settings.claudeDailyTarget ?? ""}
-            onInput={(e) => setClaudeDailyTarget(e.currentTarget.value === "" ? undefined : +e.currentTarget.value)}
-          />
-          % / day
-        </span>
-      </label>
-      <div class="row">
-        Pace line moves
-        <span class="set-seg" role="radiogroup" aria-label="Pace line moves">
-          <For each={[["day", "Per day"], ["smooth", "Smoothly"]] as const}>
-            {([pace, label]) => (
-              <button type="button" role="radio" aria-checked={(app.settings.claudePace ?? "day") === pace} onClick={() => setClaudePace(pace)}>
-                {label}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">A red line on Claude's week meter at where your daily target puts you by now: the target × days since the week began (7 days before it resets). Per day, it jumps to each day's full allowance at the day boundary; smoothly, it creeps forward through the day. Empty or 0 is off.</p>
-      <div class="row">
-        Command Code usage
-        <span class="set-seg" role="radiogroup" aria-label="Command Code usage">
-          <For each={[[true, "Show"], [false, "Hide"]] as const}>
-            {([on, label]) => (
-              <button type="button" role="radio" aria-checked={(app.settings.commandCodeUsage !== false) === on} onClick={() => setCommandCodeUsage(on)}>
-                {label}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">Command Code's 5-hour and weekly limits, read with its own login every 5 minutes. It shows nothing until you're signed in there, and is not fetched when hidden.</p>
+      <Section title="Windows">
+        <Setting label="Gap between windows" desc={steps() ? `${steps()} step it.` : undefined} keywords="spacing margin padding">
+          <span class="px">
+            <input
+              type="number" min={0} max={GAP_MAX} value={app.gap} aria-label="Gap between windows"
+              onInput={(e) => e.currentTarget.value !== "" && setGap(+e.currentTarget.value)}
+              onBlur={(e) => (e.currentTarget.value = String(app.gap))}
+            />
+            px
+          </span>
+        </Setting>
+        <Setting label="Carousel gutter" desc="The space each side of the centred window. Leave it empty for auto; 0 hides the neighbours." keywords="mono peek neighbours">
+          <span class="px">
+            <input
+              type="number" min={0} placeholder="auto" value={app.settings.monoGutter ?? ""} aria-label="Carousel gutter"
+              onInput={(e) => setMonoGutter(e.currentTarget.value === "" ? undefined : +e.currentTarget.value)}
+            />
+            px
+          </span>
+        </Setting>
+      </Section>
+      <Section title="Sidebar">
+        <Setting
+          label="Environment headers" keywords="ssh host group"
+          desc="Hidden, the projects run on as one list, still grouped by Environment. Right-click a project for its Environment, and a lock on its icon shows when it has a PIN. An Environment with no projects shows only in Open project."
+        >
+          <Seg label="Environment headers" value={app.settings.envHeaders ?? "show"}
+            items={[["show", "Show", "A header over each Environment, always"], ["auto", "Auto", "Hidden while there's only one Environment"], ["hide", "Hide", "No headers: one list of projects"]]}
+            set={setEnvHeaders} />
+        </Setting>
+      </Section>
+      <Section title="Media">
+        <Setting
+          label="Media controls" keywords="music spotify play pause"
+          desc={<>What this computer is playing (Spotify, a browser tab, anything in Windows' media flyout; MPRIS players through playerctl on Linux) shows above Settings in the sidebar, with play, pause, skip and seek. Hidden while nothing plays. <Caps id="media-play" /> plays or pauses, <Caps id="media-next" /> and <Caps id="media-prev" /> skip. Off, nothing is watched. Not on macOS yet.</>}
+        >
+          <OnOff label="Media controls" on={app.settings.media !== false} set={setMedia} />
+        </Setting>
+      </Section>
+      <Section title="Status line">
+        <Setting label="Claude usage" desc="The session and weekly limits at the bottom right, read with Claude Code's login every 5 minutes. Hidden, it isn't fetched." keywords="limits quota meter">
+          <OnOff label="Claude usage" on={app.settings.claudeUsage !== false} set={setClaudeUsage} names={["Show", "Hide"]} />
+        </Setting>
+        <Setting label="Claude daily target" desc="A red line on Claude's week meter at where your daily target puts you by now: the target × days since the week began. Empty or 0 is off." keywords="pace budget limits">
+          <span class="px">
+            <input
+              type="number" min={0} max={100} step={1} placeholder="off" value={app.settings.claudeDailyTarget ?? ""} aria-label="Claude daily target"
+              onInput={(e) => setClaudeDailyTarget(e.currentTarget.value === "" ? undefined : +e.currentTarget.value)}
+            />
+            % / day
+          </span>
+        </Setting>
+        <Setting label="Pace line moves" desc="Per day, it jumps to each day's full allowance at the day boundary; smoothly, it creeps forward through the day." keywords="claude daily target">
+          <Seg label="Pace line moves" value={app.settings.claudePace ?? "day"} items={[["day", "Per day"], ["smooth", "Smoothly"]]} set={setClaudePace} />
+        </Setting>
+        <Setting label="Command Code usage" desc="Command Code's 5-hour and weekly limits, read with its own login every 5 minutes. It shows nothing until you're signed in there, and is not fetched when hidden." keywords="limits quota meter">
+          <OnOff label="Command Code usage" on={app.settings.commandCodeUsage !== false} set={setCommandCodeUsage} names={["Show", "Hide"]} />
+        </Setting>
+      </Section>
     </>
   );
 }
 
-/** Mount once (in App). Closes on a click outside it; Escape is handled in hotkeys.ts. */
+const PAGES: { page: SettingsPage; name: string; icon: string; blurb: string; body: () => JSX.Element }[] = [
+  { page: "appearance", name: "Appearance", icon: "palette", blurb: "The theme, keys, file icons and fonts.", body: AppearancePage },
+  { page: "windows", name: "Windows", icon: "layout-panel-left", blurb: "The canvas, the sidebar and the status line.", body: WindowsPage },
+  { page: "agents", name: "Agents", icon: "bot", blurb: "What the + menu offers, and agents that open windows.", body: AgentsPage },
+  { page: "environments", name: "Environments", icon: "server", blurb: "This computer and the ssh hosts projects run on.", body: EnvironmentsPage },
+  { page: "files", name: "Files", icon: "folder-search", blurb: "Go to File, linked folders and diffs.", body: FilesPage },
+  { page: "languages", name: "Languages", icon: "code", blurb: "Syntax grammars for the editor.", body: LanguagesPage },
+  { page: "git", name: "Git", icon: "git-branch", blurb: "Colours, worktrees and drafted messages.", body: GitPage },
+  { page: "sandbox", name: "Sandbox", icon: "shield", blurb: "Docker Sandboxes for Sandboxed Worktrees.", body: SandboxPage },
+  { page: "signals", name: "Signals", icon: "bell", blurb: "Sounds, alerts and colours for what agents report.", body: SignalsPage },
+  { page: "browser", name: "Browser", icon: "globe", blurb: "Browser windows and their profiles.", body: BrowserPage },
+  { page: "news", name: "News", icon: "rss", blurb: "The topics the News window lists feeds under.", body: NewsPage },
+  { page: "remote", name: "Remote", icon: "smartphone", blurb: "tri-code on your phone.", body: RemotePage },
+  { page: "cli", name: "Command line", icon: "square-terminal", blurb: "The tri command, to open folders and files from a terminal.", body: CliPage },
+  { page: "hotkeys", name: "Hotkeys", icon: "keyboard", blurb: "The modifier and every key.", body: HotkeysPage },
+  { page: "backup", name: "Backup", icon: "archive", blurb: "Export this computer's configuration, or import one.", body: BackupPage },
+  { page: "preview", name: "Preview", icon: "flask-conical", blurb: "Features still being built.", body: PreviewPage },
+];
+
+/** Matching Settings per page while searching; each adds and removes itself (settings.tsx). */
+const [hits, setHits] = createStore<Partial<Record<SettingsPage, number>>>({});
+const shownPages = () => PAGES.filter((o) => pageShown(o.page));
+
+/** Every page, filtered to what matches the search, as one list. Pages and sections with no match hide. */
+function Results(props: { open: (page: SettingsPage, section?: string) => void }) {
+  const words = createMemo(() => findWords(settingsQuery()));
+  const total = () => shownPages().reduce((n, o) => n + (hits[o.page] ?? 0), 0);
+  return (
+    <div class="set-results">
+      <Show
+        when={total()}
+        fallback={
+          <div class="set-empty">
+            Nothing matches <b>“{settingsQuery().trim()}”</b>.
+            <span>Try a word from a setting's name, such as <For each={["font", "port", "sound", "diff"]}>{(w, i) => <>{i() ? ", " : ""}<button type="button" onClick={() => setSettingsQuery(w)}>{w}</button></>}</For>.</span>
+          </div>
+        }
+      >
+        <div class="set-rhead"><b>{total() === 1 ? "1 setting" : `${total()} settings`}</b> match “{settingsQuery().trim()}”</div>
+      </Show>
+      <For each={shownPages()}>
+        {(o) => (
+          <div class="set-page" hidden={!hits[o.page]}>
+            <button type="button" class="set-rpage" title={`Open ${o.name}`} onClick={() => props.open(o.page)}>
+              <Icon name={o.icon} size={14} />{o.name}<Icon name="arrow-right" size={12} />
+            </button>
+            <FindContext.Provider
+              value={{ words, page: o.name, count: (n) => setHits(o.page, (c) => (c ?? 0) + n), open: (section) => props.open(o.page, section) }}
+            >
+              <Dynamic component={o.body} />
+            </FindContext.Provider>
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** Mount once (in App). Closes on a click outside it; Escape is handled in hotkeys.ts (escapeSettings). */
 export function SettingsDialog() {
+  let scroller!: HTMLElement;
+  let search!: HTMLInputElement;
+  const searching = () => !!settingsQuery().trim();
+  /** Leave the search for `page`, scrolled to `section` and flashing it. */
+  const open = (page: SettingsPage, section?: string) => {
+    batch(() => {
+      setSettingsQuery("");
+      setSettingsPage(page);
+    });
+    requestAnimationFrame(() => {
+      scroller.scrollTop = 0;
+      const el = section && scroller.querySelector<HTMLElement>(`[data-section="${CSS.escape(section)}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: "start" });
+      el.classList.remove("set-flash");
+      void el.offsetWidth;
+      el.classList.add("set-flash");
+    });
+  };
+  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const onKeyDown = (e: KeyboardEvent) => {
+    const find = (e.key === "/" && !typing(e.target)) || (e.key.toLowerCase() === "f" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey);
+    if (!find) return;
+    e.preventDefault();
+    search.focus();
+    search.select();
+  };
   return (
     <Show when={settingsPage()}>
       {(p) => (
-        <Modal label="Settings" onClose={closeSettings}>
+        <Modal label="Settings" onClose={closeSettings} onKeyDown={onKeyDown}>
           <div class="settings-dlg">
             <header>
               Settings <span>every project</span>
               <button type="button" class="x" title="Close (Esc)" aria-label="Close" onClick={closeSettings}><Icon name="x" size={14} /></button>
             </header>
             <nav aria-label="Settings pages">
-              <For each={PAGES.filter((o) => pageShown(o.page))}>
-                {(o) => (
-                  <button type="button" aria-current={p() === o.page ? "page" : undefined} onClick={() => setSettingsPage(o.page)}>
-                    <Icon name={o.icon} size={14} />
-                    {o.name}
-                    <Show when={o.page === "hotkeys"}><Caps id="help" /></Show>
+              <label class="set-find">
+                <Icon name="search" size={14} />
+                <input
+                  ref={search}
+                  type="text"
+                  role="searchbox"
+                  placeholder="Search settings"
+                  aria-label="Search settings"
+                  spellcheck={false}
+                  autocomplete="off"
+                  autofocus
+                  value={settingsQuery()}
+                  onInput={(e) => {
+                    setSettingsQuery(e.currentTarget.value);
+                    scroller.scrollTop = 0;
+                  }}
+                />
+                <Show when={settingsQuery()} fallback={<Key k="/" />}>
+                  <button type="button" class="clr" title="Clear (Esc)" aria-label="Clear search" onClick={() => { setSettingsQuery(""); search.focus(); }}>
+                    <Icon name="x" size={12} />
                   </button>
-                )}
-              </For>
+                </Show>
+              </label>
+              <div class="set-nav">
+                <For each={shownPages()}>
+                  {(o) => (
+                    <button
+                      type="button"
+                      aria-current={!searching() && p() === o.page ? "page" : undefined}
+                      classList={{ dim: searching() && !hits[o.page] }}
+                      onClick={() => open(o.page)}
+                    >
+                      <Icon name={o.icon} size={14} />
+                      <span class="nm">{o.name}</span>
+                      <Show when={searching()} fallback={<Show when={o.page === "hotkeys"}><Caps id="help" /></Show>}>
+                        <Show when={hits[o.page]}><span class="set-count">{hits[o.page]}</span></Show>
+                      </Show>
+                    </button>
+                  )}
+                </For>
+              </div>
               <button type="button" class="rerun" title="The first-launch setup: theme, agents, signals, environments" onClick={() => { closeSettings(); openWelcome(); }}>
                 <Icon name="rocket" size={14} />
-                Set up tri-code…
+                <span class="nm">Set up tri-code…</span>
               </button>
             </nav>
-            <section class="settings-page">
-              <Show when={p() === "appearance"}><AppearancePage /></Show>
-              <Show when={p() === "windows"}><WindowsPage /></Show>
-              <Show when={p() === "agents"}><AgentsPage /></Show>
-              <Show when={p() === "environments"}><EnvironmentsPage /></Show>
-              <Show when={p() === "files"}><FilesPage /></Show>
-              <Show when={p() === "languages"}><LanguagesPage /></Show>
-              <Show when={p() === "git"}><GitPage /></Show>
-              <Show when={p() === "sandbox" && pageShown("sandbox")}><SandboxPage /></Show>
-              <Show when={p() === "signals"}><SignalsPage /></Show>
-              <Show when={p() === "browser"}><BrowserPage /></Show>
-              <Show when={p() === "news"}><NewsPage /></Show>
-              <Show when={p() === "remote"}><RemotePage /></Show>
-              <Show when={p() === "cli"}><CliPage /></Show>
-              <Show when={p() === "hotkeys"}><HotkeysPage /></Show>
-              <Show when={p() === "backup"}><BackupPage /></Show>
-              <Show when={p() === "preview"}><PreviewPage /></Show>
+            <section class="settings-page" ref={scroller}>
+              <Show
+                when={!searching()}
+                fallback={<Results open={open} />}
+              >
+                <Show when={PAGES.find((o) => o.page === p() && pageShown(o.page))} keyed>
+                  {(o) => (
+                    <div class="set-page">
+                      <div class="set-phead">
+                        <span class="set-ptile"><Icon name={o.icon} size={17} /></span>
+                        <div><h2>{o.name}</h2><p>{o.blurb}</p></div>
+                      </div>
+                      <Dynamic component={o.body} />
+                    </div>
+                  )}
+                </Show>
+              </Show>
             </section>
           </div>
         </Modal>

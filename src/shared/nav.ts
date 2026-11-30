@@ -15,12 +15,22 @@ export const pageShown = (p: SettingsPage) => p !== "sandbox" || sandboxPreview(
 export const [settingsPage, setSettingsPage] = createSignal<SettingsPage | null>(null);
 let lastPage: SettingsPage = "windows";
 
+/** What is typed in Settings' search; empty shows the open page. */
+export const [settingsQuery, setSettingsQuery] = createSignal("");
+
 export const settingsOpen = () => settingsPage() !== null;
 export const hotkeysOpen = () => settingsPage() === "hotkeys";
 
 export function closeSettings() {
   if (settingsPage()) lastPage = settingsPage()!;
   setSettingsPage(null);
+  setSettingsQuery("");
+}
+
+/** Escape in Settings: clears the search first, then closes. */
+export function escapeSettings() {
+  if (settingsQuery()) setSettingsQuery("");
+  else closeSettings();
 }
 
 /** Open on `page`, or the page used last (Windows when that page is hidden now). */

@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Project, Tab, activePage, activeProject, addTab, app, canvasTabs, focusedTab, setRatio, space } from "../shared/state/state";
 import { focusDir, requestClose, swapDir } from "./Canvas";
 import { appearanceOpen, closeAppearance, toggleAppearance } from "../modules/appearance";
-import { closeSettings, closeTabMenu, setHotkeyRunner, settingsOpen, tabMenuOpen, toggleHotkeys } from "../shared/nav";
+import { escapeSettings, closeTabMenu, setHotkeyRunner, settingsOpen, tabMenuOpen, toggleHotkeys } from "../shared/nav";
 import { aboutOpen, setAboutOpen } from "./About";
 import { closeOpenProject, openProjectDialog, openProjectOpen, closeEnvDialog, envDialogOpen } from "../modules/environments";
 import { closeLinkDialog, linkDialogOpen } from "../modules/linked-folders";
@@ -236,7 +236,7 @@ function onKey(e: KeyboardEvent) {
     else if (newWorktreeOpen()) closeNewWorktree();
     else if (mediaPopOpen()) closeMediaPop();
     else if (appearanceOpen()) closeAppearance();
-    else if (settingsOpen()) closeSettings();
+    else if (settingsOpen()) escapeSettings();
     else if (signalsOpen()) closeSignals();
     else if (feedbackOpen()) closeFeedback();
     else if (leftoversOpen()) closeLeftovers();

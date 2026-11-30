@@ -12,6 +12,7 @@ import { copyText } from "../../shared/ui/clipboard";
 import { Icon } from "../../shared/ui/lucide";
 import { flash } from "../../shared/ui/ui";
 import { ago as agoAt } from "../../shared/text/ago";
+import { Section, Setting } from "../../shared/ui/settings";
 
 /** "5 minutes ago": when a phone was last seen, in seconds since the epoch. */
 const ago = (secs: number) => agoAt(secs * 1000, "long");
@@ -55,11 +56,10 @@ const REACHES: [PhoneReach, string, string][] = [
 /** A port box: saved when it loses focus or on Enter, and put back if tri-code refused it. */
 function PortField(props: { label: string; value: number; save: (n: number) => Promise<void> }) {
   return (
-    <div class="row">
-      {props.label}
+    <Setting label={props.label} keywords="port network">
       <span class="px">
         <input
-          type="number" min={1} max={65535} value={props.value} disabled={phoneBusy()}
+          type="number" min={1} max={65535} value={props.value} disabled={phoneBusy()} aria-label={props.label}
           onChange={(e) => {
             const el = e.currentTarget, n = Math.round(+el.value);
             if (!el.value || n === props.value) return void (el.value = String(props.value));
@@ -67,47 +67,51 @@ function PortField(props: { label: string; value: number; save: (n: number) => P
           }}
         />
       </span>
-    </div>
+    </Setting>
   );
 }
 
 function Connection() {
   const s = phoneStatus;
   return (
-    <>
-      <h4>Connection</h4>
-      <div class="radios">
-        <For each={REACHES}>
-          {([reach, name, about]) => (
-            <label class="radio">
-              <input type="radio" name="rc-reach" checked={s().reach === reach} disabled={phoneBusy()} onChange={() => void setPhoneConfig({ reach })} />
-              <span>{name}<small>{about}</small></span>
-            </label>
-          )}
-        </For>
-      </div>
+    <Section
+      title="Connection"
+      note={
+        <>
+          Changing these serves again at the new address, if it is on. A phone opens the new address and pairs there once, since each
+          address keeps its own sign-in.{s().reach === "lan" ? " The first time, Windows or macOS may ask to let tri-code accept connections." : ""}
+        </>
+      }
+    >
+      <Setting label="How phones reach it" wide keywords="tailscale tailnet local network lan wifi tunnel https">
+        <div class="radios">
+          <For each={REACHES}>
+            {([reach, name, about]) => (
+              <label class="radio">
+                <input type="radio" name="rc-reach" checked={s().reach === reach} disabled={phoneBusy()} onChange={() => void setPhoneConfig({ reach })} />
+                <span>{name}<small>{about}</small></span>
+              </label>
+            )}
+          </For>
+        </div>
+      </Setting>
       <PortField label="Port on this computer" value={s().port} save={(port) => setPhoneConfig({ port })} />
       <Show when={s().reach === "tailscale"}>
         <PortField label="Tailnet HTTPS port" value={s().tsPort} save={(tsPort) => setPhoneConfig({ tsPort })} />
       </Show>
       <Show when={s().reach === "local"}>
-        <div class="row">
-          Address your tunnel gives
+        <Setting label="Address your tunnel gives" keywords="tunnel proxy url cloudflared ngrok">
           <input
-            class="rc-addr" placeholder={`http://127.0.0.1:${s().port}`} value={s().address} disabled={phoneBusy()} spellcheck={false}
+            class="set-input mono" placeholder={`http://127.0.0.1:${s().port}`} value={s().address} disabled={phoneBusy()} spellcheck={false} aria-label="Address your tunnel gives"
             onChange={(e) => {
               const el = e.currentTarget;
               if (el.value.trim() === s().address) return;
               void setPhoneConfig({ address: el.value }).then(() => (el.value = s().address));
             }}
           />
-        </div>
+        </Setting>
       </Show>
-      <p class="note">
-        Changing these serves again at the new address, if it is on. A phone opens the new address and pairs there once, since each
-        address keeps its own sign-in.{s().reach === "lan" ? " The first time, Windows or macOS may ask to let tri-code accept connections." : ""}
-      </p>
-    </>
+    </Section>
   );
 }
 
@@ -115,79 +119,96 @@ export function RemotePage() {
   const on = () => !!phoneStatus().url;
   return (
     <>
-      <h4>Remote control</h4>
-      <div class="row">
-        <button
-          type="button"
-          class="rc-switch"
-          role="switch"
-          aria-checked={on()}
-          disabled={phoneBusy()}
-          onClick={() => (on() ? stopPhone() : startPhone())}
-        >
-          <span class="track" />
-          Serve tri-code to your phone
-        </button>
-        <Show when={phoneBusy()}><span class="rc-dim">{on() ? "working…" : "starting…"}</span></Show>
-      </div>
-      <Show when={phoneError()}><p class="rc-err">{phoneError()}</p></Show>
-      <Connection />
-      <Show when={phoneStatus().url}>
-        {(url) => (
+      <Section
+        title="Remote control"
+        note={
           <>
-            <div class="row">
-              Address
-              <code class="rc-url">{url()}</code>
-              <button type="button" class="rc-icon" title="Copy" onClick={() => { copyText(url()); flash("address copied"); }}>
+            {{
+              tailscale: "Only your tailnet can reach the page.",
+              lan: "Anything on your local network can reach the page; a phone still needs a pair code to use it.",
+              local: "Only this computer can reach the page, and whatever you put in front of it.",
+            }[phoneStatus().reach]}{" "}
+            Each phone pairs once. Phones see the projects of unlocked Environments and their windows, watch any terminal and can type into
+            it. Remote control stays on across restarts until you turn it off.
+          </>
+        }
+      >
+        <Setting
+          label="Serve tri-code to your phone" keywords="phone mobile remote control serve"
+          desc={phoneBusy() ? (on() ? "working…" : "starting…") : on() ? "On" : "Off"}
+          below={<Show when={phoneError()}><p class="set-err">{phoneError()}</p></Show>}
+        >
+          <button
+            type="button"
+            class="rc-switch"
+            role="switch"
+            aria-checked={on()}
+            aria-label="Serve tri-code to your phone"
+            disabled={phoneBusy()}
+            onClick={() => (on() ? stopPhone() : startPhone())}
+          >
+            <span class="track" />
+          </button>
+        </Setting>
+        <Show when={phoneStatus().url}>
+          {(url) => (
+            <Setting label="Address" desc={<code class="rc-url">{url()}</code>} keywords="url link phone">
+              <button type="button" class="rc-icon" title="Copy" aria-label="Copy the address" onClick={() => { copyText(url()); flash("address copied"); }}>
                 <Icon name="copy" size={13} />
               </button>
-            </div>
-
-            <h4>Phones</h4>
-            <For each={phoneStatus().devices} fallback={<p class="note">No phone paired yet.</p>}>
-              {(d) => (
-                <div class="row rc-dev">
-                  <Icon name="smartphone" size={14} />
-                  <span class="rc-name">{d.name}</span>
-                  <span classList={{ "rc-on": d.online, "rc-dim": !d.online }}>{d.online ? "connected" : ago(d.seen)}</span>
-                  <span class="rc-dim" title={d.push ? "Notifications are on" : "Notifications aren't allowed on this phone yet"}>
-                    <Icon name={d.push ? "bell" : "bell-off"} size={13} />
-                  </span>
-                  <button type="button" class="rc-btn ghost" onClick={() => forgetPhone(d)}>Forget</button>
-                </div>
-              )}
-            </For>
-            <Show when={phonePairing()} fallback={<button type="button" class="rc-btn" onClick={pairPhone}><Icon name="plus" size={12} /> Pair a phone</button>}>
-              <Pairing />
+            </Setting>
+          )}
+        </Show>
+      </Section>
+      <Connection />
+      <Show when={phoneStatus().url}>
+        <Section title="Phones">
+          <For each={phoneStatus().devices}>
+            {(d) => (
+              <Setting
+                label={<span class="set-ic"><Icon name="smartphone" size={14} />{d.name}</span>} keywords="phone paired device"
+                desc={<span classList={{ "rc-on": d.online }}>{d.online ? "connected" : ago(d.seen)}</span>}
+              >
+                <span class="rc-dim" title={d.push ? "Notifications are on" : "Notifications aren't allowed on this phone yet"}>
+                  <Icon name={d.push ? "bell" : "bell-off"} size={13} />
+                </span>
+                <button type="button" class="set-btn" onClick={() => forgetPhone(d)}>Forget</button>
+              </Setting>
+            )}
+          </For>
+          <Setting
+            label="Pair a phone" keywords="phone pair qr code device"
+            desc={phoneStatus().devices.length ? undefined : "No phone paired yet."}
+            below={<Show when={phonePairing()}><Pairing /></Show>}
+          >
+            <Show when={!phonePairing()}>
+              <button type="button" class="set-btn" onClick={pairPhone}><Icon name="plus" size={12} />Pair…</button>
             </Show>
-
-            <Show when={phoneStatus().reach !== "lan"} fallback={<><h4>Push to phones</h4><p class="note">Notifications need HTTPS, which the local network can't give: pick Tailscale to get them.</p></>}>
-            <h4>Push to phones</h4>
-            <div class="row rc-push">
-              <For each={EVENTS}>
-                {([ev, label]) => (
-                  <label>
-                    <input type="checkbox" checked={pushesFor(ev)} onChange={(e) => setPushFor(ev, e.currentTarget.checked)} />
-                    {label}
-                  </label>
-                )}
-              </For>
-            </div>
-            <button type="button" class="rc-btn" onClick={testPush}><Icon name="bell-ring" size={12} /> Send a test push</button>
-            <p class="note">A phone gets a push whenever the desktop alerts: it follows the project's alert setting and Do not disturb.</p>
-            </Show>
-          </>
-        )}
+          </Setting>
+        </Section>
+        <Section title="Push to phones" note="A phone gets a push whenever the desktop alerts: it follows the project's alert setting and Do not disturb.">
+          <Show
+            when={phoneStatus().reach !== "lan"}
+            fallback={<Setting label="Notifications" desc="Notifications need HTTPS, which the local network can't give: pick Tailscale to get them." keywords="push phone signal" />}
+          >
+            <Setting label="Signals that push" wide keywords="notifications push phone signal needs you done error">
+              <div class="rc-push">
+                <For each={EVENTS}>
+                  {([ev, label]) => (
+                    <label>
+                      <input type="checkbox" checked={pushesFor(ev)} onChange={(e) => setPushFor(ev, e.currentTarget.checked)} />
+                      {label}
+                    </label>
+                  )}
+                </For>
+              </div>
+            </Setting>
+            <Setting label="Send a test push" keywords="notifications push phone">
+              <button type="button" class="set-btn" onClick={testPush}><Icon name="bell-ring" size={12} />Send</button>
+            </Setting>
+          </Show>
+        </Section>
       </Show>
-      <p class="note">
-        {{
-          tailscale: "Only your tailnet can reach the page.",
-          lan: "Anything on your local network can reach the page; a phone still needs a pair code to use it.",
-          local: "Only this computer can reach the page, and whatever you put in front of it.",
-        }[phoneStatus().reach]}{" "}
-        Each phone pairs once. Phones see the projects of unlocked Environments and their windows, watch any terminal and can type into
-        it. Remote control stays on across restarts until you turn it off.
-      </p>
     </>
   );
 }

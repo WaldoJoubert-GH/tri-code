@@ -14,6 +14,7 @@ import { offeredTogether, recording, scopeLabel, setRecording } from "../../modu
 import { flash } from "../../shared/ui/ui";
 import { Key, KeyList } from "../../shared/keys/Keys";
 import { Icon } from "../../shared/ui/lucide";
+import { Section, Setting } from "../../shared/ui/settings";
 
 const MODIFIERS = new Set(["Alt", "Shift", "Control", "Meta", "AltGraph", "OS"]);
 const GROUPS = ["Focus", "Arrange", "Project", "Windows and links", "Signals", "Media", "Commands", "Editor", "Browser", "Text"];
@@ -193,33 +194,27 @@ function KeyRow(props: { row: Row }) {
   // Agents have one hotkey, so only actions get a +.
   const canAdd = () => r().kind === "action" && r().keys.length > 0;
   return (
-    <>
-      <dt>
+    <Setting
+      class="hk-row"
+      label={<>{r().desc}<Show when={r().kind === "agent"}> <small class="hk-cmd">command</small></Show></>}
+      keywords={`hotkey shortcut keybinding ${r().keys.map(chordText).join(" ")}`}
+      changed={r().changed}
+      onReset={r().kind === "action" ? () => { setClash(null); setKeys(r().id, def()); } : undefined}
+      resetTitle={`Back to ${keysText(def())}`}
+      below={<Show when={isClash() && clash()}>{(c) => <ClashNote c={c()} />}</Show>}
+    >
+      <span class="hk-keys">
         <For each={r().keys}>{(_, i) => <KeySlot row={r()} i={i()} />}</For>
         <Show when={!r().keys.length}><KeySlot row={r()} i={0} /></Show>
         <Show when={canAdd()}><KeySlot row={r()} i={r().keys.length} add /></Show>
-      </dt>
-      <dd>
-        <span class="txt">{r().desc}<Show when={r().kind === "agent"}> <small>command</small></Show></span>
-        <Show when={r().changed}>
-          <i class="hk-changed" title="Changed" />
-          <button type="button" class="hk-reset" title={`Back to ${keysText(def())}`} onClick={() => { setClash(null); setKeys(r().id, def()); }}><Icon name="rotate-ccw" size={13} /></button>
-        </Show>
-      </dd>
-      <Show when={isClash() && clash()}>{(c) => <ClashNote c={c()} />}</Show>
-    </>
+      </span>
+    </Setting>
   );
 }
 
 export function HotkeysPage() {
-  const [q, setQ] = createSignal("");
   const all = createMemo(rows);
-  const hit = (r: Row) => {
-    const s = q().trim().toLowerCase();
-    return !s || `${r.desc} ${r.keys.map(chordText).join(" ")}`.toLowerCase().includes(s) || recording()?.startsWith(`hk:${r.kind}:${r.id}:`);
-  };
-  const shown = () => GROUPS.map((g) => [g, all().filter((r) => groupOf(r) === g && hit(r))] as const).filter(([, rs]) => rs.length);
-  const count = () => shown().reduce((n, [, rs]) => n + rs.length, 0);
+  const shown = () => GROUPS.map((g) => [g, all().filter((r) => groupOf(r) === g)] as const).filter(([, rs]) => rs.length);
   const anyChanged = () => all().some((r) => r.changed);
   const resetAll = () => {
     setClash(null);
@@ -237,44 +232,40 @@ export function HotkeysPage() {
   ];
   return (
     <div class="hk-page">
-      <h4>Modifier</h4>
-      <div class="hk-mods" role="radiogroup" aria-label="Hotkey modifier">
-        <For each={mods}>
-          {(m) => (
-            <button
-              type="button" role="radio" class="hk-mod" aria-checked={app.settings.modKey === m.mod}
-              onClick={() => { setSettings({ modKey: m.mod }); flash(`hotkeys now start with ${modLabel()}`); }}
-            >
-              <Key k={m.cap} big /><b>{m.name}</b><small>{m.help}</small>
-            </button>
-          )}
-        </For>
-      </div>
-      <p class="note">Every window hotkey starts with this key, so plain keys and Ctrl chords keep reaching the terminal.</p>
-      <div class="hk-search">
-        <input
-          value={q()} placeholder="Search hotkeys" spellcheck={false} autocomplete="off"
-          ref={(el) => requestAnimationFrame(() => el.focus())}
-          onInput={(e) => setQ(e.currentTarget.value)}
-        />
-        <Show when={q().trim()}><span>{count()} of {all().length}</span></Show>
-        <button type="button" class="hk-resetall" disabled={!anyChanged()} onClick={resetAll}>Reset all</button>
-      </div>
-      <p class="note">Click any key to change it, or + to add another. <Key k="Shift" /> and <Key k="Ctrl" /> are optional and <Key k={modLabel()} /> is implied. <Key k="Backspace" /> removes it, <Key k="Esc" /> cancels.</p>
-      <For each={shown()} fallback={<div class="hk-empty">No hotkey matches “{q().trim()}”.</div>}>
+      <Section title="Modifier" note="Every window hotkey starts with this key, so plain keys and Ctrl chords keep reaching the terminal.">
+        <Setting label="Hotkey modifier" wide keywords="alt cmd meta super win option shortcut keybinding">
+          <div class="hk-mods" role="radiogroup" aria-label="Hotkey modifier">
+            <For each={mods}>
+              {(m) => (
+                <button
+                  type="button" role="radio" class="hk-mod" aria-checked={app.settings.modKey === m.mod}
+                  onClick={() => { setSettings({ modKey: m.mod }); flash(`hotkeys now start with ${modLabel()}`); }}
+                >
+                  <Key k={m.cap} big /><b>{m.name}</b><small>{m.help}</small>
+                </button>
+              )}
+            </For>
+          </div>
+        </Setting>
+        <Setting
+          label="Changing a key" keywords="hotkey shortcut keybinding reset"
+          desc={<>Click any key below to change it, or + to add another. <Key k="Shift" /> and <Key k="Ctrl" /> are optional and <Key k={modLabel()} /> is implied. <Key k="Backspace" /> removes it, <Key k="Esc" /> cancels.</>}
+        >
+          <button type="button" class="set-btn" disabled={!anyChanged()} onClick={resetAll}>Reset all</button>
+        </Setting>
+      </Section>
+      <For each={shown()}>
         {([g, rs]) => (
-          <>
-            <h4>{g}</h4>
-            <dl class="hk-list"><For each={rs}>{(r) => <KeyRow row={r} />}</For></dl>
-          </>
+          <Section title={g}>
+            <For each={rs}>{(r) => <KeyRow row={r} />}</For>
+          </Section>
         )}
       </For>
-      <h4>Mouse</h4>
-      <dl class="hk-list">
-        <dt><Key k="Mod" /> + click link</dt><dd>Open it in this project's browser window</dd>
-        <dt><Key k="Mod" /><Key k="Shift" /> + click link</dt><dd>Open it in the system browser</dd>
-        <dt><Key k="Shift" /> + drag</dt><dd>Select text in claude, pi or any app that captures the mouse</dd>
-      </dl>
+      <Section title="Mouse">
+        <Setting label="Open a link in this project's browser window" keywords="click mouse link"><span class="hk-keys"><Key k="Mod" /><span>+ click</span></span></Setting>
+        <Setting label="Open a link in the system browser" keywords="click mouse link external"><span class="hk-keys"><Key k="Mod" /><Key k="Shift" /><span>+ click</span></span></Setting>
+        <Setting label="Select text in claude, pi or any app that captures the mouse" keywords="drag mouse select copy"><span class="hk-keys"><Key k="Shift" /><span>+ drag</span></span></Setting>
+      </Section>
     </div>
   );
 }
