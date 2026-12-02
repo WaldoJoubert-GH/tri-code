@@ -5,5 +5,5 @@
 export { startAgentWindows } from "./agentwin";
 export {
   applyTerminalClear, applyTerminalLook, askDemo, closeSession, ensureSession, focusSession, followAfterTurn, hasSelection,
-  mountSession, moveSessions, pasteText, rehomeSession, screenTail, sendText, setLinkHandler, unmountSession,
+  mountSession, moveSessions, onceExited, onceTurnEnds, pasteText, rehomeSession, screenTail, sendText, setLinkHandler, unmountSession,
 } from "./terms";

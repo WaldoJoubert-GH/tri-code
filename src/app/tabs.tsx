@@ -15,6 +15,7 @@ import { openDockerPanel } from "../modules/docker";
 import { openMonitorPanel } from "../modules/monitor";
 import { openNewsPanel } from "../modules/news";
 import { openCalcPanel } from "../modules/calc";
+import { openWorkflowPanel } from "../modules/workflows";
 import { hotkeyKeys, hotkeyProblem, launchAgent, offeredIn, openAgentsPanel } from "../modules/agents";
 import { Icon } from "../shared/ui/lucide";
 import { SIG_TEXT, sigOf } from "../modules/signals";
@@ -27,7 +28,7 @@ import { type TabMenuAt, closeTabMenu, tabMenu, tabMenuOpen, toggleTabMenu } fro
 
 /** Lucide icons of the windows that aren't terminals (those show their agent's icon); the palette's New commands use the same. */
 const GLYPH: Record<Exclude<TabKind, "term">, string> = {
-  browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss", calc: "calculator",
+  browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss", calc: "calculator", workflow: "workflow",
 };
 
 /** The panels the New window menu offers under the agents, with the key that also opens one. */
@@ -41,6 +42,7 @@ const PANELS: { kind: Exclude<TabKind, "term">; /** The Keymap action that also 
   { kind: "monitor", key: "monitor" },
   { kind: "news", key: "news" },
   { kind: "calc", key: "calc" },
+  { kind: "workflow", key: "workflows" },
   { kind: "agents", key: "agents" },
 ];
 
@@ -75,6 +77,7 @@ function newPanel(p: Project, kind: (typeof PANELS)[number]["kind"]) {
   if (kind === "monitor") return void openMonitorPanel(p);
   if (kind === "news") return void openNewsPanel(p);
   if (kind === "calc") return void openCalcPanel(p);
+  if (kind === "workflow") return void openWorkflowPanel(p);
   addTab(p.id, kind);
   flash(`new ${kind}`);
 }

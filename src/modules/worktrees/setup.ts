@@ -43,7 +43,7 @@ export function setupCommand(lines: string[], windows: boolean): string {
 }
 
 /** PowerShell's -EncodedCommand: the script as UTF-16LE, in base64. */
-function utf16Base64(s: string): string {
+export function utf16Base64(s: string): string {
   let bin = "";
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);

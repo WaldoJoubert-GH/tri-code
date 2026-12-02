@@ -314,6 +314,20 @@ export function openFile(project: Project, path: string, how: OpenHow = {}): voi
   show(t, { files: next, preview: how.preview ? path : pv });
 }
 
+/** Show `path` in an editor on workspace `at` (0-based) without going there: the one last used there, else
+ *  a new one. Returns the window. */
+export function openFileOnSpace(project: Project, path: string, at: number): string {
+  const there = editorsOf(project).filter((t) => t.space === at && !t.min);
+  const t = there.find((x) => filesOf(x).includes(path)) ?? (there.length ? latest(there) : undefined);
+  const id = t?.id ?? addTab(project.id, "editor", { path, space: at });
+  if (t) {
+    const files = filesOf(t);
+    setEditorTab(project.id, id, { path, ...(files.includes(path) ? {} : { files: [...files, path] }) });
+  }
+  touchEditor(id);
+  return id;
+}
+
 /** Close one file of an editor; the neighbour to its left (or right) is shown. */
 export function closeFileInTab(project: Project, tab: Tab, path: string) {
   const files = filesOf(tab), i = files.indexOf(path);

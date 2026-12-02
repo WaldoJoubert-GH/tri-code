@@ -6,7 +6,7 @@
 export {
   addressToUrl, answerPassword, browserBack, browserForward, browserInfo, browserKeys, browserReload, closeBrowser, closePage,
   consoleErrors, debugPortOf, debugSupport, focusApp, focusPage, nativeBrowsers, navigateBrowser, openExternal, openExternalIn,
-  openUrlInProject, pageOfLabel, passwordPrompts, pickElement, placeBrowser, profilesKey, profilesSupported, screenshotPage,
+  openUrlInProject, openUrlOnSpace, pageOfLabel, passwordPrompts, pickElement, placeBrowser, profilesKey, profilesSupported, screenshotPage,
   setBrowsersCovered, setBrowsersOverlaid, setBrowsersSuspended,
 } from "./browsers";
 export { DebugButton, DebugMenu, closeDebugMenu, debugMenuOpen } from "./debugmenu";
@@ -15,6 +15,6 @@ export { FavBar, FavPopover, StartPage, closeFavEdit, favEditFor, favEditOpen, s
 export {
   BrowserPage, ProfileAvatar, ProfileMenu, closeProfileMenu, profileColor, profileMenuOpen, profilesInUse, toggleProfileMenu,
 } from "./profiles";
-export { fileUrlOf } from "./tunnelmap";
+export { fileUrlOf, parseListening } from "./tunnelmap";
 export { fwdOfPage, heldBy } from "./tunnels";
 export { RemoteStart, TunnelBar, TunnelChip, TunnelHeld, TunnelPopover, closeTunnelPop, tunnelPopOpen } from "./tunnelui";

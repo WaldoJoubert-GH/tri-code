@@ -13,7 +13,7 @@ import {
 } from "../../shared/state/state";
 import { flash } from "../../shared/ui/ui";
 import { keyOf } from "../../shared/keys/keymap";
-import { type Sig, sigOf } from "../../shared/sigs";
+import { type Sig, askOf, sigOf } from "../../shared/sigs";
 export { busySignals, sigOf, type Sig } from "../../shared/sigs";
 
 export const SIG_RANK: Record<Sig, number> = { blocked: 3, error: 2, done: 1, working: 0 };
@@ -286,12 +286,15 @@ onAction(async ({ actionId, notification }) => {
   focusTab(p.id, tabId!);
 }).catch((e) => console.warn("notification clicks unavailable:", e));
 
+/** When a window's signal came. */
+const since = (t: Tab) => askOf(t)?.at ?? live[t.id]?.agent?.at ?? 0;
+
 /** Alt+U: the next agent that needs you, across projects: waiting for input first, then errors, then finished work. */
 export function nextSignal() {
   const active = app.projects.find((p) => p.id === app.activeProject);
   const all = app.projects.flatMap((p) => p.tabs.map((t) => ({ p, t, s: sigOf(t) })))
     .filter((x) => x.s && x.s !== "working" && !(x.p === active && x.t.space === x.p.ws && space(x.p).focus === x.t.id))
-    .sort((a, b) => SIG_RANK[b.s!] - SIG_RANK[a.s!] || (live[a.t.id]?.agent?.at ?? 0) - (live[b.t.id]?.agent?.at ?? 0));
+    .sort((a, b) => SIG_RANK[b.s!] - SIG_RANK[a.s!] || since(a.t) - since(b.t));
   const hit = all[0];
   if (!hit) return flash("no agent needs you");
   focusTab(hit.p.id, hit.t.id);

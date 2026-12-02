@@ -90,7 +90,7 @@ describe("src/modules/", () => {
   test("is scanned: each module has an index.ts, and files outside the modules import them", () => {
     expect(names).toEqual(expect.arrayContaining([
       "agents", "appearance", "browser", "calc", "db", "docker", "editor", "environments", "git", "issues", "leftovers", "linked-folders",
-      "media", "monitor", "news", "phone", "sandbox", "signals", "terminal", "tour", "usage", "welcome", "worktrees",
+      "media", "monitor", "news", "phone", "sandbox", "signals", "terminal", "tour", "usage", "welcome", "workflows", "worktrees",
     ]));
     for (const n of names) expect(existsSync(join(modules, n, "index.ts"))).toBe(true);
     const into = files.filter((f) => !moduleOf(f) && imports(readFileSync(f, "utf8")).some((s) => moduleOf(resolveFrom(f, s))));

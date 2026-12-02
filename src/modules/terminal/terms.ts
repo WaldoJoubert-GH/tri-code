@@ -19,6 +19,32 @@ import { isKey } from "../../shared/keys/keymap";
 import { isMac } from "../../shared/keys/modkey";
 import { rescanSoon } from "../leftovers";
 
+// A Workflow run waiting on a window (wfrun.ts): a shell node's exit code, by the EXIT_OSC its
+// command prints or by the program's own exit; an agent's end of turn, by its status report.
+const EXIT_OSC = 7502;
+const exitWaiters = new Map<string, (code: number) => void>();
+const turnWaiters = new Map<string, () => void>();
+/** Calls `fn` once with the exit code of the command running in `tabId`. */
+export function onceExited(tabId: string, fn: (code: number) => void): () => void {
+  exitWaiters.set(tabId, fn);
+  return () => exitWaiters.get(tabId) === fn && exitWaiters.delete(tabId);
+}
+/** Calls `fn` once when the agent in `tabId` next ends its turn (done, idle, error). */
+export function onceTurnEnds(tabId: string, fn: () => void): () => void {
+  turnWaiters.set(tabId, fn);
+  return () => turnWaiters.get(tabId) === fn && turnWaiters.delete(tabId);
+}
+function settleExit(tabId: string, code: number) {
+  const fn = exitWaiters.get(tabId);
+  exitWaiters.delete(tabId);
+  fn?.(code);
+}
+function settleTurn(tabId: string) {
+  const fn = turnWaiters.get(tabId);
+  turnWaiters.delete(tabId);
+  fn?.();
+}
+
 const SSH_CONNECTION_FAILED = 255;
 const MAX_BACKOFF_MS = 10_000;
 /** How long pi gets to end its turn before it follows its tab to a Worktree anyway. */
@@ -289,6 +315,11 @@ class TermSession {
       if (r) this.report(r.state, r.msg);
       return true;
     });
+    this.term.parser.registerOscHandler(EXIT_OSC, (data) => {
+      const m = /^exit=(-?\d+)/.exec(data);
+      if (m && !this.replaying) settleExit(this.tab.id, Number(m[1]));
+      return true;
+    });
   }
 
   /** What the program last reported while no app was open. It's old news, so it makes no sound. */
@@ -316,12 +347,16 @@ class TermSession {
     if (state !== "working" && state !== "blocked" && state !== "done" && state !== "error") {
       if (prev) this.update({ agent: undefined });
       this.turnEnded?.();
+      settleTurn(this.tab.id);
       return;
     }
     const looking = this.visible && document.hasFocus();
     this.update({ agent: { state: state as AgentState, msg, at: prev?.state === state ? prev.at : Date.now(), seen: looking } });
     if (prev?.state !== state) onSignal(this.project.id, this.tab, state as AgentState, msg, looking);
-    if (state !== "working" && state !== "blocked") this.turnEnded?.();
+    if (state !== "working" && state !== "blocked") {
+      this.turnEnded?.();
+      settleTurn(this.tab.id);
+    }
   }
 
   /** On screen in a focused app: a bell or a finished report has been seen. */
@@ -529,6 +564,7 @@ class TermSession {
   private exited(code: number) {
     this.ptyId = undefined;
     this.cancelFollow();
+    if (this.cmd) settleExit(this.tab.id, code);
     if (this.disposed) return;
     this.update({ pty: undefined });
     if (isRemote(this.project) && code === SSH_CONNECTION_FAILED) {

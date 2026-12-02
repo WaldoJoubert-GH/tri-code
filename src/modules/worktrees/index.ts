@@ -4,7 +4,8 @@
 export { NewWorktreeDialog } from "./NewWorktree";
 export { WorktreeDialog, openWorktreeDialog } from "./WorktreeDialog";
 export { startAgentWorktrees } from "./agentworktree";
+export { utf16Base64 } from "./setup";
 export {
-  adoptWorktrees, closeNewWorktree, labelOf, loadWorktrees, newWorktreeOpen, openNewWorktree, removeWorktree, renameWorktree,
+  type Branch, adoptWorktrees, closeNewWorktree, createWorktree, kinds, labelOf, loadWorktrees, newWorktreeOpen, openNewWorktree, removeWorktree, renameWorktree,
   tileLabel,
 } from "./worktrees";

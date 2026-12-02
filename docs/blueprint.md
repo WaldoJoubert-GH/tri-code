@@ -59,6 +59,7 @@ Done in step 2. `preview.test.ts` tests the preview flag through `sandbox.ts` (`
 | `welcome/` | `Welcome.tsx`, `welcomedata.ts`, `welcome.css` |
 | `tour/` | `Tour.tsx` |
 | `usage/` | `Usage.tsx`, `pace.ts` |
+| `workflows/` | `workflow.ts` (the model), `wfgraph.ts` (ELK layout), `wfstore.ts`, `wfrun.ts` (the runner), `wfdebug.ts` (tries, hints, the report), `wfcheck.ts` (Check setup), `WorkflowPanel.tsx`, `WorkflowRun.tsx`, `WorkflowDebug.tsx`, `workflow.css`, and the tests of `workflow.ts`, `wfgraph.ts` and `wfdebug.ts`. Added after step 5; its Rust side is `workflows.rs`. |
 
 Each module's tests sit with it. Step 3 also moved `preview.test.ts` to `sandbox/`, and split `links.test.ts`'s `connOf` case into a new `db/db.test.ts` (see [step 3](#step-3-leaf-modules)). Done in steps 3 and 4.
 

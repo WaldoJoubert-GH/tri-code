@@ -26,6 +26,7 @@ import { openDockerPanel } from "../modules/docker";
 import { openMonitorPanel } from "../modules/monitor";
 import { openNewsPanel } from "../modules/news";
 import { openCalcPanel } from "../modules/calc";
+import { openWorkflowPanel } from "../modules/workflows";
 import { openGitPanel } from "../modules/git";
 import { connsOf, openDbWindow } from "../modules/db";
 import { labelOf, openNewWorktree, removeWorktree } from "../modules/worktrees";
@@ -165,6 +166,7 @@ export function commands(): Command[] {
     add({ id: "monitor", group: "New", title: "Monitor", hint: "CPU, memory and processes", icon: "activity", keys: capsOf("monitor"), run: () => void openMonitorPanel(p) });
     add({ id: "news", group: "New", title: "News", hint: "RSS and Atom feeds", icon: "rss", keys: capsOf("news"), run: () => void openNewsPanel(p) });
     add({ id: "calc", group: "New", title: "Calculator", hint: "a tape of sums", icon: "calculator", keys: capsOf("calc"), run: () => void openCalcPanel(p) });
+    add({ id: "workflows", group: "New", title: "Workflows", hint: "shell, agent and you nodes as a graph", icon: "workflow", keys: capsOf("workflows"), run: () => void openWorkflowPanel(p) });
     add({ id: "agents", group: "New", title: "Commands", hint: "edit the + menu", icon: "settings-2", keys: capsOf("agents"), run: () => void openAgentsPanel(p) });
 
     if (f) {

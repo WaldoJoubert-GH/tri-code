@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Project, type SoundEvent, type Tab, activePage, app, envIcon, envName, isLocalHost, live, repoOf, setSettings, tabIcon, tabName } from "../../shared/state/state";
 import { onAlert } from "../signals";
-import { sigOf } from "../../shared/sigs";
+import { askOf, sigOf } from "../../shared/sigs";
 import { envLocked } from "../environments";
 import { iconSvg } from "../../shared/ui/lucide";
 import { screenTail } from "../terminal";
@@ -191,8 +191,8 @@ function snapshot() {
           name: seen[name] > 1 ? `${name} · ${seen[name]}` : name,
           icon: iconSvg(tabIcon(t)),
           sig: sigOf(t),
-          msg: t.kind === "term" ? l?.agent?.msg || l?.title || "" : windowLine(p, t),
-          at: l?.agent?.at ?? 0,
+          msg: askOf(t) && sigOf(t) === "blocked" ? askOf(t)!.msg : t.kind === "term" ? l?.agent?.msg || l?.title || "" : windowLine(p, t),
+          at: askOf(t)?.at ?? l?.agent?.at ?? 0,
           ws: t.space + 1,
           min: !!t.min,
           agent: !!l?.agent,

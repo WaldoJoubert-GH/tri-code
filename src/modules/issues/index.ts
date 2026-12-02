@@ -4,6 +4,6 @@
 
 export { default as IssuesPanel } from "./IssuesPanel";
 export {
-  dev, devOf, formatHm, formatHms, inProgress, isActive, issueKey, loadDev, openIssuePanel, panelTitle, runningEntry, slugOf,
+  type DevState, type UnifiedIssue, dev, devOf, formatHm, formatHms, inProgress, isActive, issueKey, loadDev, openIssuePanel, shownIssues, panelTitle, runningEntry, slugOf,
   sourcesOf, stateOf, todayTotal,
 } from "./issues";

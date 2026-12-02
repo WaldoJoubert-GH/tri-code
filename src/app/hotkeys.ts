@@ -25,6 +25,7 @@ import { openDockerPanel } from "../modules/docker";
 import { openMonitorPanel } from "../modules/monitor";
 import { openNewsPanel } from "../modules/news";
 import { openCalcPanel } from "../modules/calc";
+import { openWorkflowPanel } from "../modules/workflows";
 import { openGitPanel } from "../modules/git";
 import { openDbWindow } from "../modules/db";
 import { diffKeys } from "../shared/text/DiffView";
@@ -132,6 +133,9 @@ function run(id: string, p: Project, f: Tab | undefined): boolean {
       return true;
     case "calc":
       openCalcPanel(p);
+      return true;
+    case "workflows":
+      openWorkflowPanel(p);
       return true;
     case "agents":
       openAgentsPanel(p);

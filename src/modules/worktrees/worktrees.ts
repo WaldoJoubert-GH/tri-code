@@ -261,7 +261,7 @@ export const setupFor = (repo: Project, branch: string, script: string, prefix =
  *  leaves the view where it is. `sandbox` makes it a Sandboxed Worktree (sandbox.ts): its sandbox is
  *  made in the background and its agent windows wait for it; the rest runs here as always. Returns
  *  the Worktree and its setup window. */
-export async function createWorktree(repo: Project, branch: string, opts: { base: string; issue?: string; setup?: string; copy?: string[]; open: Agent[]; background?: boolean; sandbox?: boolean }): Promise<{ project: string; setup?: string }> {
+export async function createWorktree(repo: Project, branch: string, opts: { base: string; issue?: string; setup?: string; copy?: string[]; open: Agent[]; background?: boolean; sandbox?: boolean; /** The workspace (0-based) its setup runs on. */ setupSpace?: number }): Promise<{ project: string; setup?: string }> {
   const taken = worktreesOf(repo.id).find((w) => w.branch === branch);
   if (taken) {
     if (!opts.background) {
@@ -301,7 +301,7 @@ export async function createWorktree(repo: Project, branch: string, opts: { base
     // PowerShell only for a project on this Windows machine; an ssh host runs its own login shell.
     const windows = isLocalHost(repo.host) && /Windows/i.test(navigator.userAgent);
     setup = lines.length
-      ? addTab(p.id, "term", { agent: { id: "setup", name: "setup", command: setupCommand(lines, windows), icon: "wrench" }, once: true })
+      ? addTab(p.id, "term", { agent: { id: "setup", name: "setup", command: setupCommand(lines, windows), icon: "wrench" }, once: true, space: opts.setupSpace })
       : undefined;
     for (const a of opts.open) launchAgent(p, a);
     if (setup && !opts.background) focusTab(p.id, setup);

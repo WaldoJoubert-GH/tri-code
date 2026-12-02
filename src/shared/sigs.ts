@@ -6,11 +6,28 @@ import { type AgentState, type Tab, app, live } from "./state/state";
 /** What a window signals now. `working` only badges the tab strip, title bar and status line. */
 export type Sig = AgentState;
 
-/** Blocked until answered, done and error until seen, working while it runs. A bell in a plain shell counts as blocked. */
+/** What something other than a window's own program asks you for there, such as a Workflow's approval. */
+export type Ask = { msg: string; at: number };
+let askers: ((t: Tab) => Ask | null)[] = [];
+/** Adds a source of asks; returns its removal. Read live, so an ask goes when its source drops it. */
+export function addAsker(fn: (t: Tab) => Ask | null): () => void {
+  askers = [...askers, fn];
+  return () => { askers = askers.filter((x) => x !== fn); };
+}
+export function askOf(t: Tab): Ask | null {
+  for (const fn of askers) {
+    const a = fn(t);
+    if (a) return a;
+  }
+  return null;
+}
+
+/** Blocked until answered, done and error until seen, working while it runs. A bell in a plain shell counts as blocked, and so does an ask (a Workflow waiting on you there). */
 export function sigOf(t: Tab): Sig | null {
   const l = live[t.id];
   const a = l?.agent;
   if (a?.state === "blocked" || a?.state === "working") return a.state;
+  if (askOf(t)) return "blocked";
   if (a && !a.seen) return a.state;
   return l?.attention ? "blocked" : null;
 }

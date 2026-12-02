@@ -21,6 +21,7 @@ mod shared;
 mod terminal;
 mod tour;
 mod usage;
+mod workflows;
 
 /// The terminal host, which `main.rs` runs when started with `--pty-daemon`.
 pub use terminal::ptyd;
@@ -359,6 +360,11 @@ pub fn run() {
             shared::store::state_save,
             shared::store::config_write,
             shared::store::config_read,
+            workflows::workflows_list,
+            workflows::workflow_load,
+            workflows::workflow_save,
+            workflows::workflow_delete,
+            workflows::workflow_programs,
             tour::tour_folder,
             browser::browser_open,
             browser::browser_bounds,

@@ -11,7 +11,7 @@
 //! of the PTY completes an open.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -25,8 +25,12 @@ use tokio::sync::oneshot;
 
 use crate::terminal::pty::Ptys;
 
-/// The endpoint's port, and the address every terminal is told in `TRICODE_URL`.
+/// The endpoint's first choice of port.
 const PORT: u16 = 7521;
+/// Tried in order when PORT is taken, such as by another tri-code running beside this one.
+const SPARE_PORTS: std::ops::RangeInclusive<u16> = 7531..=7539;
+/// The port this app really listens on, set once by `serve`. Unset: it has none.
+static BOUND: OnceLock<u16> = OnceLock::new();
 
 /// A debug build can take another port with `TRICODE_AGENT_PORT`, to run beside the installed app.
 fn port() -> u16 {
@@ -34,8 +38,22 @@ fn port() -> u16 {
     chosen.unwrap_or(PORT)
 }
 
+/// The address every terminal is told in `TRICODE_URL`: this app's own, or "" when it has none. Never
+/// a port it failed to get, since whatever has that one would be sent the terminal's token.
 pub fn url() -> String {
-    format!("http://127.0.0.1:{}", port())
+    BOUND.get().map(|p| format!("http://127.0.0.1:{p}")).unwrap_or_default()
+}
+
+/// Listens on the first of `ports` that is free.
+fn listen_on(ports: impl IntoIterator<Item = u16>) -> std::io::Result<std::net::TcpListener> {
+    let mut last = std::io::Error::other("no port to try");
+    for p in ports {
+        match std::net::TcpListener::bind(("127.0.0.1", p)) {
+            Ok(l) => return Ok(l),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
@@ -443,6 +461,24 @@ async fn worktree(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum
 }
 
 #[derive(Deserialize)]
+struct ReturnBody {
+    result: Value,
+}
+
+/// An agent node of a Workflow run handing back its result (`workflow_return`). The webview's
+/// runner (wfrun.ts) takes it if a run is waiting on this window; otherwise it is dropped.
+async fn workflow_return(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<ReturnBody>) -> Reply {
+    let c = caller(&hub, &headers)?;
+    if !body.result.is_object() || !body.result.get("status").is_some_and(Value::is_string) {
+        return Err(fail(StatusCode::BAD_REQUEST, "result must be an object with a status, such as {\"status\": \"done\"}"));
+    }
+    hub.app
+        .emit("workflow-return", json!({ "tab": c.tab, "result": body.result }))
+        .map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(axum::Json(json!({ "received": true })))
+}
+
+#[derive(Deserialize)]
 struct SessionBody {
     kind: String,
     id: String,
@@ -471,6 +507,7 @@ fn router(hub: Arc<AgentWindows>) -> Router {
     Router::new()
         .route("/v1/session", axum::routing::post(session))
         .route("/v1/worktrees", axum::routing::post(worktree))
+        .route("/v1/workflow-return", axum::routing::post(workflow_return))
         .route("/v1/windows", get(list).post(open))
         .route("/v1/windows/{id}", get(status).delete(close))
         .route("/v1/windows/{id}/output", get(output))
@@ -479,17 +516,27 @@ fn router(hub: Arc<AgentWindows>) -> Router {
         .with_state(hub)
 }
 
-/// Starts the endpoint on 127.0.0.1. If the port is taken, agent windows are off and the app runs on.
+/// Starts the endpoint on 127.0.0.1. Its port is taken before this returns, so every terminal started
+/// after is told the right one. With no free port, agent windows are off and the app runs on.
 pub fn serve(hub: Arc<AgentWindows>) {
+    let bound = listen_on(std::iter::once(port()).chain(SPARE_PORTS)).and_then(|l| {
+        l.set_nonblocking(true)?;
+        let p = l.local_addr()?.port();
+        Ok((l, p))
+    });
+    let (listener, got) = match bound {
+        Ok(b) => b,
+        Err(e) => return eprintln!("agent windows: couldn't listen on a port: {e}"),
+    };
+    let _ = BOUND.set(got);
+    if got != port() {
+        eprintln!("agent windows: port {} is taken, using {got}", port());
+    }
     tauri::async_runtime::spawn(async move {
-        let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port())).await {
-            Ok(l) => l,
-            Err(e) => {
-                eprintln!("agent windows: couldn't listen on port {}: {e}", port());
-                return;
-            }
-        };
-        let _ = axum::serve(listener, router(hub)).await;
+        match tokio::net::TcpListener::from_std(listener) {
+            Ok(l) => drop(axum::serve(l, router(hub)).await),
+            Err(e) => eprintln!("agent windows: {e}"),
+        }
     });
 }
 
@@ -520,6 +567,16 @@ mod tests {
 
     fn owner(project: &str, tab: &str) -> Owner {
         Owner { project: project.into(), tab: tab.into(), name: "shell".into(), by: None, req: None }
+    }
+
+    #[test]
+    fn a_taken_port_is_passed_over_and_never_given_out() {
+        let other = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let taken = other.local_addr().unwrap().port();
+        let got = listen_on([taken, 0]).unwrap().local_addr().unwrap().port();
+        assert_ne!(got, taken);
+        assert!(listen_on([taken]).is_err());
+        assert_eq!(url(), "", "no address before this app has a port");
     }
 
     #[test]

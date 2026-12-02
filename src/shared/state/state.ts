@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { DiffMode } from "../text/diff";
 import type { Clear, Fx } from "../backdrop";
 
-export type TabKind = "term" | "browser" | "issues" | "editor" | "git" | "agents" | "db" | "docker" | "monitor" | "news" | "calc";
+export type TabKind = "term" | "browser" | "issues" | "editor" | "git" | "agents" | "db" | "docker" | "monitor" | "news" | "calc" | "workflow";
 
 /** A Hotkey Modifier chord, matched on e.code like every window binding. The modifier is implied. */
 export type Hotkey = { code: string; shift?: boolean; ctrl?: boolean };
@@ -137,6 +137,10 @@ export type Tab = {
   timeline?: true;
   /** `db` tabs only: the Connection it shows (an id in `.dev/databases.json`); unset shows the start page. */
   db?: string;
+  /** `workflow` tabs only: the Workflow it shows, by name; unset shows the first. */
+  workflow?: string;
+  /** `workflow` tabs only: showing the app-wide templates rather than the project's own Workflows. */
+  wfTemplates?: true;
   /** Minimised: when (ms), so Alt+Shift+N brings back the latest. Off the canvas but still in the Tab Strip. */
   min?: number;
   /** `term` tabs of the tour's sample project only: a scripted session played in place of a PTY (see demo.ts). */
@@ -157,7 +161,7 @@ export const isTerminal = (t: Tab) => t.kind === "term";
 
 export const agentOf = (t: Tab) => (t.agent ? app.agents.find((a) => a.id === t.agent) : undefined);
 
-const PANEL_ICON = { browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss", calc: "calculator" };
+const PANEL_ICON = { browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss", calc: "calculator", workflow: "workflow" };
 
 /** A window's lucide icon: its agent's for a terminal or web app, else its kind's. */
 export const tabIcon = (t: Tab) =>
@@ -174,6 +178,7 @@ export const tabName = (t: Tab) =>
   : t.kind === "agents" ? "commands"
   : t.kind === "db" ? "database"
   : t.kind === "calc" ? "calculator"
+  : t.kind === "workflow" ? t.workflow ?? "workflow"
   : t.kind;
 
 export type Layout = "master" | "grid" | "mono";
@@ -763,12 +768,14 @@ export function dropProject(p: Project) {
 }
 
 /** Add a window on the active workspace and focus it. `after` inserts it right after that tab. */
-export function addTab(projectId: string, kind: TabKind, opts: { url?: string; path?: string; after?: string; agent?: Agent; by?: "agent"; db?: string; once?: true } = {}) {
+export function addTab(projectId: string, kind: TabKind, opts: { url?: string; path?: string; after?: string; agent?: Agent; by?: "agent"; db?: string; once?: true; space?: number } = {}) {
   const id = newId();
   edit(projectId, (p) => {
     const a = opts.agent;
+    // Another workspace than the active one gets the window without being gone to.
+    const at = opts.space ?? p.ws;
     const tab: Tab = {
-      id, kind, space: p.ws,
+      id, kind, space: at,
       ...(kind === "browser" ? { ...newPages(opts.url ?? ""), ...(a ? { agent: a.id, name: a.name } : {}), ...(a?.profile ? { profile: a.profile } : {}), ...(app.settings.pageProfiles ? { profileScope: "page" as const } : {}) } : {}),
       ...(kind === "editor" && opts.path ? { path: opts.path, files: [opts.path] } : {}),
       ...(kind === "db" && opts.db ? { db: opts.db } : {}),
@@ -777,8 +784,8 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
     const i = opts.after ? p.tabs.findIndex((t) => t.id === opts.after) : -1;
     if (i >= 0) p.tabs.splice(i + 1, 0, tab);
     else p.tabs.push(tab);
-    p.spaces[p.ws].focus = id;
-    p.spaces[p.ws].mono = undefined;
+    p.spaces[at].focus = id;
+    p.spaces[at].mono = undefined;
   });
   return id;
 }
@@ -1127,6 +1134,16 @@ export function dropDuplicateResumes(tabs: Tab[], seen = new Set<string>()) {
 /** The Connection a database window shows; unset goes back to its start page. */
 export function setTabDb(projectId: string, tabId: string, db: string | undefined) {
   editTab(projectId, tabId, (t) => { t.db = db; });
+}
+
+/** A Workflow window shows one Workflow, by name, of the project's own or of the templates. */
+export function setTabWorkflow(projectId: string, tabId: string, name: string | undefined, templates: boolean) {
+  editTab(projectId, tabId, (t) => {
+    if (name) t.workflow = name;
+    else delete t.workflow;
+    if (templates) t.wfTemplates = true;
+    else delete t.wfTemplates;
+  });
 }
 
 /** An Issues Panel shows its issues as the list or the Timeline. */

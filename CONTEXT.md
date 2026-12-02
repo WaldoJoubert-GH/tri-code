@@ -235,7 +235,7 @@ A file a Page saves, always to the user's Downloads folder under a free name (`r
 _Avoid_: Transfer.
 
 **Agent Signal**:
-What an agent says it is doing: `working`, `blocked` (needs you), `done` or `error`, reported over OSC 7501 (the Program Status Protocol) and kept on the tab's live state. tri-code answers the probe claude and pi send at startup; they report nothing until it does. A `done` or `error` stays until its window has been on screen in a focused app; `blocked` stays until the agent reports something else. The loudest signal (blocked, then error, then done, then working) marks the project's icon and the workspace number; a project or workspace whose agents are only working shows a spinning ring there. The tab and title bar also show `working`. Their colours are set in Settings › Signals: working is blue, the rest follow the theme. A terminal bell from any other app counts as `blocked`.
+What an agent says it is doing: `working`, `blocked` (needs you), `done` or `error`, reported over OSC 7501 (the Program Status Protocol) and kept on the tab's live state. tri-code answers the probe claude and pi send at startup; they report nothing until it does. A `done` or `error` stays until its window has been on screen in a focused app; `blocked` stays until the agent reports something else. The loudest signal (blocked, then error, then done, then working) marks the project's icon and the workspace number; a project or workspace whose agents are only working shows a spinning ring there. The tab and title bar also show `working`. Their colours are set in Settings › Signals: working is blue, the rest follow the theme. A terminal bell from any other app counts as `blocked`. So does a window a Workflow Run waits on the user in: what its You Node opened, the Workflow window to answer in, or an agent's window that asked first or ended without a result. That lasts until the Run stops waiting.
 _Avoid_: Notification (that is the desktop popup), attention, status (a tab's status is its connection).
 
 **Alert**:
@@ -341,6 +341,36 @@ _Avoid_: Port forward (in UI text), proxy.
 A cell change, new row or deleted row in a Database Window that is staged and highlighted but not written. Apply shows the statements and runs them all in one transaction; a row is found by its primary key, `rowid` or `_id`, and an edit fails if the cell changed underneath.
 _Avoid_: Draft, unsaved change.
 
+**Workflow**:
+A graph of Nodes joined by arrows (model in `workflow.ts`), kept beside `state.json` (`workflows.rs`). A project has its own Workflows (`workflows/projects/<repo-id>/<name>.json`, shared by its Worktrees), each adapted from a Workflow Template or made blank. An arrow is either next (on pass) or on fail (back to an earlier Node, at most `max` times). A Run starts by its Trigger, and usually makes a Worktree first with a Worktree Node. Git stays with the user: a Workflow ends on a You Node that opens the Git Window. Chosen from design/workflow-nodes.html (graph, variable menu A); the first attempt is kept on branch `archive/workflow-v1`.
+_Avoid_: Pipeline, automation, recipe.
+
+**Workflow Template**:
+An app-wide Workflow (`workflows/<name>.json`) that projects copy and then adapt: the agent, the page a You Node opens (a project favourite or local port is only offered in a project's copy), commands. A copy notes its `template` but is its own from then on: later changes to the Template don't reach it. A project's Workflow can be saved back as a new Template. Templates don't run; a project's Workflows do.
+_Avoid_: Preset, blueprint.
+
+**Node**:
+One step of a Workflow: a Shell Node runs a command, an Agent Node sends a prompt to an agent (a new window, or continuing an earlier Agent Node's), a You Node waits for the user to approve or request changes, a Worktree Node makes a Worktree. Each gives later Nodes Variables: Shell `output`, `exit`; You `choice`, `comment`; Agent `status` plus its Returns, the JSON fields it hands back (with the `workflow_return` tool, or a ```json block at the end of its turn); Worktree `path`, `branch`. `status: "done"` passes an Agent Node. A Node that opens a window can name the workspace it opens on (`workspace`, 1 to 4, in the project it runs in), which opens it there without going there; unset is the active one. When a You Node waits, a pop-up and the run card open what it asks about, and the pop-up opens the approval; an agent that asks something first or ends without a result gets a pop-up too. Chosen from design/workflow-windows.html (1 A and B, 2 B).
+_Avoid_: Step, task, job.
+
+**Worktree Node**:
+A Node that makes a Worktree of the Run's repo, on a branch made from its text (`{{input.issue.id}}` by default) with the repo's prefix, and runs its setup script; it passes once the setup has. Every Node after it runs in that Worktree: its shells, agents and the windows a You Node opens. A Run makes at most one.
+_Avoid_: Checkout node, branch node.
+
+**Trigger**:
+How a Workflow's Runs start: from an issue (Run on issue in the Workflow window, or Run workflow on an issue in the Issues Window), which gives it `input.issue.id`, `title`, `body` and `url`; or by hand (Run), with no Variables to start with.
+_Avoid_: Event, hook, input.
+
+**Run**:
+One go of a project's Workflow (`wfrun.ts`), shown on its graph and in the run card of the Workflow window, where a You Node waits for an answer. A Node with no readable outcome (an agent that ended its turn without a result) can be passed or failed by hand there. Runs last while the app does; they aren't saved yet. Debug in the Workflow window opens a drawer with the Run's Tries and Check setup (which looks for missing programs and agent setup, starting none of them). Retry from here carries an ended Run on from a Node with the Workflow as it is now, if every Node before it passed. Test this node is a Run of one Node, with typed Variables. Chosen from design/workflow-debug.html (variant A).
+_Avoid_: Execution, job.
+
+**Try**:
+One go of one Node in a Run (`wfdebug.ts`): the folder, its text with Variables filled in, its output, what it gave back, and hints on what to fix. A Node that runs again gets another Try; earlier ones are kept. Copy report gives them all as text, with what looks like a secret hidden.
+_Avoid_: Attempt, log entry.
+
+**Variable**:
+`{{node.field}}` or `{{input.issue.field}}` in a Node's text, shown in the inspector as a chip and picked from a menu of what the Nodes before it give, never typed. One that no earlier Node gives is a problem and the run won't start.
 **Saved Query**:
 A Query view text kept by name for one Connection, in `.dev/databases.json` beside the Connections (`queries`: id, Connection id, name, text) and removed with its Connection. They list above the tables in the Database Window's tree; a click puts one in the editor and runs it, landing on its rows in Data (asking first if the editor has unsaved text, and on a prod Connection before anything that writes); clicking the open one again shows its rows without running it. Right-click offers Run, Edit, Rename and Delete; a double-click renames. `Ctrl+S` saves over the open one, or asks a name for a new one; Save as… copies it. A dot marks unsaved edits. Chosen from design/query-save-export.html (variant A).
 _Avoid_: Snippet, favourite query, bookmark.
