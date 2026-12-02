@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import { type Project, type Tab, setApp, setLive, live } from "./state/state";
-import { busySignals } from "./sigs";
+import { addAsker, busySignals } from "./sigs";
 
 const tab = (id: string) => ({ id, kind: "terminal", space: 0 }) as unknown as Tab;
 const project = (id: string, tabs: Tab[]) => ({ id, name: id, host: "local", path: "~", tabs }) as unknown as Project;
@@ -38,6 +38,16 @@ describe("busySignals", () => {
   test("a bell in a plain shell counts as needing you", () => {
     setLive("b2", { attention: true } as never);
     expect(busySignals()).toEqual(["blocked"]);
+  });
+
+  test("a window something asks you in needs you until the ask goes, but a working agent shows as working", () => {
+    let asked = true;
+    const off = addAsker((t) => (asked && (t.id === "a1" || t.id === "a2") ? { msg: "approve", at: 1 } : null));
+    setLive("a2", { agent: { state: "working", msg: "", at: 0, seen: true } } as never);
+    expect(busySignals().sort()).toEqual(["blocked", "working"]);
+    asked = false;
+    expect(busySignals()).toEqual(["working"]);
+    off();
   });
 
   test("a finished agent is not busy, seen or not", () => {

@@ -768,12 +768,14 @@ export function dropProject(p: Project) {
 }
 
 /** Add a window on the active workspace and focus it. `after` inserts it right after that tab. */
-export function addTab(projectId: string, kind: TabKind, opts: { url?: string; path?: string; after?: string; agent?: Agent; by?: "agent"; db?: string; once?: true } = {}) {
+export function addTab(projectId: string, kind: TabKind, opts: { url?: string; path?: string; after?: string; agent?: Agent; by?: "agent"; db?: string; once?: true; space?: number } = {}) {
   const id = newId();
   edit(projectId, (p) => {
     const a = opts.agent;
+    // Another workspace than the active one gets the window without being gone to.
+    const at = opts.space ?? p.ws;
     const tab: Tab = {
-      id, kind, space: p.ws,
+      id, kind, space: at,
       ...(kind === "browser" ? { ...newPages(opts.url ?? ""), ...(a ? { agent: a.id, name: a.name } : {}), ...(a?.profile ? { profile: a.profile } : {}), ...(app.settings.pageProfiles ? { profileScope: "page" as const } : {}) } : {}),
       ...(kind === "editor" && opts.path ? { path: opts.path, files: [opts.path] } : {}),
       ...(kind === "db" && opts.db ? { db: opts.db } : {}),
@@ -782,8 +784,8 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
     const i = opts.after ? p.tabs.findIndex((t) => t.id === opts.after) : -1;
     if (i >= 0) p.tabs.splice(i + 1, 0, tab);
     else p.tabs.push(tab);
-    p.spaces[p.ws].focus = id;
-    p.spaces[p.ws].mono = undefined;
+    p.spaces[at].focus = id;
+    p.spaces[at].mono = undefined;
   });
   return id;
 }

@@ -10,12 +10,13 @@ import { parseListening } from "../browser";
 import { Icon, iconSvg } from "../../shared/ui/lucide";
 import { ask, flash } from "../../shared/ui/ui";
 import {
-  type FieldType, type NodeKind, type Trigger, type VarGroup, type Workflow, type WorkflowNode, RETURN_FIELDS,
-  addNode, ancestors, firstNode, nextOf, onFail, openedBy, outputsOf, problems, removeNode, renameNode, setNext, setOnFail, typeAt, variablesFor, varsIn, worktreeOf,
+  type FieldType, type NodeKind, type Trigger, type VarGroup, type Workflow, type WorkflowNode, RETURN_FIELDS, WORKSPACES,
+  addNode, ancestors, firstNode, nextOf, onFail, openedBy, opensWindow, outputsOf, problems, removeNode, renameNode, setNext, setOnFail, typeAt, variablesFor, varsIn, worktreeOf,
 } from "./workflow";
 import { NODE_H, NODE_W, type Placed, arrowPath, layoutWorkflow } from "./wfgraph";
 import { type Scope, deleteWorkflow, listWorkflows, loadWorkflow, saveAsTemplate, saveWorkflow, scopeOf, useTemplate } from "./wfstore";
-import { latestRun } from "./wfrun";
+import { runsOf, shownRun } from "./wfrun";
+import { DebugDrawer, type DebugView } from "./WorkflowDebug";
 import { IssuePicker, RunCard, runWorkflow } from "./WorkflowRun";
 import "./workflow.css";
 
@@ -312,7 +313,13 @@ export default function WorkflowPanel(props: { project: Project; tab: Tab; focus
 
   // ── running ────────────────────────────────────────────────────────
 
-  const run = createMemo(() => (wf() && !templates() ? latestRun(scopeOf(props.project), wf()!.name) : undefined));
+  const myRuns = createMemo(() => (wf() && !templates() ? runsOf(scopeOf(props.project), wf()!.name) : []));
+  // The run picked in the debug drawer, while it is there; else the newest.
+  const [pickedRun, setPickedRun] = createSignal<string | null>(null);
+  const run = () => myRuns().find((r) => r.id === pickedRun()) ?? myRuns()[0];
+  // A run is shown as it starts, and when its pop-up asks for it.
+  createEffect(on(shownRun, (s) => { if (s) setPickedRun(s.id); }));
+  const [debug, setDebug] = createSignal<DebugView | null>(null);
   const runOf = (id: string) => run()?.nodes[id];
   const runBlocked = () => (templates() ? "Copy a template into the project to run it" : all().length ? "Fix the problems first" : "");
 
@@ -388,6 +395,9 @@ export default function WorkflowPanel(props: { project: Project; tab: Tab; focus
           <button class="wf-ib" onClick={() => add("you")} title="Add a you node"><Icon name="plus" /><Icon name="user-round" /></button>
           <button class="wf-ib" onClick={() => add("worktree")} title="Add a worktree node: later nodes run in a new worktree"><Icon name="plus" /><Icon name="git-branch-plus" /></button>
           <Show when={!templates()}>
+            <button class="wf-ib" aria-pressed={!!debug()} title="Show what each node was given, what came back and what to fix" onClick={() => setDebug((v) => (v ? null : "tries"))}>
+              <Icon name="bug" />Debug
+            </button>
             <button class="wf-ib wf-go" disabled={!!runBlocked()} onClick={startRunClick}
               title={runBlocked() || (wf()!.trigger === "issue" ? "Pick an issue and run this workflow on it" : "Run this workflow now")}>
               <Icon name="play" />{wf()!.trigger === "issue" ? "Run on issue…" : "Run"}
@@ -438,6 +448,7 @@ export default function WorkflowPanel(props: { project: Project; tab: Tab; focus
           </Show>
         }>
           {(w) => (
+            <div class="wf-main">
             <div class="wf-body">
               <div class="wf-graph" onClick={(e) => { if (!(e.target as Element).closest(".wf-node")) setSel(null); }}>
                 <Show when={w().nodes.length} fallback={<div class="wf-empty"><p>No nodes yet. Add one with the buttons above.</p></div>}>
@@ -507,6 +518,13 @@ export default function WorkflowPanel(props: { project: Project; tab: Tab; focus
                   )}
                 </Show>
               </div>
+            </div>
+            <Show when={!templates() && debug()}>
+              {(v) => (
+                <DebugDrawer project={props.project} scope={scopeOf(props.project)} wf={w()} view={v()} runs={myRuns()} run={run()} sel={sel()}
+                  onSave={flush} onView={setDebug} onRun={setPickedRun} onSelect={setSel} onClose={() => setDebug(null)} />
+              )}
+            </Show>
             </div>
           )}
         </Show>
@@ -820,6 +838,16 @@ function Inspector(props: {
             </>
           );
         }}
+      </Show>
+
+      <Show when={opensWindow(n())}>
+        <Section label={n().kind === "worktree" ? "Setup opens on" : "Opens on"}>
+          <Pick label="Opens on" value={String(n().workspace ?? "")} onChange={(v) => set("workspace", v ? Number(v) : undefined)}
+            options={[["", "The active workspace"], ...Array.from({ length: WORKSPACES }, (_, i): [string, string] => [String(i + 1), `Workspace ${i + 1}`])]} />
+          <Show when={n().kind === "you" && (n() as Extract<WorkflowNode, { kind: "you" }>).open?.window === "git"}>
+            <p class="wf-dim wf-p">A Git window that is already open stays where it is.</p>
+          </Show>
+        </Section>
       </Show>
 
       <Section label="Gives later nodes">

@@ -761,7 +761,7 @@ export function setBrowsersCovered(right: number): void {
 }
 
 /** The roots of the HTML overlays setBrowsersOverlaid measures. */
-const OVERLAYS = ".tabmenu, .pop, .iconpick, .gtf, .dialog-scrim, .profmenu, .dlmenu, .dbgmenu";
+const OVERLAYS = ".tabmenu, .pop, .iconpick, .gtf, .dialog-scrim, .profmenu, .dlmenu, .dbgmenu, .toast";
 let overlayRo: ResizeObserver | undefined;
 let overlayRaf = 0;
 
@@ -813,6 +813,20 @@ export function openUrlInProject(projectId: string, url: string, fromTabId?: str
     addTab(projectId, "browser", { url, after: fromTabId });
   }
   flash(`open ${url}`);
+}
+
+/** Open a URL as a new page on workspace `at` (0-based) without going there: in the browser window last
+ *  used there, else a new one. Returns the window and its page. */
+export function openUrlOnSpace(projectId: string, url: string, at: number): { tab: string; page?: string } | null {
+  const project = projectById(projectId);
+  if (!project) return null;
+  const target = project.tabs.filter((t) => t.kind === "browser" && t.space === at && !t.min).sort((a, b) => (lastUsed.get(b.id) ?? 0) - (lastUsed.get(a.id) ?? 0))[0];
+  if (target) {
+    touch(target.id);
+    return { tab: target.id, page: addPage(projectId, target.id, url, { show: true }) };
+  }
+  const tab = addTab(projectId, "browser", { url, space: at });
+  return { tab, page: projectById(projectId)?.tabs.find((t) => t.id === tab)?.page };
 }
 
 /** Open a URL in the system browser. */

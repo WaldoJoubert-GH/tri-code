@@ -235,7 +235,7 @@ A file a Page saves, always to the user's Downloads folder under a free name (`r
 _Avoid_: Transfer.
 
 **Agent Signal**:
-What an agent says it is doing: `working`, `blocked` (needs you), `done` or `error`, reported over OSC 7501 (the Program Status Protocol) and kept on the tab's live state. tri-code answers the probe claude and pi send at startup; they report nothing until it does. A `done` or `error` stays until its window has been on screen in a focused app; `blocked` stays until the agent reports something else. The loudest signal (blocked, then error, then done, then working) marks the project's icon and the workspace number; a project or workspace whose agents are only working shows a spinning ring there. The tab and title bar also show `working`. Their colours are set in Settings › Signals: working is blue, the rest follow the theme. A terminal bell from any other app counts as `blocked`.
+What an agent says it is doing: `working`, `blocked` (needs you), `done` or `error`, reported over OSC 7501 (the Program Status Protocol) and kept on the tab's live state. tri-code answers the probe claude and pi send at startup; they report nothing until it does. A `done` or `error` stays until its window has been on screen in a focused app; `blocked` stays until the agent reports something else. The loudest signal (blocked, then error, then done, then working) marks the project's icon and the workspace number; a project or workspace whose agents are only working shows a spinning ring there. The tab and title bar also show `working`. Their colours are set in Settings › Signals: working is blue, the rest follow the theme. A terminal bell from any other app counts as `blocked`. So does a window a Workflow Run waits on the user in: what its You Node opened, the Workflow window to answer in, or an agent's window that asked first or ended without a result. That lasts until the Run stops waiting.
 _Avoid_: Notification (that is the desktop popup), attention, status (a tab's status is its connection).
 
 **Alert**:
@@ -350,7 +350,7 @@ An app-wide Workflow (`workflows/<name>.json`) that projects copy and then adapt
 _Avoid_: Preset, blueprint.
 
 **Node**:
-One step of a Workflow: a Shell Node runs a command, an Agent Node sends a prompt to an agent (a new window, or continuing an earlier Agent Node's), a You Node waits for the user to approve or request changes, a Worktree Node makes a Worktree. Each gives later Nodes Variables: Shell `output`, `exit`; You `choice`, `comment`; Agent `status` plus its Returns, the JSON fields it hands back (with the `workflow_return` tool, or a ```json block at the end of its turn); Worktree `path`, `branch`. `status: "done"` passes an Agent Node.
+One step of a Workflow: a Shell Node runs a command, an Agent Node sends a prompt to an agent (a new window, or continuing an earlier Agent Node's), a You Node waits for the user to approve or request changes, a Worktree Node makes a Worktree. Each gives later Nodes Variables: Shell `output`, `exit`; You `choice`, `comment`; Agent `status` plus its Returns, the JSON fields it hands back (with the `workflow_return` tool, or a ```json block at the end of its turn); Worktree `path`, `branch`. `status: "done"` passes an Agent Node. A Node that opens a window can name the workspace it opens on (`workspace`, 1 to 4, in the project it runs in), which opens it there without going there; unset is the active one. When a You Node waits, a pop-up and the run card open what it asks about, and the pop-up opens the approval; an agent that asks something first or ends without a result gets a pop-up too. Chosen from design/workflow-windows.html (1 A and B, 2 B).
 _Avoid_: Step, task, job.
 
 **Worktree Node**:
@@ -362,8 +362,12 @@ How a Workflow's Runs start: from an issue (Run on issue in the Workflow window,
 _Avoid_: Event, hook, input.
 
 **Run**:
-One go of a project's Workflow (`wfrun.ts`), shown on its graph and in the run card of the Workflow window, where a You Node waits for an answer. A Node with no readable outcome (an agent that ended its turn without a result) can be passed or failed by hand there. Runs last while the app does; they aren't saved yet.
+One go of a project's Workflow (`wfrun.ts`), shown on its graph and in the run card of the Workflow window, where a You Node waits for an answer. A Node with no readable outcome (an agent that ended its turn without a result) can be passed or failed by hand there. Runs last while the app does; they aren't saved yet. Debug in the Workflow window opens a drawer with the Run's Tries and Check setup (which looks for missing programs and agent setup, starting none of them). Retry from here carries an ended Run on from a Node with the Workflow as it is now, if every Node before it passed. Test this node is a Run of one Node, with typed Variables. Chosen from design/workflow-debug.html (variant A).
 _Avoid_: Execution, job.
+
+**Try**:
+One go of one Node in a Run (`wfdebug.ts`): the folder, its text with Variables filled in, its output, what it gave back, and hints on what to fix. A Node that runs again gets another Try; earlier ones are kept. Copy report gives them all as text, with what looks like a secret hidden.
+_Avoid_: Attempt, log entry.
 
 **Variable**:
 `{{node.field}}` or `{{input.issue.field}}` in a Node's text, shown in the inspector as a chip and picked from a menu of what the Nodes before it give, never typed. One that no earlier Node gives is a problem and the run won't start.

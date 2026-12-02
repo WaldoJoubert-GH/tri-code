@@ -7,5 +7,5 @@ import { lazy } from "solid-js";
 /** CodeMirror and its languages load the first time an editor window opens. */
 export const Editor = lazy(() => import("./Editor"));
 export { FileIcon, iconOpts } from "./FileList";
-export { type FsList, type FsText, dirtyCount, dropEditor, filesOf, openEditor, openFile } from "./files";
+export { type FsList, type FsText, dirtyCount, dropEditor, filesOf, openEditor, openFile, openFileOnSpace } from "./files";
 export { CSS_HINT, DEFAULT_MARGIN, PAGES, printDocument } from "./mdexport";

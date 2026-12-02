@@ -6,7 +6,7 @@
 export {
   addressToUrl, answerPassword, browserBack, browserForward, browserInfo, browserKeys, browserReload, closeBrowser, closePage,
   consoleErrors, debugPortOf, debugSupport, focusApp, focusPage, nativeBrowsers, navigateBrowser, openExternal, openExternalIn,
-  openUrlInProject, pageOfLabel, passwordPrompts, pickElement, placeBrowser, profilesKey, profilesSupported, screenshotPage,
+  openUrlInProject, openUrlOnSpace, pageOfLabel, passwordPrompts, pickElement, placeBrowser, profilesKey, profilesSupported, screenshotPage,
   setBrowsersCovered, setBrowsersOverlaid, setBrowsersSuspended,
 } from "./browsers";
 export { DebugButton, DebugMenu, closeDebugMenu, debugMenuOpen } from "./debugmenu";

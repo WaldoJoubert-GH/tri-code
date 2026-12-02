@@ -12,8 +12,12 @@ export type FieldType = "text" | "path" | "url" | "list" | "yes/no" | "number";
 
 export interface Field { name: string; type: FieldType }
 
-export interface ShellNode { id: string; kind: "shell"; run: string }
-export interface AgentNode {
+/** The workspace (1 to WORKSPACES) a node's window opens on; unset is the active one. */
+export interface OnWorkspace { workspace?: number }
+export const WORKSPACES = 4;
+
+export interface ShellNode extends OnWorkspace { id: string; kind: "shell"; run: string }
+export interface AgentNode extends OnWorkspace {
   id: string; kind: "agent";
   /** The Command (`app.agents` id) to start; "" until one is picked. */
   agent: string;
@@ -37,7 +41,7 @@ function readOpen(raw: unknown): OpenTarget | null {
   if (o?.window === "editor") return { window: "editor", file: str(o.file) };
   return null;
 }
-export interface YouNode {
+export interface YouNode extends OnWorkspace {
   id: string; kind: "you";
   ask: string;
   open: OpenTarget | null;
@@ -46,7 +50,7 @@ export interface YouNode {
 }
 /** Makes a Worktree of the run's repo on `branch` (variables allowed, made into a branch name at run
  *  time) with the repo's setup. Every node after it runs there: shells, agents and opened windows. */
-export interface WorktreeNode { id: string; kind: "worktree"; branch: string }
+export interface WorktreeNode extends OnWorkspace { id: string; kind: "worktree"; branch: string }
 export type WorkflowNode = ShellNode | AgentNode | YouNode | WorktreeNode;
 
 export interface Edge { from: string; to: string; on?: "fail"; max?: number }
@@ -95,6 +99,8 @@ export function parseWorkflow(text: string): { wf: Workflow } | { error: string 
   for (const n of r.nodes as Record<string, unknown>[]) {
     const node = readNode(n ?? {});
     if (typeof node === "string") return { error: node };
+    const ws = n?.workspace;
+    if (typeof ws === "number" && Number.isInteger(ws) && ws >= 1 && ws <= WORKSPACES) node.workspace = ws;
     nodes.push(node);
   }
   const edges = (Array.isArray(r.edges) ? r.edges : []).filter((e): e is Edge => typeof e?.from === "string" && typeof e?.to === "string");
@@ -154,7 +160,7 @@ const VAR = /\{\{\s*([^}]*?)\s*\}\}/g;
 export const varsIn = (text: string) => [...text.matchAll(VAR)].map((m) => m[1]);
 
 /** Every text a node fills variables into. */
-function textsOf(n: WorkflowNode): string[] {
+export function textsOf(n: WorkflowNode): string[] {
   if (n.kind === "shell") return [n.run];
   if (n.kind === "agent") return [n.prompt];
   if (n.kind === "worktree") return [n.branch];
@@ -210,6 +216,10 @@ export function problems(wf: Workflow): Problem[] {
   }
   return out;
 }
+
+/** Whether a node opens a window of its own, so its workspace can be picked. */
+export const opensWindow = (n: WorkflowNode): boolean =>
+  n.kind === "agent" ? !n.window.startsWith("continue:") : n.kind === "you" ? !!n.open : true;
 
 // ── edits (the inspector's) ────────────────────────────────────────
 
@@ -296,15 +306,19 @@ export function after(wf: Workflow, id: string, passed: boolean, fails: Record<s
 
 /** What an agent node is told, after its prompt: hand back `status` and its fields. */
 export function agentAsk(n: AgentNode, prompt: string): string {
-  const example = Object.fromEntries([["status", "done"], ...n.returns.map((f) => [f.name, f.type === "list" ? ["…"] : f.type === "yes/no" ? true : f.type === "number" ? 0 : "…"])]);
+  // Not valid JSON on purpose: the agent's screen echoes this, and lastJson must not take it for the result.
+  const example = `{${['"status": <"done" or "blocked">', ...n.returns.map((f) => `"${f.name}": <${f.type}>`)].join(", ")}}`;
   const fields = n.returns.map((f) => `${f.name} (${f.type === "list" ? "a list of strings" : f.type})`).join(", ");
   return [
     prompt.trim(),
     "",
-    `When you are finished, call the tri-code tool workflow_return with ${JSON.stringify(example)}${fields ? `, where ${fields}` : ""}.`,
+    `When you are finished, call the tri-code tool workflow_return with ${example}${fields ? `, where ${fields}` : ""}.`,
     `If you can't finish, call it with "status": "blocked" and "notes" saying why. Without that tool, end your reply with the same JSON in a \`\`\`json block.`,
   ].join("\n");
 }
+
+/** A value that only stands in for one, as in an example. */
+const isPlaceholder = (v: unknown): boolean => (Array.isArray(v) ? v.some(isPlaceholder) : typeof v === "string" && /^(…|\.\.\.)$/.test(v.trim()));
 
 /** The JSON an agent handed back in its reply: the last ```json block (or bare object) with a
  *  `status`, read off a terminal screen where a TUI may have boxed and wrapped it. */
@@ -316,7 +330,7 @@ export function lastJson(screen: string): Record<string, unknown> | null {
     for (const s of [b, b.replace(/\n/g, "")]) {
       try {
         const v = JSON.parse(s);
-        if (v && typeof v === "object" && !Array.isArray(v) && typeof v.status === "string") return v;
+        if (v && typeof v === "object" && !Array.isArray(v) && typeof v.status === "string" && !Object.values(v).some(isPlaceholder)) return v;
       } catch { /* the next try */ }
     }
   }

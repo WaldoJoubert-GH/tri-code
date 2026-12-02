@@ -17,12 +17,12 @@ export function flash(msg: string) {
   flashTimer = window.setTimeout(() => setFlashMsg(""), 1800);
 }
 
-export type Toast = { msg: string; undo?: () => void; actions?: { label: string; run: () => void }[] };
+export type Toast = { msg: string; undo?: () => void; actions?: { label: string; run: () => void }[]; /** How long it shows; 5s when unset. */ ms?: number };
 const [toast, setToastSig] = createSignal<Toast | null>(null);
 let toastTimer: number | undefined;
 export { toast };
 
-/** Show a toast (with an optional Undo button) for 5s. `onExpire` runs if it was not undone. */
+/** Show a toast (with an optional Undo button) for 5s, or its `ms`. `onExpire` runs if it was not undone. */
 export function showToast(t: Toast, onExpire?: () => void) {
   const prev = pendingExpire;
   pendingExpire = undefined;
@@ -35,7 +35,7 @@ export function showToast(t: Toast, onExpire?: () => void) {
     const f = pendingExpire;
     pendingExpire = undefined;
     f?.();
-  }, 5000);
+  }, t.ms ?? 5000);
 }
 let pendingExpire: (() => void) | undefined;
 

@@ -7,7 +7,7 @@ import { Modal } from "../../shared/ui/Modal";
 import { Icon } from "../../shared/ui/lucide";
 import { flash } from "../../shared/ui/ui";
 import { type UnifiedIssue, dev, loadDev, shownIssues, slugOf } from "../issues";
-import { type IssueInput, type Run, answer, canResend, dismissRun, issueInput, resendPrompt, startRun, stopRun } from "./wfrun";
+import { type IssueInput, type Run, REVIEW_LABEL, answer, canResend, dismissRun, issueInput, openReview, resendPrompt, startRun, stopRun } from "./wfrun";
 import { listWorkflows, loadWorkflow, openWorkflowPanel, scopeOf } from "./wfstore";
 import { problems } from "./workflow";
 
@@ -113,12 +113,12 @@ export function useRunOnIssue(project: () => Project) {
 
 const STATUS_ICON: Record<Run["status"], string> = { running: "loader-circle", waiting: "hand", done: "circle-check", failed: "circle-x", stopped: "circle-stop" };
 
-const ago = (t: number) => {
+export const ago = (t: number) => {
   const s = Math.round((Date.now() - t) / 1000);
   return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`;
 };
 
-function showWindow(project: string, tab: string) {
+export function showWindow(project: string, tab: string) {
   setApp("activeProject", project);
   focusTab(project, tab);
 }
@@ -144,7 +144,7 @@ export function RunCard(props: { run: Run }): JSX.Element {
     <div class={`wf-run wf-run-${r().status}`}>
       <div class="wf-run-head">
         <Icon name={STATUS_ICON[r().status]} class={r().status === "running" ? "wf-spin" : ""} />
-        <b>Run</b>
+        <b>{r().test ? `Test of ${r().test}` : "Run"}</b>
         <Show when={r().issue}>{(i) => <span class="wf-dim">on {i().id}</span>}</Show>
         <span class="wf-dim">· {ago(r().started)}</span>
         <span class="wf-grow" />
@@ -161,6 +161,9 @@ export function RunCard(props: { run: Run }): JSX.Element {
             <textarea class="wf-ce" rows={2} placeholder="Comment (optional): what to change, or a note for later nodes" aria-label="Comment"
               value={comment()} onInput={(e) => setComment(e.currentTarget.value)} />
             <div class="wf-row wf-wrap">
+              <Show when={w().opened}>
+                {(o) => <button class="wf-ib" title="Go to what you are asked about" onClick={() => openReview(r().id)}><Icon name="app-window" />{REVIEW_LABEL[o().kind]}</button>}
+              </Show>
               <Show when={w().choices} fallback={<button class="wf-ib wf-go" onClick={() => reply(true, { choice: "approve" })}><Icon name="check" />Approve</button>}>
                 <For each={w().choices}>{(c) => <button class="wf-ib wf-go" onClick={() => reply(true, { choice: c })}><Icon name="check" />{c}</button>}</For>
               </Show>
@@ -185,9 +188,9 @@ export function RunCard(props: { run: Run }): JSX.Element {
         )}
       </Show>
 
-      <Show when={r().log.length}>
+      <Show when={r().tries.some((t) => t.ended != null)}>
         <ol class="wf-log">
-          <For each={r().log}>
+          <For each={r().tries.filter((t) => t.ended != null)}>
             {(l) => <li classList={{ "wf-bad": !l.ok }}><Icon name={l.ok ? "check" : "x"} size={12} /><b>{l.node}</b><span class="wf-dim">{l.note}</span></li>}
           </For>
         </ol>

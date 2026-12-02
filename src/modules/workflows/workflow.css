@@ -158,6 +158,39 @@
 .wf-log li b { color: var(--text); font-weight: 600; }
 .wf-log li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* debug drawer (WorkflowDebug.tsx), under the graph and the inspector */
+.wf-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wf-ib[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.wf-debug { flex: 0 0 clamp(160px, 42%, 420px); min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); font-size: 12px; }
+.wf-dbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.wf-dbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr); }
+.wf-dsteps { list-style: none; margin: 0; padding: 6px; overflow: auto; background: var(--panel); border-right: 1px solid var(--line); }
+.wf-dsteps button { display: flex; width: 100%; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 5px; text-align: left; color: var(--text); }
+.wf-dsteps button:hover { background: var(--hover); }
+.wf-dsteps button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.wf-dsteps span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-dsteps small { margin-left: auto; color: var(--muted); flex: none; }
+.wf-dsteps .lucide, .wf-detail .lucide, .wf-checks .lucide { width: 13px; height: 13px; flex: none; }
+.wf-warn, .wf-ck-warn { color: var(--wf-you); } .wf-ck-ok { color: var(--ok); } .wf-ck-bad { color: var(--bad); }
+.wf-detail { padding: 8px 12px 12px; overflow: auto; }
+.wf-detail > p { margin: 0; }
+.wf-detail .wf-fix { display: flex; gap: 6px; align-items: center; margin: 6px 0 0; padding: 5px 8px; border: 1px solid var(--line); border-left: 3px solid var(--wf-you); border-radius: 6px; }
+.wf-dlbl { margin: 8px 0 3px; font-size: 11px; color: var(--muted); }
+.wf-pre { margin: 0; max-height: 220px; overflow: auto; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.wf-pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.wf-dacts { margin-top: 10px; }
+.wf-checks { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; }
+.wf-checks ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.wf-checks li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.wf-checks li b { flex: none; } .wf-checks li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wf-tform { padding: 10px 12px 12px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.wf-tform p { margin: 0; overflow-wrap: anywhere; }
+.wf-tform label { display: flex; flex-direction: column; gap: 3px; }
+@container (max-width: 640px) {
+  .wf-dbody { grid-template-columns: 1fr; grid-template-rows: minmax(60px, 35%) minmax(0, 1fr); }
+  .wf-dsteps { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
 /* Run on issue: a modal (Modal.tsx) over the app */
 .wf-dlg { width: min(520px, calc(100% - 32px)); max-height: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; overflow: hidden;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 30px 80px -20px var(--shadow); font-size: 12.5px; }

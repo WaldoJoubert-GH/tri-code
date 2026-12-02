@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
+use crate::shared::spawn::{expand_home, remote_path, sq};
 use crate::shared::store::write_durably;
+use crate::shared::{envssh, remote};
 
 /// A name or project id becomes part of a path, so it may only hold letters, digits, `-` and `_`.
 fn valid(name: &str) -> bool {
@@ -83,6 +85,86 @@ pub fn workflow_delete(app: AppHandle, project: Option<String>, name: String) ->
     delete_in(&dir(&app, project.as_deref())?, &name)
 }
 
+/// A program name Check setup may ask about. It goes into a command line, so nothing a shell reads.
+fn program_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 80
+        && name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
+}
+
+const MISSING: &str = "tri-missing:";
+const CHECKED: &str = "tri-checked";
+
+fn sh_script(programs: &[String]) -> String {
+    let mut s: String = programs.iter().map(|p| format!("command -v {p} >/dev/null 2>&1 || echo {MISSING}{p}; ")).collect();
+    s.push_str(&format!("echo {CHECKED}"));
+    s
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn ps_script(programs: &[String]) -> String {
+    let mut s: String = programs
+        .iter()
+        .map(|p| format!("if (-not (Get-Command '{p}' -ErrorAction SilentlyContinue)) {{ Write-Output '{MISSING}{p}' }}; "))
+        .collect();
+    s.push_str(&format!("Write-Output '{CHECKED}'"));
+    s
+}
+
+/// The missing ones in a check's output. Without its last line the check didn't finish, so "none
+/// missing" can't be believed. A shell's startup files may print around it.
+fn parse_missing(out: &str) -> Result<Vec<String>, String> {
+    if !out.lines().any(|l| l.trim() == CHECKED) {
+        return Err("the check didn't finish".into());
+    }
+    Ok(out.lines().filter_map(|l| l.trim().strip_prefix(MISSING)).map(str::to_owned).collect())
+}
+
+fn missing_programs(host: &str, path: &str, programs: &[String]) -> Result<Vec<String>, String> {
+    if let Some(bad) = programs.iter().find(|p| !program_ok(p)) {
+        return Err(format!("invalid program name: {bad}"));
+    }
+    let mut cmd = if matches!(host, "" | "local") {
+        let dir = expand_home(path);
+        if !Path::new(&dir).is_dir() {
+            return Err(format!("the folder {path} doesn't exist"));
+        }
+        // The same shell a shell node runs in, with its startup files, so PATH is the same.
+        #[cfg(windows)]
+        let mut c = {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let mut c = std::process::Command::new("powershell");
+            c.args(["-NoLogo", "-NonInteractive", "-Command", &ps_script(programs)]).creation_flags(CREATE_NO_WINDOW);
+            c
+        };
+        #[cfg(not(windows))]
+        let mut c = {
+            let mut c = std::process::Command::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()));
+            c.args(["-lc", &sh_script(programs)]);
+            c
+        };
+        c.current_dir(dir).stdin(std::process::Stdio::null());
+        c
+    } else {
+        envssh::check(host)?;
+        let inner = format!("cd {} && {{ {}; }}", remote_path(path), sh_script(programs));
+        remote::command(host, &format!("exec \"${{SHELL:-/bin/sh}}\" -lc {}", sq(&inner)))
+    };
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    parse_missing(&String::from_utf8_lossy(&out.stdout)).map_err(|e| {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if err.is_empty() { e } else { err }
+    })
+}
+
+/// Which of `programs` a shell in the project can't find. Starts none of them.
+#[tauri::command]
+pub async fn workflow_programs(host: String, path: String, programs: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || missing_programs(&host, &path, &programs)).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,5 +210,22 @@ mod tests {
             assert!(bad.is_empty() || dir_in(&d, Some(bad)).is_err(), "project {bad:?} should be refused");
         }
         assert!(file_in(&d, "issue_to-merge2").is_ok());
+    }
+
+    #[test]
+    fn finds_missing_programs_and_refuses_anything_else() {
+        let here = std::env::temp_dir();
+        let got = missing_programs("local", &here.to_string_lossy(), &["git".into(), "tri-no-such-program".into()]).unwrap();
+        assert_eq!(got, ["tri-no-such-program"]);
+        for bad in ["", "-x", "a b", "a;b", "a'b", "$x", "a/b"] {
+            assert!(missing_programs("local", &here.to_string_lossy(), &[bad.to_string()]).is_err(), "{bad:?} should be refused");
+        }
+    }
+
+    #[test]
+    fn a_check_that_stopped_early_is_an_error() {
+        assert_eq!(parse_missing("hello\r\ntri-missing:jq\r\ntri-checked\r\n").unwrap(), ["jq"]);
+        assert!(parse_missing("hello\n").is_err());
+        assert!(sh_script(&["jq".into()]).ends_with("echo tri-checked"));
     }
 }

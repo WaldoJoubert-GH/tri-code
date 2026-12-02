@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
-  type AgentNode, type Workflow, addNode, after, agentAsk, ancestors, fill, firstNode, lastJson, nextOf, onFail, outputsOf,
+  type AgentNode, type Workflow, addNode, after, agentAsk, ancestors, fill, firstNode, lastJson, nextOf, onFail, opensWindow, outputsOf,
   parseWorkflow, problems, removeNode, renameNode, setNext, setOnFail, shellCommand, variablesFor, varsIn, worktreeOf,
 } from "./workflow";
 
@@ -204,6 +204,24 @@ describe("edits", () => {
   });
 });
 
+describe("workspace", () => {
+  const read = (workspace: unknown) => {
+    const r = parseWorkflow(JSON.stringify({ name: "x", nodes: [{ id: "a", kind: "shell", run: "ls", workspace }] }));
+    return "wf" in r ? r.wf.nodes[0].workspace : r.error;
+  };
+  test("is kept when it is one there is, else dropped", () => {
+    expect(read(2)).toBe(2);
+    for (const bad of [0, 5, 1.5, "2", null]) expect(read(bad)).toBeUndefined();
+  });
+  test("stays with a renamed node, and is only for nodes that open a window", () => {
+    const wf = sample();
+    wf.nodes[0].workspace = 1;
+    expect(renameNode(wf, "design", "mockup").nodes[0].workspace).toBe(1);
+    expect(sample().nodes.map(opensWindow)).toEqual([true, true, false, true, true]);
+    expect(opensWindow({ id: "y", kind: "you", ask: "", open: null, choices: null })).toBe(false);
+  });
+});
+
 describe("triggers", () => {
   test("an older file with an issue input starts from an issue", () => {
     const r = parseWorkflow(JSON.stringify({ name: "x", inputs: { issue: "issue" }, nodes: [] }));
@@ -272,9 +290,19 @@ describe("running", () => {
   test("the agent is asked for status and its fields", () => {
     const ask = agentAsk(sample().nodes[0] as AgentNode, "Draw it");
     expect(ask).toStartWith("Draw it\n\nWhen you are finished, call the tri-code tool workflow_return with ");
-    expect(ask).toContain('{"status":"done","path":"…","variants":["…"]}');
+    expect(ask).toContain('{"status": <"done" or "blocked">, "path": <path>, "variants": <list>}');
   });
 
+  test("the ask itself, echoed on the agent's screen, is never read as its result", () => {
+    const design = sample().nodes[0] as AgentNode;
+    for (const n of [design, { ...design, returns: [] }]) {
+      const ask = agentAsk(n, "Draw it");
+      expect(lastJson(ask)).toBeNull();
+      expect(lastJson(ask.replace(/(.{40})/g, "$1\n"))).toBeNull();
+      expect(lastJson(`${ask}\n{"status":"done","path":"design/x.html"}`)).toEqual({ status: "done", path: "design/x.html" });
+    }
+    expect(lastJson('{"status":"done","path":"…","variants":["…"]}')).toBeNull();
+  });
   test("reads the last JSON with a status off a screen, boxed or not", () => {
     expect(lastJson('x\n```json\n{"status":"blocked"}\n```\nthen\n```json\n{"status":"done","path":"a.html"}\n```')).toEqual({ status: "done", path: "a.html" });
     expect(lastJson('│ {"status": "done",\n│ "variants": ["A", "B"]} │')).toEqual({ status: "done", variants: ["A", "B"] });

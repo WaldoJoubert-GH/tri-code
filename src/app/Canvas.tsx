@@ -34,6 +34,7 @@ import { CalcPanel } from "../modules/calc";
 import { WorkflowPanel } from "../modules/workflows";
 import { closeSession as closeDbSession, dbTitle, isProd } from "../modules/db";
 import { SIG_TEXT, sigOf } from "../modules/signals";
+import { askOf } from "../shared/sigs";
 import { hostHue, monogram } from "../shared/ui/favicons";
 import { ago } from "../shared/text/ago";
 
@@ -528,7 +529,7 @@ export default function Canvas(props: { project: Project }) {
             }`}
           />
           <span class="kind">{tabName(tab)}</span>
-          <Show when={live[id]?.agent}>
+          <Show when={sigOf(tab) === "blocked" && askOf(tab)} fallback={<Show when={live[id]?.agent}>
             {(a) => (
               <span class="ast" classList={{ [`s-${a().state}`]: true, seen: sigOf(tab) !== a().state }} title={a().msg}>
                 <span class={`sg s-${a().state}`} />
@@ -536,6 +537,8 @@ export default function Canvas(props: { project: Project }) {
                 {a().state === "working" ? "" : ` · ${ago(a().at, "narrow", clock())}`}
               </span>
             )}
+          </Show>}>
+            {(a) => <span class="ast s-blocked" title={a().msg}><span class="sg s-blocked" />{SIG_TEXT.blocked} · {ago(a().at, "narrow", clock())}</span>}
           </Show>
           <Show when={isBrowser && (tab.pages?.length ?? 0) > 1} fallback={<>{isBrowser && page() && <TabIcon pageId={pageId()} url={page()!.url} />}<span class="ttl">{title()}</span></>}>
             <div class="ptabs" role="tablist">

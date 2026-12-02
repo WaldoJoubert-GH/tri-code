@@ -42,5 +42,5 @@ tri-code started: the terminal carries its own token, which names its project.
   waiting on that window takes it; an agent without the tool can end its turn with the same JSON in a
   ```json block instead.
 
-The endpoint listens on `127.0.0.1:7521` only. Remote (ssh) projects are not covered yet: their
+The endpoint listens on `127.0.0.1` only, on port 7521, or the first free one of 7531 to 7539 when another tri-code has it. Remote (ssh) projects are not covered yet: their
 agents can't reach a loopback endpoint on this machine.

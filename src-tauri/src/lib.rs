@@ -364,6 +364,7 @@ pub fn run() {
             workflows::workflow_load,
             workflows::workflow_save,
             workflows::workflow_delete,
+            workflows::workflow_programs,
             tour::tour_folder,
             browser::browser_open,
             browser::browser_bounds,
