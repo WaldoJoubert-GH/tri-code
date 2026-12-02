@@ -2,6 +2,14 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## 0.2.1 — 2026-12-02
+
+- The Workflows Window (`Alt+R`) runs a project's Workflows: graphs of Shell, Agent, You and Worktree Nodes joined by next and on-fail arrows. A Run starts by hand or from an issue, a Node's results fill in the text of later ones, and a You Node waits for you to approve or request changes. A Workflow starts blank or from a Workflow Template. The Debug drawer keeps each Try with its output and hints, retries from a Node, tests one Node, and checks for missing programs and agent setup. Runs last only while tri-code is open. ([#93](https://github.com/WaldoJoubert-GH/tri-code/pull/93))
+- Browser windows keep History, one per Browser Profile, for 90 days and at most 5000 pages. The address field suggests Favourites and History as you type. The clock button (`Ctrl+H`, `Cmd+Y` on a Mac) opens it to search, remove or clear pages, and Settings › Browser › Keep history turns it off.
+- Settings has one search across all its pages, focused with `/` or `Ctrl+F`, and the settings it finds can be changed right there. Each page is now laid out as cards of rows.
+- Agents' connection to tri-code uses a spare port when 7521 is taken, so a second tri-code's terminals reach the right app. ([#93](https://github.com/WaldoJoubert-GH/tri-code/pull/93))
+- Browser windows no longer cover a toast that needs you. ([#93](https://github.com/WaldoJoubert-GH/tri-code/pull/93))
+
 ## 0.2.0 — 2026-11-29
 
 - The Calculator Window (`Alt+=`) holds the project's Tape: each line is worked out against the lines above it, with the answer beside it, and a click on an answer copies it. The Tape is kept with the project, so it outlives the window; a new project starts with a sample, and clearing it can be undone with Ctrl+Z. ([#91](https://github.com/WaldoJoubert-GH/tri-code/pull/91))
