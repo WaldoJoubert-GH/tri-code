@@ -433,6 +433,8 @@ export type Settings = {
   profile?: string;
   /** Browser windows start with Page Profiles on (each page picks its own). Unset: one profile per window. */
   pageProfiles?: true;
+  /** false stops browser windows adding pages to their profile's history. Unset keeps it. */
+  history?: boolean;
   /** Shows the Debug Menu's bug button in browser windows' nav bars. Unset hides it; F12 opens DevTools anyway. */
   debugMenu?: true;
   /** Light or dark whatever the OS says (look.ts). Unset follows the OS. */

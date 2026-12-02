@@ -6,11 +6,11 @@ import {
 } from "../shared/state/state";
 import {
   ProfileAvatar, profileColor, profilesInUse, toggleProfileMenu, browserInfo, nativeBrowsers, closeBrowser, closePage,
-  browserBack, browserForward, browserReload, navigateBrowser, addressToUrl, answerPassword, openExternalIn,
+  browserBack, browserForward, browserReload, navigateBrowser, answerPassword, openExternalIn,
   passwordPrompts, pickElement, placeBrowser, screenshotPage, profilesSupported, setBrowsersSuspended, consoleErrors,
   debugPortOf, debugSupport, profilesKey, browserKeys, focusApp, focusPage, DebugButton, fwdOfPage, heldBy, RemoteStart,
   TunnelBar, TunnelChip, TunnelHeld, FavBar, StartPage, closeFavEdit, favEditFor, starPage, DownloadBar, DownloadButton,
-  forgetDownloads,
+  forgetDownloads, AddressField, HistoryView, historyProfile, pagePicture,
 } from "../modules/browser";
 import { type Rect, neighbour, ratioAt, tile } from "./layout";
 import { clock, flash, showToast } from "../shared/ui/ui";
@@ -22,7 +22,6 @@ import { closeSession, ensureSession, focusSession, mountSession, unmountSession
 import { runsInSandbox, sandboxOf } from "../modules/sandbox";
 import { IssuesPanel, dev, panelTitle } from "../modules/issues";
 import { Editor, dirtyCount, dropEditor } from "../modules/editor";
-import { isEnter } from "../shared/ui/enterkey";
 
 import { GitPanel, gitOf } from "../modules/git";
 import { AgentsPanel } from "../modules/agents";
@@ -281,15 +280,43 @@ export default function Canvas(props: { project: Project }) {
     const newPage = () => addPage(props.project.id, id, "", { show: true });
 
     const blank = () => !url() || url() === "about:blank";
+    /** The shown page's address, for the address field. */
+    const address = () => (blank() ? "" : url());
     const isFav = () => !blank() && props.project.favs.some((f) => f.url === url());
     /**
      * A blank browser shows the start page (favourite tiles), so its webview stays hidden until it has an address.
      * Native webviews draw above all HTML, so one under a maximized window is hidden too.
      */
+    /** The History view is open in place of the page. */
+    const [hist, setHist] = createSignal(false);
+    /** While the address field's list is open the page's webview hides and its picture shows instead. */
+    const [covering, setCovering] = createSignal(false);
+    const [picture, setPicture] = createSignal<string>();
+    let coverRun = 0;
+    /** How long the picture stays after the list closes, so the webview is back before it goes. */
+    const PICTURE_LINGER = 200;
+    const coverPage = async (on: boolean) => {
+      const run = ++coverRun;
+      if (!on) {
+        setCovering(false);
+        setTimeout(() => run === coverRun && setPicture(undefined), PICTURE_LINGER);
+        return;
+      }
+      if (blank() || held() || hist() || !nativeBrowsers) return setCovering(true);
+      const src = await pagePicture(pageId());
+      if (src) {
+        const img = new Image();
+        img.src = src;
+        await img.decode().catch(() => {});
+      }
+      if (run !== coverRun) return;
+      setPicture(src);
+      setCovering(true);
+    };
     /** Remote projects: the page's tunnel is opening or failed, so the window shows that instead of the webview. */
     const held = () => (blank() ? undefined : heldBy(pageId()));
     const here = () => !!page()?.here;
-    const place = () => placeBrowser(props.project, tab, blank() || buried() || held() ? null : pageEl.getBoundingClientRect());
+    const place = () => placeBrowser(props.project, tab, blank() || buried() || held() || covering() || hist() ? null : pageEl.getBoundingClientRect());
     /** Keep the native webview on the placeholder while the window animates into place. */
     const follow = (ms = 250) => {
       cancelAnimationFrame(placeRaf);
@@ -319,7 +346,8 @@ export default function Canvas(props: { project: Project }) {
     });
 
     if (isBrowser) {
-      createEffect(on([rect, anyDrag, blank, pageId, buried, () => profilesKey(props.project, tab), () => !!held(), () => fwdOfPage(pageId())?.state], () => follow(), { defer: true }));
+      createEffect(on([rect, anyDrag, blank, pageId, buried, () => profilesKey(props.project, tab), () => !!held(), () => fwdOfPage(pageId())?.state, covering, hist], () => follow(), { defer: true }));
+      createEffect(on(pageId, () => { setHist(false); setPicture(undefined); }, { defer: true }));
       // A blank page has nothing to do but take an address.
       createEffect(() => {
         if (focused() && blank() && !bare()) requestAnimationFrame(() => inputEl.focus());
@@ -352,7 +380,14 @@ export default function Canvas(props: { project: Project }) {
       if (s?.anchor === starEl) closeFavEdit();
       else starPage(props.project.id, pageId(), url(), starEl);
     };
-    const open = (u: string) => navigateBrowser(pageId(), u);
+    const open = (u: string, here?: boolean) => {
+      setHist(false);
+      navigateBrowser(pageId(), u, here);
+    };
+    const toggleHist = () => {
+      setHist(!hist());
+      if (hist()) focusTab(props.project.id, id);
+    };
 
     /** The Browser keys (hotkeys.ts runs them), pressed in the window's bar or in its page (`inPage`, which has the keyboard). */
     const browserKey = (act: string, inPage: boolean) => {
@@ -399,23 +434,16 @@ export default function Canvas(props: { project: Project }) {
           if (inPage) focusApp();
           star();
           break;
+        case "history":
+          if (inPage) focusApp();
+          toggleHist();
+          break;
       }
     };
     if (isBrowser) {
       browserKeys.set(id, browserKey);
       onCleanup(() => browserKeys.delete(id));
     }
-
-    const onUrlKey = (e: KeyboardEvent) => {
-      if (isEnter(e)) {
-        // In a remote project localhost is the remote's; Alt+Enter opens this machine's instead.
-        navigateBrowser(pageId(), addressToUrl(inputEl.value), isRemote(props.project) ? e.altKey : undefined);
-        inputEl.blur();
-      } else if (e.key === "Escape") {
-        inputEl.value = url();
-        inputEl.blur();
-      }
-    };
 
     const startDrag = (e: PointerEvent) => {
       if (e.button !== 0 || (e.target as Element).closest("button, .ptab")) return;
@@ -629,19 +657,20 @@ export default function Canvas(props: { project: Project }) {
         {isBrowser ? (
           <>
             <div class="nav" hidden={bare()}>
-              <button title="Back" onClick={() => browserBack(pageId())}><Icon name="arrow-left" size={14} /></button>
-              <button title="Forward" onClick={() => browserForward(pageId())}><Icon name="arrow-right" size={14} /></button>
-              <button title="Reload" onClick={() => browserReload(pageId())}><Icon name="rotate-cw" size={14} /></button>
+              <button title="Back" onClick={() => (hist() ? setHist(false) : browserBack(pageId()))}><Icon name="arrow-left" size={14} /></button>
+              <button title="Forward" onClick={() => { setHist(false); browserForward(pageId()); }}><Icon name="arrow-right" size={14} /></button>
+              <button title="Reload" onClick={() => { setHist(false); browserReload(pageId()); }}><Icon name="rotate-cw" size={14} /></button>
               <span class="addr" classList={{ tunnelled: isRemote(props.project) && !blank() && (here() || !!fwdOfPage(pageId())) }}>
                 <TunnelChip project={props.project} pageId={pageId()} here={here() && !blank()} openExternal={() => openExternalIn(props.project, url(), here())} />
-                <input
-                  class="url"
-                  spellcheck={false}
-                  aria-label="Address"
-                  ref={inputEl}
-                  value={blank() ? "" : url()}
-                  onKeyDown={onUrlKey}
-                  onFocus={(e) => e.currentTarget.select()}
+                <AddressField
+                  project={props.project}
+                  pageId={pageId()}
+                  url={address()}
+                  profileId={historyProfile(profile()).id}
+                  room={rect().h - BAR - NAV - 14}
+                  ref={(el) => (inputEl = el)}
+                  onGo={open}
+                  onOpen={(on) => void coverPage(on)}
                 />
                 <button
                   class="star"
@@ -654,7 +683,8 @@ export default function Canvas(props: { project: Project }) {
                   <Icon name="star" size={14} class={isFav() ? "fill" : ""} />
                 </button>
               </span>
-              <Show when={nativeBrowsers && !blank()}>
+              <button title={withKey("History", "history")} aria-label="History" aria-pressed={hist()} onClick={toggleHist}><Icon name="history" size={14} /></button>
+              <Show when={nativeBrowsers && !blank() && !hist()}>
                 <button title="Select element for the agent" onClick={() => pickElement(props.project, pageId())}>
                   <Icon name="crosshair" size={14} />
                 </button>
@@ -700,15 +730,19 @@ export default function Canvas(props: { project: Project }) {
               <FavBar projectId={props.project.id} favs={props.project.favs} url={url()} onOpen={open} />
             </Show>
             <div class="page" ref={pageEl}>
-              <Show when={blank()}>
+              <Show when={picture()}>{(src) => <img class="pagepic" classList={{ dim: covering() }} src={src()} alt="" />}</Show>
+              <Show when={hist()}>
+                <HistoryView project={props.project} profileId={historyProfile(profile()).id} profileName={historyProfile(profile()).name} onOpen={open} onClose={() => setHist(false)} />
+              </Show>
+              <Show when={blank() && !hist()}>
                 <StartPage favs={props.project.favs} onOpen={open} />
                 <RemoteStart project={props.project} onOpen={open} />
               </Show>
-              <Show when={held()}>
+              <Show when={!hist() && held()}>
                 {(f) => <TunnelHeld project={props.project} fwd={f()} url={url()} onHere={() => navigateBrowser(pageId(), url(), true)} />}
               </Show>
               {/* Framed mode (Linux with TRICODE_FRAMED_BROWSERS=1): the page is framed here instead. */}
-              <Show when={!nativeBrowsers && url() && !held() ? `${pageId()}|${browserInfo[pageId()]?.rev ?? 0}|${browserInfo[pageId()]?.src ?? url()}` : false} keyed>
+              <Show when={!nativeBrowsers && url() && !held() && !hist() ? `${pageId()}|${browserInfo[pageId()]?.rev ?? 0}|${browserInfo[pageId()]?.src ?? url()}` : false} keyed>
                 {(k) => <iframe class="frame" src={k.split("|").slice(2).join("|")} title={url()} />}
               </Show>
             </div>

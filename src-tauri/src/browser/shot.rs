@@ -115,6 +115,11 @@ pub fn on_send(app: &AppHandle, token: &str, rects: Vec<Rect>, vw: f64, mut payl
     });
 }
 
+/// A snapshot for the app itself, as base64.
+pub async fn picture(webview: &Webview) -> Result<String, String> {
+    capture(webview).await.map(|png| b64(&png))
+}
+
 fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }

@@ -290,6 +290,10 @@ _Avoid_: Orphan, zombie (in UI text).
 A page a project keeps for its browser windows: a URL and a name, in `state.json` under the project (`favs`). The star in a browser's address field (or `Ctrl+D`) adds one; they show on the bar under the address and as tiles on a blank browser window. Per project, not global, since each project has its own dev server and tracker.
 _Avoid_: Bookmark.
 
+**History**:
+The pages a Browser Profile's browser windows opened: address, title, icon, count, last visit and the projects it was opened in, one entry per address, for 90 days and at most 5000. One file per profile, `<app_local_data_dir>/history/<id>.json` (`browser/history.rs`, `history.ts`), erased with the profile's data. A `localhost` or `file:` address is kept with its host, and only offered in projects on that host. The address field suggests Favourites and History as you type and finishes the address one step at a time (`histmatch.ts`); since HTML can't paint over the webview, the list shows over a picture of the page. The clock in the nav row (Ctrl+H; Cmd+Y on a Mac) shows it in place of the page, to search, remove from or clear. Settings › Browser › Keep history turns it off. Chosen from design/browser-history.html (variant A).
+_Avoid_: Recents, visited list.
+
 **Database Window**:
 A canvas Window, one per Connection, for browsing, querying and editing a project's database: a schema tree and Data, Query and Structure views. New `TabKind` `"db"`. Plain HTML; `Alt+Shift+D` addresses the most recent. Postgres, MySQL, SQLite (local projects only) and MongoDB. See ADR 0004. It also opens a Spreadsheet File. MySQL and MariaDB are one Connection kind, `mysql`; the server's version says which, and the chip then reads MARIADB. Chosen from design/mysql-connection.html (variant A).
 _Avoid_: DB client, db viewer, studio.

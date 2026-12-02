@@ -78,10 +78,11 @@ export const ACTIONS: Action[] = [
   { id: "page-prev", group: "Browser", desc: "Previous page in the browser window", def: [k("Tab", { bare: true, ctrl: true, shift: true })], text: true },
   { id: "reload", group: "Browser", desc: "Reload the browser's page", def: tx("KeyR"), text: true },
   { id: "favourite", group: "Browser", desc: "Favourite the browser's page", def: tx("KeyD"), text: true },
+  { id: "history", group: "Browser", desc: "Show or hide the browser's history", def: isMac ? [k("KeyY", { bare: true, meta: true })] : tx("KeyH"), text: true },
 ];
 
 /** The text actions a browser window runs, as Canvas.tsx and the page's own keys (hotkeys.ts) take them. */
-export const BROWSER_ACTIONS = ["address", "page-new", "page-close", "page-next", "page-prev", "reload", "favourite"] as const;
+export const BROWSER_ACTIONS = ["address", "page-new", "page-close", "page-next", "page-prev", "reload", "favourite", "history"] as const;
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 export const actionById = (id: string) => BY_ID.get(id);

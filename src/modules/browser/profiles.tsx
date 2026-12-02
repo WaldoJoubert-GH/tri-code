@@ -10,6 +10,7 @@ import {
 } from "../../shared/state/state";
 import { applyProfileAutofill, browserInfo, debugSupport, leaveProfile, nativeBrowsers, profilesSupported } from "./browsers";
 import { freePort, setDebugPort } from "./debugmenu";
+import { clearHistory, eraseHistory, historyOn } from "./history";
 import { isMac } from "../../shared/keys/modkey";
 import { Icon, toggleIconPicker } from "../../shared/ui/lucide";
 import { openSettings } from "../../shared/nav";
@@ -54,6 +55,7 @@ async function deleteProfile(p: Profile, erase: boolean) {
   }
   await leaveProfile(p.id, () => removeProfile(p.id));
   try {
+    await eraseHistory(p.id);
     await invoke("browser_profile_erase", { profile: p.id });
     flash(`deleted ${p.name} and erased its data`);
   } catch (e) {
@@ -399,9 +401,38 @@ function ProfileRow(props: { profile: Profile; focus: boolean }) {
   );
 }
 
+/** Settings › Browser › History: whether pages are kept, and forgetting them. */
+function HistorySection() {
+  const [confirming, setConfirming] = createSignal(false);
+  const clear = () => {
+    setConfirming(false);
+    Promise.all(app.profiles.map((p) => clearHistory(p.id)))
+      .then(() => flash("cleared the browser history"))
+      .catch((e) => flash(`history wasn't cleared: ${e}`));
+  };
+  return (
+    <Section title="History">
+      <Setting
+        label="Keep history" keywords="browser privacy visited pages suggestions autocomplete"
+        desc="Remembers the pages you open for 90 days, on this computer, separately for each profile. The address field suggests them. Off, new pages aren't kept."
+      >
+        <OnOff label="Keep history" on={historyOn()} set={(on) => setSettings({ history: on ? undefined : false })} />
+      </Setting>
+      <Setting label="Clear history" keywords="browser privacy delete forget" desc="Forgets every page in every profile. Sign-ins, cookies and favourites stay.">
+        <Show when={confirming()} fallback={<button type="button" class="pf-btn" onClick={() => setConfirming(true)}>Clear…</button>}>
+          <button type="button" class="pf-btn bad" onClick={clear}>Clear everything</button>
+          <button type="button" class="pf-btn" onClick={() => setConfirming(false)}>Cancel</button>
+        </Show>
+      </Setting>
+    </Section>
+  );
+}
+
 export function BrowserPage() {
   onCleanup(() => setFresh(null));
   return (
+    <>
+    <HistorySection />
     <Show
       when={nativeBrowsers && profilesSupported()}
       fallback={
@@ -460,5 +491,6 @@ export function BrowserPage() {
         </Setting>
       </Section>
     </Show>
+    </>
   );
 }

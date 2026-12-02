@@ -25,6 +25,7 @@ import { fillShots, setShotPref, shotPref } from "./shots";
 import { onReopened, pageFwd, releasePage, remoteUrl, resolveUrl } from "./tunnels";
 import { targetOf, toLocal } from "./tunnelmap";
 import { guessIcon, originOf } from "../../shared/ui/favicons";
+import { forgetPage, patchPage, recordVisit } from "./history";
 
 export type BrowserInfo = {
   url: string; title: string; loading: boolean;
@@ -222,6 +223,36 @@ function apply(pageId: string, b: Box) {
   show(pageId);
 }
 
+/** Each page's title since its last load began, so history never keeps the page before's. */
+const titles = new Map<string, string>();
+
+/** Add a loaded page to its Browser Profile's history. */
+function keepVisit(pageId: string, url: string, title: string) {
+  const o = ownerOf(pageId);
+  if (!o) return;
+  // `localhost` and files are the project's host's; a tunnelled page's icon has a port that won't last.
+  const host = targetOf(url, o.project.path) ? (o.page.here ? "local" : o.project.host) : undefined;
+  const made = madeIn.get(pageId);
+  recordVisit(pageId, made ? profIdOf(made) : DEFAULT_PROFILE, { url, title, icon: pageFwd[pageId] ? undefined : browserInfo[pageId]?.icon, host, project: o.project.id });
+}
+
+/** The profile whose history a window in `prof` uses: the default one where profiles aren't kept apart. */
+export const historyProfile = (prof: Profile): Profile =>
+  nativeBrowsers && profilesSupported() ? prof : profileById(DEFAULT_PROFILE) ?? prof;
+
+/** How long a page's picture may take before its window goes on without one. */
+const PICTURE_WAIT = 600;
+
+/** A picture of a shown page as a data URL, to stand in for it under the address field's list.
+ *  Undefined when there is nothing to show or it takes too long. */
+export async function pagePicture(pageId: string): Promise<string | undefined> {
+  if (!nativeBrowsers || !shown.has(pageId)) return;
+  const shot = invoke<string>("browser_picture", { label: label(pageId) })
+    .then((png) => `data:image/png;base64,${png}`)
+    .catch((e) => { console.warn("browser_picture failed:", e); return undefined; });
+  return Promise.race([shot, sleep(PICTURE_WAIT).then(() => undefined)]);
+}
+
 // Native events: keep the page URL and title in sync with the webview.
 listen<{ label: string; url: string; loading: boolean }>("browser-nav", (e) => {
   const { label: lbl, loading } = e.payload;
@@ -234,17 +265,23 @@ listen<{ label: string; url: string; loading: boolean }>("browser-nav", (e) => {
     loadedUrl.set(id, e.payload.url);
     if (consoleErrors[id]?.length) setConsoleErrors(id, []);
   }
+  if (loading) titles.delete(id);
   // A page waiting for its tunnel sits on about:blank; it keeps showing the address it waits for.
   if (e.payload.url === "about:blank" && pageFwd[id]) return patchInfo(id, { loading });
   const url = shownUrl(id, e.payload.url);
   patchInfo(id, { url, loading });
   const o = ownerOf(id);
   if (o && !loading && url !== "about:blank" && o.page.url !== url) setPageUrl(o.project.id, o.tab.id, id, url);
+  if (!loading) keepVisit(id, url, titles.get(id) ?? "");
 }).catch((e) => console.warn("listen browser-nav failed:", e));
 
 listen<{ label: string; title: string }>("browser-title", (e) => {
   const { label: lbl, title } = e.payload;
-  if (current(lbl)) patchInfo(pageIdOf(lbl), { title });
+  if (!current(lbl)) return;
+  const id = pageIdOf(lbl);
+  titles.set(id, title);
+  patchInfo(id, { title });
+  patchPage(id, browserInfo[id].url, { title });
 }).catch((e) => console.warn("listen browser-title failed:", e));
 
 listen<{ label: string; icon: string }>("browser-icon", (e) => {
@@ -256,6 +293,7 @@ listen<{ label: string; icon: string }>("browser-icon", (e) => {
   const o = ownerOf(id);
   const url = browserInfo[id]?.url;
   if (o && url) setFavIcon(o.project.id, url, icon);
+  if (url && !pageFwd[id]) patchPage(id, url, { icon });
 }).catch((e) => console.warn("listen browser-icon failed:", e));
 
 listen<{ label: string; text: string }>("browser-console", (e) => {
@@ -391,12 +429,17 @@ function pickTargets(project: Project) {
 
 const SEARCH = "https://www.google.com/search?q=";
 
+/** Is what was typed an address, rather than words to search for? */
+export function isAddress(s: string): boolean {
+  const t = s.trim();
+  return !!t && !/\s/.test(t) && (looksLikeUrl(t) || /^(about|file|data):/i.test(t) || /^[\w-]+:\d+(\/|$)/.test(t));
+}
+
 /** What the address field goes to: an address as typed (scheme added), anything else a web search. */
 export function addressToUrl(s: string): string {
   const t = s.trim();
   if (!t) return "";
-  const isAddress = !/\s/.test(t) && (looksLikeUrl(t) || /^(about|file|data):/i.test(t) || /^[\w-]+:\d+(\/|$)/.test(t));
-  return isAddress ? normalizeUrl(t) : SEARCH + encodeURIComponent(t);
+  return isAddress(t) ? normalizeUrl(t) : SEARCH + encodeURIComponent(t);
 }
 
 /** Framed mode: give a page its info and history the first time it is seen. */
@@ -535,6 +578,7 @@ function frame(pageId: string, url: string, here?: boolean) {
   patchInfo(pageId, { url, title: framedTitle(url), loading: false });
   remember(pageId, url, here);
   frameSrc(pageId, url, here);
+  keepVisit(pageId, url, framedTitle(url));
 }
 
 /** Go to `url`. In a remote project `here` says whether `localhost` is this machine (Alt+Enter) or
@@ -718,6 +762,8 @@ export function closePage(pageId: string): void {
   if (created.has(pageId)) send(pageId, "browser_close");
   queues.delete(pageId); // the close stays queued behind the page's earlier calls
   created.delete(pageId);
+  titles.delete(pageId);
+  forgetPage(pageId);
   shown.delete(pageId);
   latest.delete(pageId);
   lastSent.delete(pageId);

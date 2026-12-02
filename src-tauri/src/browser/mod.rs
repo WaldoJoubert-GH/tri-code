@@ -6,6 +6,7 @@ pub(crate) mod downloads;
 pub(crate) mod forward;
 #[cfg(target_os = "linux")]
 pub(crate) mod gtk;
+pub(crate) mod history;
 pub(crate) mod keys;
 pub(crate) mod passwords;
 mod shot;
@@ -564,6 +565,13 @@ pub async fn browser_pick(app: AppHandle, label: String, mut opts: serde_json::V
         .eval(format!("window.__tricodePick && window.__tricodePick({opts})"))
         .map_err(|e| e.to_string())?;
     webview.set_focus().map_err(|e| e.to_string())
+}
+
+/// A shown page's visible area as a base64 PNG: it stands in for the page while the address
+/// field's list is open over it.
+#[tauri::command]
+pub async fn browser_picture(app: AppHandle, label: String) -> Result<String, String> {
+    crate::browser::shot::picture(&find(&app, &label)?).await
 }
 
 /// Downloads a URL again from inside the page (its cookies apply), through a download link so the
