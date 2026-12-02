@@ -328,3 +328,30 @@ _Avoid_: Port forward (in UI text), proxy.
 **Pending Edit**:
 A cell change, new row or deleted row in a Database Window that is staged and highlighted but not written. Apply shows the statements and runs them all in one transaction; a row is found by its primary key, `rowid` or `_id`, and an edit fails if the cell changed underneath.
 _Avoid_: Draft, unsaved change.
+
+**Workflow**:
+A graph of Nodes joined by arrows (model in `workflow.ts`), kept beside `state.json` (`workflows.rs`). A project has its own Workflows (`workflows/projects/<repo-id>/<name>.json`, shared by its Worktrees), each adapted from a Workflow Template or made blank. An arrow is either next (on pass) or on fail (back to an earlier Node, at most `max` times). A Run starts by its Trigger, and usually makes a Worktree first with a Worktree Node. Git stays with the user: a Workflow ends on a You Node that opens the Git Window. Chosen from design/workflow-nodes.html (graph, variable menu A); the first attempt is kept on branch `archive/workflow-v1`.
+_Avoid_: Pipeline, automation, recipe.
+
+**Workflow Template**:
+An app-wide Workflow (`workflows/<name>.json`) that projects copy and then adapt: the agent, the page a You Node opens (a project favourite or local port is only offered in a project's copy), commands. A copy notes its `template` but is its own from then on: later changes to the Template don't reach it. A project's Workflow can be saved back as a new Template. Templates don't run; a project's Workflows do.
+_Avoid_: Preset, blueprint.
+
+**Node**:
+One step of a Workflow: a Shell Node runs a command, an Agent Node sends a prompt to an agent (a new window, or continuing an earlier Agent Node's), a You Node waits for the user to approve or request changes, a Worktree Node makes a Worktree. Each gives later Nodes Variables: Shell `output`, `exit`; You `choice`, `comment`; Agent `status` plus its Returns, the JSON fields it hands back (with the `workflow_return` tool, or a ```json block at the end of its turn); Worktree `path`, `branch`. `status: "done"` passes an Agent Node.
+_Avoid_: Step, task, job.
+
+**Worktree Node**:
+A Node that makes a Worktree of the Run's repo, on a branch made from its text (`{{input.issue.id}}` by default) with the repo's prefix, and runs its setup script; it passes once the setup has. Every Node after it runs in that Worktree: its shells, agents and the windows a You Node opens. A Run makes at most one.
+_Avoid_: Checkout node, branch node.
+
+**Trigger**:
+How a Workflow's Runs start: from an issue (Run on issue in the Workflow window, or Run workflow on an issue in the Issues Window), which gives it `input.issue.id`, `title`, `body` and `url`; or by hand (Run), with no Variables to start with.
+_Avoid_: Event, hook, input.
+
+**Run**:
+One go of a project's Workflow (`wfrun.ts`), shown on its graph and in the run card of the Workflow window, where a You Node waits for an answer. A Node with no readable outcome (an agent that ended its turn without a result) can be passed or failed by hand there. Runs last while the app does; they aren't saved yet.
+_Avoid_: Execution, job.
+
+**Variable**:
+`{{node.field}}` or `{{input.issue.field}}` in a Node's text, shown in the inspector as a chip and picked from a menu of what the Nodes before it give, never typed. One that no earlier Node gives is a problem and the run won't start.

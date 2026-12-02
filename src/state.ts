@@ -5,7 +5,7 @@ import type { DiffMode } from "./diff";
 import type { Clear, Fx } from "./backdrop";
 import type { NewsFeed } from "./newsdata";
 
-export type TabKind = "term" | "browser" | "issues" | "editor" | "git" | "agents" | "db" | "docker" | "monitor" | "news";
+export type TabKind = "term" | "browser" | "issues" | "editor" | "git" | "agents" | "db" | "docker" | "monitor" | "news" | "workflow";
 
 /** A Hotkey Modifier chord, matched on e.code like every window binding. The modifier is implied. */
 export type Hotkey = { code: string; shift?: boolean; ctrl?: boolean };
@@ -138,6 +138,10 @@ export type Tab = {
   timeline?: true;
   /** `db` tabs only: the Connection it shows (an id in `.dev/databases.json`); unset shows the start page. */
   db?: string;
+  /** `workflow` tabs only: the Workflow it shows, by name; unset shows the first. */
+  workflow?: string;
+  /** `workflow` tabs only: showing the app-wide templates rather than the project's own Workflows. */
+  wfTemplates?: true;
   /** Minimised: when (ms), so Alt+Shift+N brings back the latest. Off the canvas but still in the Tab Strip. */
   min?: number;
   /** `term` tabs of the tour's sample project only: a scripted session played in place of a PTY (see demo.ts). */
@@ -158,7 +162,7 @@ export const isTerminal = (t: Tab) => t.kind === "term";
 
 export const agentOf = (t: Tab) => (t.agent ? app.agents.find((a) => a.id === t.agent) : undefined);
 
-const PANEL_ICON = { browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss" };
+const PANEL_ICON = { browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss", workflow: "workflow" };
 
 /** A window's lucide icon: its agent's for a terminal or web app, else its kind's. */
 export const tabIcon = (t: Tab) =>
@@ -174,6 +178,7 @@ export const tabName = (t: Tab) =>
   : t.agent ? agentOf(t)?.name || t.name || t.kind
   : t.kind === "agents" ? "commands"
   : t.kind === "db" ? "database"
+  : t.kind === "workflow" ? t.workflow ?? "workflow"
   : t.kind;
 
 export type Layout = "master" | "grid" | "mono";
@@ -1088,6 +1093,16 @@ export function dropDuplicateResumes(tabs: Tab[], seen = new Set<string>()) {
 /** The Connection a database window shows; unset goes back to its start page. */
 export function setTabDb(projectId: string, tabId: string, db: string | undefined) {
   editTab(projectId, tabId, (t) => { t.db = db; });
+}
+
+/** A Workflow window shows one Workflow, by name, of the project's own or of the templates. */
+export function setTabWorkflow(projectId: string, tabId: string, name: string | undefined, templates: boolean) {
+  editTab(projectId, tabId, (t) => {
+    if (name) t.workflow = name;
+    else delete t.workflow;
+    if (templates) t.wfTemplates = true;
+    else delete t.wfTemplates;
+  });
 }
 
 /** An Issues Panel shows its issues as the list or the Timeline. */

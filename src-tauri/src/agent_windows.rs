@@ -443,6 +443,24 @@ async fn worktree(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum
 }
 
 #[derive(Deserialize)]
+struct ReturnBody {
+    result: Value,
+}
+
+/// An agent node of a Workflow run handing back its result (`workflow_return`). The webview's
+/// runner (wfrun.ts) takes it if a run is waiting on this window; otherwise it is dropped.
+async fn workflow_return(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<ReturnBody>) -> Reply {
+    let c = caller(&hub, &headers)?;
+    if !body.result.is_object() || !body.result.get("status").is_some_and(Value::is_string) {
+        return Err(fail(StatusCode::BAD_REQUEST, "result must be an object with a status, such as {\"status\": \"done\"}"));
+    }
+    hub.app
+        .emit("workflow-return", json!({ "tab": c.tab, "result": body.result }))
+        .map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(axum::Json(json!({ "received": true })))
+}
+
+#[derive(Deserialize)]
 struct SessionBody {
     kind: String,
     id: String,
@@ -471,6 +489,7 @@ fn router(hub: Arc<AgentWindows>) -> Router {
     Router::new()
         .route("/v1/session", axum::routing::post(session))
         .route("/v1/worktrees", axum::routing::post(worktree))
+        .route("/v1/workflow-return", axum::routing::post(workflow_return))
         .route("/v1/windows", get(list).post(open))
         .route("/v1/windows/{id}", get(status).delete(close))
         .route("/v1/windows/{id}/output", get(output))

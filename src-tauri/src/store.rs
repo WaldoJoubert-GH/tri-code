@@ -51,7 +51,7 @@ fn load_backup(path: &Path) -> Result<Option<String>, String> {
 }
 
 /// Writes `text` so that a power cut leaves either the old file or the new one, never a torn one.
-fn write_durably(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_durably(path: &Path, text: &str) -> Result<(), String> {
     let tmp = path.with_extension("json.tmp");
     let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
     f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;

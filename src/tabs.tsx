@@ -15,6 +15,7 @@ import { openDbWindow } from "./db";
 import { openDockerPanel } from "./docker";
 import { openMonitorPanel } from "./monitor";
 import { openNewsPanel } from "./news";
+import { openWorkflowPanel } from "./wfstore";
 import { hotkeyKeys, hotkeyProblem, launchAgent, offeredIn, openAgentsPanel } from "./agents";
 import { Icon } from "./lucide";
 import { SIG_TEXT, sigOf } from "./signals";
@@ -23,10 +24,18 @@ import { groupKeys, heldKeys } from "./keymap";
 import { Caps, HoldFace, KeyList } from "./Keys";
 import { hintChord, hintsShown, holdMenuShown } from "./hints";
 
-/** Glyphs of the windows that aren't terminals (those show their agent's icon). */
-const GLYPH: Record<Exclude<TabKind, "term">, string> = {
+/** Glyphs of the windows that aren't terminals (those show their agent's icon). Newer kinds have
+ *  a lucide icon instead (ICON). */
+const GLYPH: Partial<Record<Exclude<TabKind, "term">, string>> = {
   browser: "◎", issues: "☑", editor: "▤", git: "±", agents: "⚙", db: "⛁", docker: "▣", monitor: "▥", news: "◉",
 };
+const ICON: Partial<Record<Exclude<TabKind, "term">, string>> = { workflow: "workflow" };
+
+const KindGlyph = (props: { kind: Exclude<TabKind, "term"> }) => (
+  <Show when={GLYPH[props.kind]} fallback={<Icon name={ICON[props.kind] ?? "square"} size={13} class="glyph" />}>
+    <span class="glyph" aria-hidden="true">{GLYPH[props.kind]}</span>
+  </Show>
+);
 
 /** The panels the New window menu offers under the agents, with the key that also opens one. */
 const PANELS: { kind: Exclude<TabKind, "term">; /** The Keymap action that also opens it. */ key: string }[] = [
@@ -38,6 +47,7 @@ const PANELS: { kind: Exclude<TabKind, "term">; /** The Keymap action that also 
   { kind: "docker", key: "docker" },
   { kind: "monitor", key: "monitor" },
   { kind: "news", key: "news" },
+  { kind: "workflow", key: "workflows" },
   { kind: "agents", key: "agents" },
 ];
 
@@ -49,7 +59,7 @@ function Glyph(props: { tab: Tab }) {
   const agentIcon = () => agentOf(props.tab)?.icon ?? (props.tab.kind === "term" ? "square-terminal" : "globe");
   return (
     <Show when={props.tab.kind !== "term" && !props.tab.agent} fallback={<Icon name={agentIcon()} size={13} class="glyph" />}>
-      <span class="glyph" aria-hidden="true">{GLYPH[props.tab.kind as Exclude<TabKind, "term">]}</span>
+      <KindGlyph kind={props.tab.kind as Exclude<TabKind, "term">} />
     </Show>
   );
 }
@@ -71,6 +81,7 @@ function newPanel(p: Project, kind: (typeof PANELS)[number]["kind"]) {
   if (kind === "docker") return void openDockerPanel(p);
   if (kind === "monitor") return void openMonitorPanel(p);
   if (kind === "news") return void openNewsPanel(p);
+  if (kind === "workflow") return void openWorkflowPanel(p);
   addTab(p.id, kind);
   flash(`new ${kind}`);
 }
@@ -147,7 +158,7 @@ export function TabMenu() {
                       newPanel(p, k.kind);
                     }}
                   >
-                    <span class="mslot"><HoldFace id={k.key}><span class="glyph" aria-hidden="true">{GLYPH[k.kind]}</span></HoldFace></span>
+                    <span class="mslot"><HoldFace id={k.key}><KindGlyph kind={k.kind} /></HoldFace></span>
                     {k.kind === "agents" ? "commands" : k.kind === "db" ? "database" : k.kind}
                     <Show when={!hintsShown()}><Caps id={k.key} /></Show>
                   </button>

@@ -45,6 +45,7 @@ mod store;
 mod syssounds;
 mod tour;
 mod usage;
+mod workflows;
 
 use std::sync::Arc;
 
@@ -378,6 +379,10 @@ pub fn run() {
             store::state_save,
             store::config_write,
             store::config_read,
+            workflows::workflows_list,
+            workflows::workflow_load,
+            workflows::workflow_save,
+            workflows::workflow_delete,
             tour::tour_folder,
             browser::browser_open,
             browser::browser_bounds,

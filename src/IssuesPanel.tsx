@@ -23,6 +23,8 @@ import { flash } from "./ui";
 import { type Grip, type Span, daysLate, dragged, isoOf, rangeOf, spanOf, todayDay } from "./timeline";
 import { Key } from "./Keys";
 import { isEnter } from "./enterkey";
+import { issueInput } from "./wfrun";
+import { useRunOnIssue } from "./WorkflowRun";
 
 // ── small presentational pieces ─────────────────────────────────────
 
@@ -143,6 +145,8 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
   /** The project this window is in: a Worktree's panel shows its repo's issues (`project`) but types into its own agents. */
   const home = () => props.home ?? props.project;
   const state = (): DevState | undefined => dev[props.project.id];
+  // Run workflow: in the window's own project, which a Worktree node then branches off its repo.
+  const runOnIssue = useRunOnIssue(home);
   const rows = createMemo(() => shownIssues(state(), { src: src(), status: status(), sort: sort(), q: q() }));
   /** The search dropdown's matches, for whichever field it hangs off. */
   const matches = createMemo(() => searchIssues(state(), view() === "detail" ? jq() : q()));
@@ -535,6 +539,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
                   onOpen={() => openExternal(issue())}
                   onCopy={() => copySlug(issue())}
                   onSend={() => sendToAgent(issue())}
+                  onRun={() => void runOnIssue.run(issueInput(state(), issue()))}
                   onTimer={() => { const i = selectedTracked(); if (i) void toggleTimer(props.project, i); }}
                   onImage={(c, i) => setLight({ c, i })}
                   onAttach={() => fileEl?.click()}
@@ -733,6 +738,8 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
             })()}
           </Show>
         </div>
+
+        {runOnIssue.picker()}
 
         {/* New Issue: a modal over the panel */}
         <Show when={creating()}>
@@ -1173,6 +1180,8 @@ function Detail(props: {
   onOpen: () => void;
   onCopy: () => void;
   onSend: () => void;
+  /** Start one of the project's workflows that run on an issue, on this one. */
+  onRun: () => void;
   onTimer: () => void;
   onImage: (c: number, i: number) => void;
   onAttach: () => void;
@@ -1282,6 +1291,7 @@ function Detail(props: {
               <button onClick={props.onOpen}><Key k="o" />Open in {SOURCE_NAMES[i().source]}</button>
             </Show>
             <button onClick={props.onSend}><Key k="a" />Send to agent</button>
+            <button onClick={props.onRun}><Icon name="play" size={12} />Run workflow</button>
             <Show when={tracked()}>
               <button onClick={props.onEdit}><Key k="e" />Edit issue</button>
               <button class={running() ? "on" : ""} onClick={props.onTimer}><Key k="s" />{running() ? "Stop timer" : "Start timer"}</button>

@@ -78,6 +78,16 @@ const TOOLS = [
       required: ["branch"],
     },
   },
+  {
+    name: "workflow_return",
+    description:
+      "When a tri-code Workflow gave you a task, hand back your result when you are finished. Pass status \"done\" or \"blocked\" and the fields the task asked for.",
+    inputSchema: {
+      type: "object",
+      properties: { result: { type: "object", description: "The JSON the task asked for, with a status.", properties: { status: { type: "string", enum: ["done", "blocked"] } }, required: ["status"] } },
+      required: ["result"],
+    },
+  },
 ];
 
 async function api(method, path, body) {
@@ -134,6 +144,10 @@ async function run(name, args) {
           : `Claude: call EnterWorktree with path "${r.path}" now. If you already entered a worktree this session, call ExitWorktree with action "keep" first. Other agents: use that folder's full path for every file and command, because your process is still in the old folder.`,
         ...(r.setup ? [`Its setup script is running in window ${r.setup}. The window closes when it succeeds and stays open if it fails.`] : []),
       ].join("\n");
+    }
+    case "workflow_return": {
+      await api("POST", "/workflow-return", { result: args.result });
+      return "tri-code has your result. End your turn now with one short line.";
     }
     default:
       throw new Error(`unknown tool ${name}`);
