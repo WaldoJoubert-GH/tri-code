@@ -1,7 +1,7 @@
 // The phone page of Remote Control: pair once, then tri-code as the sidebar shows it (pins, each
 // Environment's projects and their Worktrees), a project's workspaces with its windows as tiles,
 // and a terminal window live with quick keys and a line to type into. On a tablet the sidebar
-// stays on the left. phone.rs serves it and speaks the socket protocol; sw.js shows pushed signals.
+// stays on the left. phone/mod.rs serves it and speaks the socket protocol; sw.js shows pushed signals.
 // Chosen from design/remote-view.html (variant B).
 "use strict";
 
@@ -87,8 +87,10 @@ const icon = (name) => (snap.icons && snap.icons[name]) || "";
 function applyLook() {
   const look = snap.look || {};
   const root = document.documentElement;
-  if (look.theme === "light" || look.theme === "dark") root.dataset.theme = look.theme;
+  const pinned = look.theme === "light" || look.theme === "dark";
+  if (pinned) root.dataset.theme = look.theme;
   else delete root.dataset.theme;
+  document.querySelector('meta[name="color-scheme"]').content = pinned ? look.theme : "light dark";
   if (look.accentKeys) root.dataset.keys = "accent";
   else delete root.dataset.keys;
   store.set("tri-theme", look.theme || null);
@@ -342,7 +344,7 @@ function render() {
     const hit = findWindow(view.tab);
     if (hit) winHeader(hit);
   }
-  if (view.screen === "proj" && !$("sheet").hidden) renderSheet();
+  if (view.screen === "proj" && $("sheet").open) renderSheet();
   if (open) {
     const hit = findWindow(open.tab);
     if (!hit || hit.w.pty === undefined) ended();
@@ -726,18 +728,22 @@ function renderSheet() {
 }
 
 function closeSheet() {
-  $("sheet").hidden = true;
-  $("sheet-msg").textContent = "";
+  if ($("sheet").open) $("sheet").close();
 }
 
 $("new").addEventListener("click", () => {
   if (view.screen !== "proj") return;
   renderSheet();
-  $("sheet").hidden = false;
+  $("sheet").showModal();
 });
 $("sheet-cancel").addEventListener("click", closeSheet);
+// A tap on the scrim (the <dialog> itself, outside the sheet) closes it.
 $("sheet").addEventListener("click", (e) => {
   if (e.target === $("sheet")) closeSheet();
+});
+// However it closed (Cancel, the scrim, Escape, the back gesture), the next one starts clean.
+$("sheet").addEventListener("close", () => {
+  $("sheet-msg").textContent = "";
 });
 $("sheet-list").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-cmd]");

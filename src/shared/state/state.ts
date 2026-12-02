@@ -1,0 +1,1562 @@
+import { createEffect, on } from "solid-js";
+import { createStore, produce } from "solid-js/store";
+import { invoke } from "@tauri-apps/api/core";
+import type { DiffMode } from "../text/diff";
+import type { Clear, Fx } from "../backdrop";
+
+export type TabKind = "term" | "browser" | "issues" | "editor" | "git" | "agents" | "db" | "docker" | "monitor" | "news" | "calc" | "workflow";
+
+/** A Hotkey Modifier chord, matched on e.code like every window binding. The modifier is implied. */
+export type Hotkey = { code: string; shift?: boolean; ctrl?: boolean };
+/** A key of a Keymap action: a Hotkey, or with `bare` a plain Ctrl / Cmd (`meta`) chord, as the text keys are.
+ *  An editor action's chord can take a second key after it (`then`), like VS Code's Ctrl+K Ctrl+[. */
+export type Chord = Hotkey & { meta?: boolean; bare?: boolean; then?: Chord };
+
+/** Which projects offer a Command: unset is every project, `env` the projects on that host, `project`
+ *  one project (by id) and its worktrees. */
+export type Scope = { env: string } | { project: string };
+
+/** A Command, shown as such since the Commands Window replaced the Agents Window: what the New Window
+ *  Menu offers, a terminal app (claude, pi, a shell, lazygit, a multi-line script, ...) or, with a
+ *  `url`, a web app that opens a browser window there. One ordered list; `scope` narrows who offers it. */
+export type Agent = {
+  id: string;
+  name: string;
+  /** Run in the project folder on the project's host; "" is the login shell. Several lines are typed
+   *  into a login shell one after another (see terms.ts). Unused by a web app. */
+  command: string;
+  /** Set for a web app: the address its browser window opens ("" until typed). */
+  url?: string;
+  /** Web apps only: "app" hides the address and favourites bars, like an installed web app. */
+  bar?: "app";
+  /** A lucide icon name, kebab-case. */
+  icon: string;
+  hotkey?: Hotkey;
+  /** Web apps only: the Browser Profile its windows open in (unset: the project's). */
+  profile?: string;
+  /** Unset: offered in every project. */
+  scope?: Scope;
+  /** Signal sounds of its own (a sound id as in NotifySettings, never "custom"); a missing one plays the project's. */
+  sounds?: Partial<Record<SoundEvent, string>>;
+  /** Agents in its project's terminals may open it as a window (the Agent toggle; agentwin.ts). Terminal Commands only. */
+  agentRun?: boolean;
+};
+
+/** A Browser Profile: a name, an avatar and a colour over its own cookies, logins, history,
+ *  saved passwords and autofill. Global; a project picks the one its browser windows use, and a
+ *  window can use another. Chosen from design/browser-profiles.html (variant B). */
+export type Profile = {
+  id: string;
+  name: string;
+  /** A lucide icon name, kebab-case. */
+  icon: string;
+  /** One of PROFILE_COLORS; drawn from the theme's --p-* tokens. */
+  color: string;
+  /** false stops filling in forms (names, addresses) and remembering what was typed. Unset is on. */
+  autofill?: false;
+  /** false stops offering to save passwords. Unset is on. */
+  passwords?: false;
+  /** Remote debugging: agents (Playwright, Chrome DevTools MCP) attach to this profile's pages over
+   *  the DevTools protocol on 127.0.0.1 at this port. WebView2 only, never the default profile. Unset is off. */
+  debugPort?: number;
+};
+
+export const PROFILE_COLORS = ["ocean", "marigold", "terracotta", "moss", "plum", "slate"];
+/** The profile that keeps the browser data from before profiles existed. It can't be deleted. */
+export const DEFAULT_PROFILE = "default";
+const defaultProfiles = (): Profile[] => [{ id: DEFAULT_PROFILE, name: "Personal", icon: "house", color: "ocean" }];
+
+/** The first two commands' hotkeys: Alt+A, then Alt+Shift+A (seedAgentKeys in agents.ts). */
+export const FIRST_AGENT_KEYS: Hotkey[] = [{ code: "KeyA" }, { code: "KeyA", shift: true }];
+
+/** What a new state.json starts with: the three terminals tri-code used to hard-code. */
+const defaultAgents = (): Agent[] => [
+  { id: "claude", name: "claude", command: "claude", icon: "asterisk", hotkey: { ...FIRST_AGENT_KEYS[0] } },
+  { id: "pi", name: "pi", command: "pi", icon: "pi", hotkey: { ...FIRST_AGENT_KEYS[1] } },
+  { id: "shell", name: "shell", command: "", icon: "square-terminal" },
+];
+
+/** A page of a browser window, shown as a tab in its title bar once there are two. Each page
+ *  has its own native webview, so a page in the background keeps its state. */
+export type Page = {
+  id: string;
+  /** The current address ("" for a blank page). */
+  url: string;
+  /** The page it was opened from, so links opened from one page line up after it in order. */
+  opener?: string;
+  /** In a remote project: `localhost` and `file:` mean this machine, not the remote (Alt+Enter). */
+  here?: true;
+  /** A Browser Profile of its own; read only while its window's `profileScope` is "page". Unset is the window's. */
+  profile?: string;
+};
+
+/** A window on the canvas. Terminals run a PTY; browsers are native child webviews;
+ *  issues panels render the project's `.dev/`; an editor is the project's file tree
+ *  with a tab per open file; git takes the branch from changes to a merged PR,
+ *  agents edits the agent list and db is one database Connection (see db.ts). */
+export type Tab = {
+  id: string;
+  kind: TabKind;
+  /** Workspace index, 0..SPACES-1. */
+  space: number;
+  /** Browser tabs only: its pages in tab order, at least one. */
+  pages?: Page[];
+  /** Browser tabs only: the id of the page that is shown. */
+  page?: string;
+  /** Browser tabs only: a Browser Profile other than the project's. */
+  profile?: string;
+  /** Browser tabs only: "page" lets each Page pick its own profile (Page Profiles). Unset: the pages share the window's. */
+  profileScope?: "page";
+  /** Editor tabs only: the file shown, one of `files` (unset when none is open). */
+  path?: string;
+  /** Editor tabs only: the open files, in tab order. */
+  files?: string[];
+  /** Editor tabs only: the file in the preview tab, which the next file opened replaces until it is kept. */
+  preview?: string;
+  /** Editor tabs only: `false` hides the file tree. */
+  tree?: false;
+  /** Editor tabs only: a line a drill asked for, and whether to show its diff. `seq` makes a repeat a new drill. */
+  at?: { line: number; mode?: "source" | "diff"; seq: number };
+  /** `term` and browser tabs: the agent (or web app) it was opened from. The name and icon follow the agent. */
+  agent?: string;
+  /** `term` and browser tabs: the agent's name at launch, shown once the agent is deleted. */
+  name?: string;
+  /** `term` tabs an agent opened (agent windows, agentwin.ts): it can close them, and they are marked in the Tab Strip. */
+  by?: "agent";
+  /** `term` tabs only: the command it runs ("" = login shell). Kept from launch, so editing an agent only changes new windows. */
+  cmd?: string;
+  /** Local `term` tabs: the agent's conversation, so a new process can reopen it when the old one is gone. */
+  resume?: AgentSession;
+  /** `term` tabs moved to another project (moveTab): the session name they started with, so they still attach to it. */
+  session?: string;
+  /** `term` tabs with a multi-line `cmd`: its lines were typed into the shell, so a restart or reattach doesn't type them again. */
+  typed?: true;
+  /** `term` tabs only: a Worktree's setup (setup.ts). Its window closes when the command succeeds. */
+  once?: true;
+  /** `issues` tabs only: the list shows as the Timeline. */
+  timeline?: true;
+  /** `db` tabs only: the Connection it shows (an id in `.dev/databases.json`); unset shows the start page. */
+  db?: string;
+  /** `workflow` tabs only: the Workflow it shows, by name; unset shows the first. */
+  workflow?: string;
+  /** `workflow` tabs only: showing the app-wide templates rather than the project's own Workflows. */
+  wfTemplates?: true;
+  /** Minimised: when (ms), so Alt+Shift+N brings back the latest. Off the canvas but still in the Tab Strip. */
+  min?: number;
+  /** `term` tabs of the tour's sample project only: a scripted session played in place of a PTY (see demo.ts). */
+  demo?: DemoKind;
+};
+
+/** An agent's own session id, which its CLI can reopen (agents/resume.rs builds the command). */
+export type AgentSession = { kind: string; id: string };
+
+/** The tour's scripted terminals: claude at work, pi waiting to ask, a dev server. */
+export type DemoKind = "claude" | "pi" | "server";
+
+/** The page a browser window shows. */
+export const activePage = (t: Tab): Page | undefined => t.pages?.find((p) => p.id === t.page) ?? t.pages?.[0];
+
+/** Terminals own a PTY; browsers and panels do not. */
+export const isTerminal = (t: Tab) => t.kind === "term";
+
+export const agentOf = (t: Tab) => (t.agent ? app.agents.find((a) => a.id === t.agent) : undefined);
+
+const PANEL_ICON = { browser: "globe", issues: "list-todo", editor: "file-code", git: "git-branch", agents: "settings-2", db: "database", docker: "container", monitor: "activity", news: "rss", calc: "calculator", workflow: "workflow" };
+
+/** A window's lucide icon: its agent's for a terminal or web app, else its kind's. */
+export const tabIcon = (t: Tab) =>
+  t.kind === "term" ? agentOf(t)?.icon ?? "square-terminal" : (t.agent && agentOf(t)?.icon) || PANEL_ICON[t.kind];
+
+/** A web app: an agent that opens a browser window rather than a terminal. */
+export const isWebApp = (a: Agent) => a.url !== undefined;
+
+/** What a window is called in the tab strip, title bar and messages: its agent for terminals and
+ *  web apps, else its kind. */
+export const tabName = (t: Tab) =>
+  t.kind === "term" ? agentOf(t)?.name || t.name || "terminal"
+  : t.agent ? agentOf(t)?.name || t.name || t.kind
+  : t.kind === "agents" ? "commands"
+  : t.kind === "db" ? "database"
+  : t.kind === "calc" ? "calculator"
+  : t.kind === "workflow" ? t.workflow ?? "workflow"
+  : t.kind;
+
+export type Layout = "master" | "grid" | "mono";
+
+/** Per-workspace tiling state. */
+export type Space = {
+  layout: Layout;
+  /** Width share of the main window in the master layout, 0.2..0.8. */
+  ratio: number;
+  focus?: string;
+  /** Maximized tab, if any. */
+  mono?: string;
+};
+
+/**
+ * How a project is drawn in the sidebar. `auto` marks the one tri-code chose (the first logo
+ * file found in the folder, else the letter); anything else is an override from the
+ * Appearance panel. An `image` is stored by icon_save: a logo from the project (`file`,
+ * relative to the project folder) or an upload (no `file`). Undefined = not scanned yet.
+ */
+export type ProjectIcon =
+  | { kind: "image"; file?: string; auto?: boolean }
+  | { kind: "lucide"; name: string }
+  /** From before lucide icons: still drawn, no longer offered. */
+  | { kind: "glyph"; glyph: string }
+  | { kind: "letter"; auto?: boolean };
+
+/** A folder opened before, offered as Recent in the Open project dialog. */
+export type RecentFolder = { host: string; path: string };
+
+/** A favourite page of a project's browser windows. Keyed by `url`. */
+/** `icon`: the site's icon as last seen on the page, so the bar and tiles show it before the page is opened. */
+export type Fav = { url: string; name: string; icon?: string };
+
+export type Project = {
+  id: string;
+  name: string;
+  /** "local" or an ssh destination (alias from ~/.ssh/config, user@host, ...) */
+  host: string;
+  path: string;
+  /** All windows of the project, in tiling order; each lives on one workspace. */
+  tabs: Tab[];
+  /** Active workspace index. */
+  ws: number;
+  spaces: Space[];
+  /** Accent colour as #rrggbb. */
+  accent: string;
+  /** Background: a preset key (see BACKGROUNDS in Appearance) or "image" for an uploaded file. */
+  bg: string;
+  /** Dim over the background, 0..85 (percent). */
+  dim: number;
+  /** The Backdrop Effect: the background dithered or printed in dots. Unset or strength 0 is off. */
+  fx?: Fx;
+  /** Transparency: how much of the backdrop shows through panels and terminals. Unset is solid. */
+  clear?: Clear;
+  /** Favourite pages, in bar order; shared by every browser window of the project. */
+  favs: Fav[];
+  /** The Browser Profile its browser windows open in (unset: the app's default). A Worktree uses its repo's. */
+  profile?: string;
+  /** The git window's and the editor diff's orientation; split unless chosen otherwise. */
+  diffMode?: DiffMode;
+  icon?: ProjectIcon;
+  /** Sounds and alerts for agent signals; a missing field follows the app-wide `notify`. */
+  notify?: ProjectNotify;
+  /** A Worktree only: the project of the repo it was added to. Its icon, background and
+   *  signal settings are the repo's (see repoOf); its own `accent` tells the branches apart. */
+  parent?: string;
+  /** A Worktree only: the branch it was made for (the checkout can move on; the sidebar shows what git says). */
+  branch?: string;
+  /** A Worktree only: the Slug-ID of the issue it was made for, if any. */
+  issue?: string;
+  /** A Worktree only: a name the user chose for it, which the sidebar shows instead of the branch
+   *  (a label only: the folder and branches keep their names). Unset follows the branch (labelOf). */
+  title?: string;
+  /** A Worktree of a folder that is not a git repo: a copy of the folder. `repos` are the repos
+   *  nested in it, each added back as a git worktree on `branch` (see worktrees.ts). */
+  copy?: { repos: string[] };
+  /** A Sandboxed Worktree only: its Docker Sandbox's name. Every terminal of the Worktree runs in it
+   *  (sbx.rs), and removing the Worktree removes it (sandbox.ts). */
+  sandbox?: string;
+  /** A repo project only: the script New worktree runs once in each new checkout (install, copy
+   *  `.env`), kept from the last time so the next one starts with it. */
+  setup?: string;
+  /** A repo project only: what New worktree starts each new branch with (`waldo/`), kept from the
+   *  last time. Its Worktrees' folders and sidebar labels leave it out. */
+  branchPrefix?: string;
+  /** A repo project only: the ignored files New worktree copies into each new checkout (`ticked`),
+   *  out of those it listed then (`known`), so a file added since can start as its default (worktrees.ts). */
+  copyIgnored?: { ticked: string[]; known: string[] };
+  /** The tour's sample project: its terminals are scripted, and it can be closed with nothing lost. */
+  sample?: boolean;
+  /** Linked Folders: other folders shown as extra roots of the Editor Window's tree and in Go to
+   *  File (links.ts). A Worktree has none of its own; it shows its repo's. */
+  links?: LinkedFolder[];
+  /** Export PDF of a Markdown file: the page and the CSS laid over tri-code's print CSS (mdexport.ts).
+   *  A Worktree uses its repo's. */
+  mdExport?: MdExport;
+  /** The Calculator Window's Tape (calcdata.ts). Unset until the window is first opened, which
+   *  starts it with the sample; "" once cleared. Kept when the window closes. */
+  calc?: string;
+};
+
+/** A project's PDF export settings; a missing field is the default (A4, 18 mm, no CSS). `preview`
+ *  draws the Editor's Markdown preview with the same CSS, as the PDF will look. */
+export type MdExport = { css?: string; page?: "A4" | "Letter"; margin?: number; preview?: boolean };
+
+/** A folder linked to a project. `path` is on the project's host, or on this machine when `local`
+ *  (only offered for a project on an ssh Environment). */
+export type LinkedFolder = {
+  id: string;
+  /** Its root's label in the tree and Go to File; the folder keeps its own name. */
+  name: string;
+  path: string;
+  local?: true;
+  /** The editor opens its files read-only. */
+  readOnly?: true;
+  /** Left out of Go to File. */
+  noIndex?: true;
+};
+
+/** The signals that alert. `working` only badges. */
+export type SoundEvent = "blocked" | "done" | "error";
+/** When a signal plays its sound and shows a desktop notification: only while you aren't looking at that window, always, or never (badges only). */
+export type AlertMode = "away" | "always" | "badge";
+/** An uploaded file in My sounds, stored as `my_<id>` (appearance/bg.rs); any signal anywhere can play it. */
+export type MySound = { id: string; name: string };
+/**
+ * A sound per signal: a built-in name (see SOUNDS in signals.ts), `system:<name>` for one of the OS's
+ * alert sounds, `mine:<id>` for one of My sounds, "off", or (a project's, from before My sounds)
+ * "custom" for the file uploaded to that project.
+ */
+export type NotifySettings = Record<SoundEvent, string> & { alert: AlertMode; desktop: boolean; volume: number; dnd: boolean; mine: MySound[] };
+export type ProjectNotify = Partial<Record<SoundEvent, string>> & {
+  alert?: AlertMode;
+  desktop?: boolean;
+  /** The uploaded file's name per signal, shown in the picker while that signal's sound is "custom". */
+  files?: Partial<Record<SoundEvent, string>>;
+};
+
+export const defaultNotify = (): NotifySettings => ({ blocked: "chime", done: "soft", error: "knock", alert: "away", desktop: true, volume: 70, dnd: false, mine: [] });
+
+export type EnvStyle = { name?: string; icon?: string };
+/** ssh options an ssh destination alone can't carry (`-i`, `-p`, `-o`); passed on every ssh call to that host. */
+export type EnvSsh = { identityFile?: string; port?: string; options?: string[] };
+/** A PIN lock: salt and hash from `env_pin_hash`, and how long an unlock lasts. */
+export type EnvLock = { salt: string; hash: string; minutes: number };
+
+export type Persisted = {
+  /** Environments in sidebar order: "local" or an ssh destination. Each project's host is one of them. */
+  environments: string[];
+  /** Per environment, by host: a display name and a lucide icon. The host stays the key, so a rename never changes where projects run. */
+  envStyles: Record<string, EnvStyle>;
+  /** Per environment, by host: its key file, port and extra ssh options. */
+  envSsh: Record<string, EnvSsh>;
+  /** Per environment, by host: its PIN lock, if it has one. */
+  envLocks: Record<string, EnvLock>;
+  projects: Project[];
+  /** Projects and Worktrees pinned to the top of the sidebar, in the order they were pinned. */
+  pinned: string[];
+  /** Most recent first, at most RECENT_MAX. */
+  recent: RecentFolder[];
+  activeProject?: string;
+  /** In New Window Menu order. */
+  agents: Agent[];
+  /** Browser Profiles in Settings › Browser order; DEFAULT_PROFILE is always one of them. */
+  profiles: Profile[];
+  /** Gap between tiled windows and around the edge, px. */
+  gap: number;
+  sidebarCollapsed: boolean;
+  /** App-wide sounds and alerts for agent signals (the bell in the status line). */
+  notify: NotifySettings;
+  /** The tour was finished or skipped, so a launch with no projects no longer starts it. */
+  toured: boolean;
+  /** The Welcome window (Welcome.tsx) was finished or skipped, so a launch no longer opens it. */
+  welcomed: boolean;
+  /** App-wide settings (the Settings button at the foot of the sidebar). */
+  settings: Settings;
+  /** The answer to "install agent windows for this agent?" (agentsetup.ts): `installed`, or `never`
+   *  for Don't ask again. Unset: not asked yet, or removed since. */
+  agentSetup?: Partial<Record<"claude" | "pi", "installed" | "never">>;
+  /** The first two commands were given FIRST_AGENT_KEYS (once, so a key removed later stays removed). */
+  agentKeys?: true;
+  /** The News Window's feeds, app-wide, in its list order; unset is none. Their items and read
+   *  marks are in news.json, not here. */
+  feeds?: NewsFeed[];
+  /** The News Window's topics, in order (Settings › News); unset is TOPICS (newsdata.ts). */
+  newsTopics?: string[];
+};
+
+/** A feed the News Window reads. App-wide, in state.json (`app.feeds`). Here, not in newsdata.ts,
+ *  because state owns what it persists. */
+export type NewsFeed = {
+  id: string;
+  /** The feed's own address (RSS, Atom or JSON Feed). */
+  url: string;
+  name: string;
+  /** The heading it lists under. */
+  topic: string;
+  /** The site's icon once found (feed <icon>, else the site's <link rel="icon">), remembered so it
+   *  is found once. Unset until the first fetch looks. */
+  icon?: string;
+  /** The feed's logo (RSS <image>): often a wide banner, so only used when no icon works. */
+  logo?: string;
+  /** The site the feed is for. */
+  site?: string;
+  /** Turned off: kept, but not fetched or shown. */
+  off?: true;
+};
+
+export type Settings = {
+  /** Carousel (mono) layout: px each side of the centred window, where its neighbours peek.
+   *  Unset is auto: the window takes 62% of the width, up to MONO_MAX. */
+  monoGutter?: number;
+  /** Folder names Go to File leaves out wherever they are. Unset is SKIP_FOLDERS. */
+  skipFolders?: string[];
+  /** The key window hotkeys start with (modkey.ts). */
+  modKey: "alt" | "meta";
+  /** Keymap actions whose keys were changed, by action id (keymap.ts); the rest keep their defaults. */
+  hotkeys?: Record<string, Chord[]>;
+  /** How diffs read unless a project's own toggle says otherwise. Unset is split. */
+  diffMode?: DiffMode;
+  /** Git status and diff colours that were changed; the rest follow the theme (--git-* in styles.css). */
+  gitColors?: Partial<Record<GitColor, string>>;
+  /** How strongly diff lines are tinted, %. Unset is GIT_TINT. */
+  gitTint?: number;
+  /** Agent signal colours that were changed (Settings › Signals); the rest follow the theme (--state-* in styles.css). */
+  signalColors?: Partial<Record<AgentState, string>>;
+  /** The agent New worktree opens in the new checkout, by id; "" opens nothing. Unset is worktreeAgent's default. */
+  worktreeAgent?: string;
+  /** The shell command each ✦ Draft runs, by kind (Settings › Git): it reads the prompt on stdin and
+   *  prints the draft. Unset, or emptied, is DRAFT_COMMAND. */
+  draftCommands?: Partial<Record<DraftKind, string>>;
+  /** false hides Claude's session and weekly usage in the status line (and stops fetching it). Unset shows it. */
+  claudeUsage?: boolean;
+  /** false turns off Media Controls (media.ts): the sidebar card, its hotkeys, and watching what plays. Unset is on. */
+  media?: boolean;
+  /** false turns off Linked Folders (links.ts): no roots, button, command or Go to File results; saved links are kept. Unset is on. */
+  linkedFolders?: boolean;
+  /** The sidebar's Environment headers: "hide" never shows them, "auto" only once there are two
+   *  Environments or more. Unset always shows them. Chosen from design/env-headers.html (variant D). */
+  envHeaders?: "auto" | "hide";
+  /** % of Claude's weekly limit to use per day; marks the week meter with a pace line (pace.ts). Unset is none. */
+  claudeDailyTarget?: number;
+  /** How that pace line moves: "smooth" by the minute. Unset jumps once a day. */
+  claudePace?: "smooth";
+  /** false hides Command Code's limits in the status line. Unset shows them, when there is a login. */
+  commandCodeUsage?: boolean;
+  /** Remote Control (phone.ts): the signals that push to a phone (unset: all of them). Whether
+   *  it is on lives in phone.json. */
+  remote?: { push?: Partial<Record<SoundEvent, boolean>> };
+  /** The Browser Profile of projects that haven't picked one. Unset is DEFAULT_PROFILE. */
+  profile?: string;
+  /** Browser windows start with Page Profiles on (each page picks its own). Unset: one profile per window. */
+  pageProfiles?: true;
+  /** Shows the Debug Menu's bug button in browser windows' nav bars. Unset hides it; F12 opens DevTools anyway. */
+  debugMenu?: true;
+  /** Light or dark whatever the OS says (look.ts). Unset follows the OS. */
+  theme?: "light" | "dark";
+  /** The font of menus, panels and labels, by family (look.ts). Unset is the default. */
+  fontUi?: string;
+  /** The font of terminals, the editor and diffs, by family (look.ts). Unset is the default. */
+  fontMono?: string;
+  /** Keycaps in the project's accent colour (look.ts). Unset is the neutral keycap. */
+  accentKeys?: boolean;
+  /** File Icon Theme of the editor's tree, tabs and Go to File (fileicons.ts). Unset is Classic, the
+   *  two-letter chips. Chosen from design/editor-icons.html. */
+  fileIcons?: "atom" | "material" | "none";
+  /** Atom and Material: every folder the same grey, not coloured and badged by name. */
+  iconPlainFolders?: true;
+  /** Atom: open folders filled like closed ones, not hollow. */
+  iconFilledOpen?: true;
+  /** Atom: icons in the text colour, not each kind's own. */
+  iconMono?: true;
+  /** Settings › Sandbox. `byDefault: false` starts New worktree's Sandbox toggle off; `folders` are
+   *  mounted into every new sandbox besides its worktree and the repo's .git (`:ro` read only, `{repo}`
+   *  the repo's folder). */
+  sandbox?: { byDefault?: false; folders?: string[] };
+  /** Settings › Preview: the preview features turned on, by id (preview.ts). Unset is all off. */
+  preview?: Partial<Record<string, true>>;
+  /** Settings › Languages (langs.ts): `suggest: false` stops the editor offering grammars; `never`
+   *  lists the languages (Grammar Catalog ids) it no longer offers. */
+  grammars?: { suggest?: false; never?: string[] };
+};
+
+export type GitColor = "add" | "del" | "mod" | "ren";
+export const GIT_TINT = 18;
+
+/** The kinds of ✦ Draft, each with its own Draft Command. */
+export type DraftKind = "commit" | "pr" | "review";
+/** The Draft Command a kind uses until Settings › Git sets one. */
+export const DRAFT_COMMAND = "claude -p";
+
+const defaultSettings = (): Settings => ({ modKey: "alt" });
+
+export type TabStatus = "connecting" | "running" | "reconnecting" | "exited";
+
+/** An agent's state as it reports it over OSC 7501 (the Program Status Protocol). */
+export type AgentState = "working" | "blocked" | "done" | "error";
+/** The last report; `seen` once its window was on screen after a done or error. */
+export type AgentReport = { state: AgentState; msg: string; at: number; seen: boolean };
+
+/** Runtime-only info about live tabs; never persisted. `attention` is the terminal bell; `pty` is
+ *  the running PTY's id, which phones watch it by. */
+/** `ready`: the program answered the signal probe, so it is an agent and reads what is typed. */
+export type Live = { status: TabStatus; attention: boolean; title: string; agent?: AgentReport; pty?: number; ready?: true };
+
+export const SPACES = 4;
+/** Steps for Alt+, / Alt+. ; any whole px up to GAP_MAX can be typed in Settings or the status line. */
+export const GAPS = [0, 4, 8, 12, 16, 24, 32];
+export const GAP_MAX = 64;
+export const ACCENTS = ["#7aa2f7", "#f7768e", "#9ece6a", "#bb9af7", "#7dcfff", "#ff9e64", "#f5a3d0", "#73daca"];
+
+const RECENT_MAX = 12;
+
+export const [app, setApp] = createStore<Persisted>({ environments: ["local"], envStyles: {}, envSsh: {}, envLocks: {}, projects: [], pinned: [], recent: [], agents: defaultAgents(), agentKeys: true, profiles: defaultProfiles(), gap: 12, sidebarCollapsed: false, notify: defaultNotify(), toured: false, welcomed: false, settings: defaultSettings() });
+export const [live, setLive] = createStore<Record<string, Live>>({});
+
+export const newId = () => Math.random().toString(36).slice(2, 10);
+
+export const isRemote = (p: Project) => p.host !== "local" && p.host !== "";
+export const isLocalHost = (host: string) => host === "local" || host === "";
+
+/** Stable name of the persistent remote session behind a tab. */
+export const sessionName = (p: Project, t: Tab) => t.session ?? `tri-${p.id}-${t.id}`;
+
+const newSpace = (): Space => ({ layout: "master", ratio: 0.55 });
+
+/** The project that owns the repo: a Worktree's parent, else the project itself. Appearance,
+ *  signal settings and the Dev Directory are the repo's. */
+export const repoOf = (p: Project): Project => (p.parent && projectById(p.parent)) || p;
+/** A repo project's Worktrees, in sidebar order. */
+export const worktreesOf = (projectId: string) => app.projects.filter((p) => p.parent === projectId);
+
+export const activeProject = () => app.projects.find((p) => p.id === app.activeProject);
+export const projectById = (id: string) => app.projects.find((p) => p.id === id);
+export const space = (p: Project) => p.spaces[p.ws];
+/** Tabs on the project's active workspace, in tiling order. */
+export const visibleTabs = (p: Project) => p.tabs.filter((t) => t.space === p.ws);
+/** Tabs on the active workspace that are tiled: the visible ones that are not minimised. */
+export const canvasTabs = (p: Project) => visibleTabs(p).filter((t) => !t.min);
+export const focusedTab = (p: Project) => canvasTabs(p).find((t) => t.id === space(p).focus);
+
+/** Run a mutation against one project inside a single store update. */
+function edit(projectId: string, fn: (p: Project, s: Persisted) => void) {
+  setApp(produce((s) => {
+    const p = s.projects.find((p) => p.id === projectId);
+    if (p) fn(p, s);
+  }));
+}
+
+// ---- Linked Folders (links.ts) ----
+
+/** Link a folder to a project. Returns the link's id. */
+export function addLink(projectId: string, link: Omit<LinkedFolder, "id">): string {
+  const id = newId();
+  edit(projectId, (p) => { (p.links ??= []).push({ id, ...link }); });
+  return id;
+}
+
+/** Change a link's name, folder or options; an `undefined` field is cleared. */
+export function updateLink(projectId: string, id: string, patch: Partial<Omit<LinkedFolder, "id">>) {
+  edit(projectId, (p) => {
+    const l = p.links?.find((l) => l.id === id);
+    if (!l) return;
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete (l as any)[k];
+      else (l as any)[k] = v;
+    }
+  });
+}
+
+/** Unlink a folder. The folder itself is left alone. */
+export function removeLink(projectId: string, id: string) {
+  edit(projectId, (p) => {
+    p.links = p.links?.filter((l) => l.id !== id);
+    if (!p.links?.length) delete p.links;
+  });
+}
+
+/** Move a link one place up (-1) or down (1) in the tree. */
+export function moveLink(projectId: string, id: string, by: -1 | 1) {
+  edit(projectId, (p) => {
+    const ls = p.links ?? [];
+    const i = ls.findIndex((l) => l.id === id), j = i + by;
+    if (i < 0 || j < 0 || j >= ls.length) return;
+    [ls[i], ls[j]] = [ls[j], ls[i]];
+  });
+}
+
+/** Add a project and make it active. Returns its id. */
+export function addProject(name: string, host: string, path: string): string {
+  const id = newId();
+  host = host || "local";
+  // A new project picks the next accent so neighbours in the sidebar differ.
+  const accent = ACCENTS[app.projects.length % ACCENTS.length];
+  setApp(produce((s) => {
+    s.projects.push({
+      id, name, host, path, tabs: [], ws: 0,
+      spaces: Array.from({ length: SPACES }, newSpace), accent, bg: "none", dim: 0, favs: [],
+    });
+    s.activeProject = id;
+    if (!s.environments.includes(host)) s.environments.push(host);
+    s.recent = [{ host, path }, ...s.recent.filter((r) => r.host !== host || r.path !== path)].slice(0, RECENT_MAX);
+  }));
+  return id;
+}
+
+/**
+ * Add the tour's sample project at `path` and make it active: claude at work, a dev server and
+ * the editor on workspace 1, pi on workspace 2. Not added to Recent. Returns its id.
+ */
+export function addSampleProject(path: string): string {
+  const id = newId();
+  const agent = (a: string) => app.agents.find((x) => x.id === a);
+  const term = (space: number, demo: DemoKind, a: string, name: string, cmd: string): Tab =>
+    ({ id: newId(), kind: "term", space, demo, agent: agent(a)?.id, name, cmd });
+  const tabs = [term(0, "claude", "claude", "claude", "claude"), term(0, "server", "shell", "shell", ""), { id: newId(), kind: "editor", space: 0 } as Tab, term(1, "pi", "pi", "pi", "pi")];
+  const spaces = Array.from({ length: SPACES }, newSpace);
+  spaces[0].focus = tabs[0].id;
+  spaces[1].focus = tabs[3].id;
+  setApp(produce((s) => {
+    s.projects.push({ id, name: "tour", host: "local", path, tabs, ws: 0, spaces, accent: "#bb9af7", bg: "none", dim: 0, favs: [], sample: true });
+    s.activeProject = id;
+  }));
+  return id;
+}
+
+/** Add a Worktree under `parentId` and, unless `activate` is false, make it active. Returns its id. */
+export function addWorktree(parentId: string, w: { path: string; branch: string; issue?: string; copy?: { repos: string[] }; sandbox?: string }, activate = true): string {
+  const id = newId();
+  setApp(produce((s) => {
+    const parent = s.projects.find((p) => p.id === parentId);
+    if (!parent) return;
+    // An accent no other checkout of the repo has, so each branch's windows look different.
+    const family = s.projects.filter((p) => p.id === parentId || p.parent === parentId).map((p) => p.accent);
+    const accent = ACCENTS.find((a) => !family.includes(a)) ?? ACCENTS[family.length % ACCENTS.length];
+    let at = 0;
+    s.projects.forEach((p, i) => { if (p.id === parentId || p.parent === parentId) at = i + 1; });
+    s.projects.splice(at, 0, {
+      id, name: w.branch, host: parent.host, path: w.path, tabs: [], ws: 0,
+      spaces: Array.from({ length: SPACES }, newSpace), accent, bg: "none", dim: 0, favs: [...parent.favs],
+      parent: parentId, branch: w.branch, ...(w.issue ? { issue: w.issue } : {}), ...(w.copy ? { copy: w.copy } : {}),
+      ...(w.sandbox ? { sandbox: w.sandbox } : {}),
+    });
+    if (activate) s.activeProject = id;
+  }));
+  return id;
+}
+
+export function renameProject(projectId: string, name: string) {
+  edit(projectId, (p) => { p.name = name; });
+}
+
+/** The repo's branch prefix, already cleaned (worktrees.ts `cleanPrefix`); empty clears it. */
+export function setBranchPrefix(projectId: string, prefix: string) {
+  edit(projectId, (p) => {
+    if (prefix) p.branchPrefix = prefix;
+    else delete p.branchPrefix;
+  });
+}
+
+/** The ignored files New worktree copied for this repo, out of those it listed. */
+export function setCopyIgnored(projectId: string, ticked: string[], known: string[]) {
+  edit(projectId, (p) => {
+    if (known.length) p.copyIgnored = { ticked, known };
+    else delete p.copyIgnored;
+  });
+}
+
+/** The repo's New worktree setup script; empty clears it. */
+export function setWorktreeSetup(projectId: string, script: string) {
+  edit(projectId, (p) => {
+    if (script.trim()) p.setup = script;
+    else delete p.setup;
+  });
+}
+
+export function setIcon(projectId: string, icon: ProjectIcon) {
+  edit(projectId, (p) => { p.icon = icon; });
+}
+
+export function addEnvironment(host: string) {
+  setApp(produce((s) => {
+    if (!s.environments.includes(host)) s.environments.push(host);
+  }));
+}
+
+/** Drop an environment from the sidebar. Its projects must be removed first. */
+export function removeEnvironment(host: string) {
+  setApp(produce((s) => {
+    s.environments = s.environments.filter((h) => h !== host);
+    delete s.envStyles[host];
+    delete s.envSsh[host];
+    delete s.envLocks[host];
+  }));
+}
+
+/** Point an Environment at another destination. The host is its key, so everything kept by host
+ *  follows: its place in the sidebar, projects, name, ssh options, PIN, recents and scoped Commands. */
+export function moveEnvironment(from: string, to: string) {
+  setApp(produce((s) => {
+    s.environments = s.environments.map((h) => (h === from ? to : h));
+    for (const byHost of [s.envStyles, s.envSsh, s.envLocks] as Record<string, unknown>[]) {
+      if (from in byHost) byHost[to] = byHost[from];
+      delete byHost[from];
+    }
+    for (const p of s.projects) if (p.host === from) p.host = to;
+    for (const a of s.agents) if (a.scope && "env" in a.scope && a.scope.env === from) a.scope = { env: to };
+    const seen = new Set<string>();
+    s.recent = s.recent.map((r) => (r.host === from ? { ...r, host: to } : r)).filter((r) => {
+      const key = `${r.host}\n${r.path}`;
+      return !seen.has(key) && !!seen.add(key);
+    });
+  }));
+}
+
+export function setEnvSsh(host: string, ssh: EnvSsh | undefined) {
+  setApp(produce((s) => {
+    if (ssh) s.envSsh[host] = ssh;
+    else delete s.envSsh[host];
+  }));
+}
+
+export function setEnvLock(host: string, lock: EnvLock | undefined) {
+  setApp(produce((s) => {
+    if (lock) s.envLocks[host] = lock;
+    else delete s.envLocks[host];
+  }));
+}
+
+/** The environment's display name: the one given, else the host. */
+export const envName = (host: string) => app.envStyles[host]?.name || host;
+export const envIcon = (host: string) => app.envStyles[host]?.icon || (isLocalHost(host) ? "laptop" : "server");
+
+/** An empty name (or the host itself) goes back to showing the host. */
+export function setEnvStyle(host: string, patch: EnvStyle) {
+  setApp(produce((s) => {
+    const next = { ...s.envStyles[host], ...patch };
+    if (next.name === host) next.name = "";
+    s.envStyles[host] = next;
+  }));
+}
+
+/** Move a repo project, with its Worktrees, to just before or after another repo project. */
+export function moveProject(id: string, target: string, after: boolean) {
+  setApp(produce((s) => {
+    const family = (p: Project, root: string) => p.id === root || p.parent === root;
+    const moving = s.projects.filter((p) => family(p, id));
+    const rest = s.projects.filter((p) => !family(p, id));
+    let at = -1;
+    rest.forEach((p, i) => { if (family(p, target)) at = after ? i + 1 : at < 0 ? i : at; });
+    if (id === target || !moving.length || at < 0) return;
+    rest.splice(at, 0, ...moving);
+    s.projects = rest;
+  }));
+}
+
+export const isPinned = (id: string) => app.pinned.includes(id);
+
+/** Pin a project or Worktree to the top of the sidebar, or unpin it. */
+export function togglePin(id: string) {
+  setApp("pinned", (ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+}
+
+export function removeProject(id: string) {
+  setApp(produce((s) => {
+    s.projects = s.projects.filter((p) => p.id !== id);
+    s.pinned = s.pinned.filter((x) => x !== id);
+    if (s.activeProject === id) s.activeProject = s.projects[0]?.id;
+  }));
+}
+
+const dropHooks: ((p: Project) => void)[] = [];
+
+/** Run `fn` on each project as it is dropped, while it is still in the store. The modules that keep
+ *  something per project or per window register their cleanup here at load (the browser closes its
+ *  pages, the terminal its sessions, Appearance the backdrop, and so on), so this file needn't
+ *  import them. App imports every one of them at startup, before a project can be dropped. */
+export function onProjectDropped(fn: (p: Project) => void) {
+  dropHooks.push(fn);
+}
+
+/** End a project's windows and drop everything stored for it. */
+export function dropProject(p: Project) {
+  for (const fn of dropHooks) fn(p);
+  removeProject(p.id);
+}
+
+/** Add a window on the active workspace and focus it. `after` inserts it right after that tab. */
+export function addTab(projectId: string, kind: TabKind, opts: { url?: string; path?: string; after?: string; agent?: Agent; by?: "agent"; db?: string; once?: true } = {}) {
+  const id = newId();
+  edit(projectId, (p) => {
+    const a = opts.agent;
+    const tab: Tab = {
+      id, kind, space: p.ws,
+      ...(kind === "browser" ? { ...newPages(opts.url ?? ""), ...(a ? { agent: a.id, name: a.name } : {}), ...(a?.profile ? { profile: a.profile } : {}), ...(app.settings.pageProfiles ? { profileScope: "page" as const } : {}) } : {}),
+      ...(kind === "editor" && opts.path ? { path: opts.path, files: [opts.path] } : {}),
+      ...(kind === "db" && opts.db ? { db: opts.db } : {}),
+      ...(kind === "term" ? { agent: a?.id, name: a?.name ?? "shell", cmd: a?.command ?? "", ...(opts.by ? { by: opts.by } : {}), ...(opts.once ? { once: true as const } : {}) } : {}),
+    };
+    const i = opts.after ? p.tabs.findIndex((t) => t.id === opts.after) : -1;
+    if (i >= 0) p.tabs.splice(i + 1, 0, tab);
+    else p.tabs.push(tab);
+    p.spaces[p.ws].focus = id;
+    p.spaces[p.ws].mono = undefined;
+  });
+  return id;
+}
+
+export function removeTab(projectId: string, tabId: string) {
+  edit(projectId, (p) => {
+    const i = p.tabs.findIndex((t) => t.id === tabId);
+    if (i < 0) return;
+    const [tab] = p.tabs.splice(i, 1);
+    const sp = p.spaces[tab.space];
+    if (sp.mono === tabId) sp.mono = undefined;
+    if (sp.focus === tabId) {
+      const same = p.tabs.filter((t) => t.space === tab.space && !t.min);
+      const before = same.filter((t) => p.tabs.indexOf(t) < i).pop();
+      sp.focus = (before ?? same[0])?.id;
+    }
+  });
+  setLive(produce((l) => delete l[tabId]));
+}
+
+/** Move a tab to another project's active workspace and focus it there. Its terminal keeps running:
+ *  it keeps the session name it started with, so a later launch still attaches to it. */
+export function moveTab(fromId: string, toId: string, tabId: string) {
+  if (fromId === toId) return;
+  setApp(produce((s) => {
+    const from = s.projects.find((p) => p.id === fromId);
+    const to = s.projects.find((p) => p.id === toId);
+    const i = from?.tabs.findIndex((t) => t.id === tabId) ?? -1;
+    if (!from || !to || i < 0) return;
+    const name = sessionName(from, from.tabs[i]);
+    const [tab] = from.tabs.splice(i, 1);
+    const sp = from.spaces[tab.space];
+    if (sp.mono === tabId) sp.mono = undefined;
+    if (sp.focus === tabId) {
+      const same = from.tabs.filter((t) => t.space === tab.space && !t.min);
+      const before = same.filter((t) => from.tabs.indexOf(t) < i).pop();
+      sp.focus = (before ?? same[0])?.id;
+    }
+    tab.session = name;
+    tab.space = to.ws;
+    delete tab.min;
+    to.tabs.push(tab);
+    to.spaces[to.ws].focus = tabId;
+    to.spaces[to.ws].mono = undefined;
+  }));
+}
+
+/** Re-insert a tab removed with removeTab (undo), at its old index. */
+export function restoreTab(projectId: string, tab: Tab, index: number) {
+  edit(projectId, (p) => {
+    p.tabs.splice(Math.min(index, p.tabs.length), 0, tab);
+    p.ws = tab.space;
+    p.spaces[tab.space].focus = tab.id;
+  });
+}
+
+/** Focus a tab, switching to its project and workspace if needed. A minimised tab comes back. */
+export function focusTab(projectId: string, tabId: string) {
+  edit(projectId, (p, s) => {
+    const t = p.tabs.find((t) => t.id === tabId);
+    if (!t) return;
+    delete t.min;
+    s.activeProject = projectId;
+    p.ws = t.space;
+    p.spaces[t.space].focus = tabId;
+  });
+  if (live[tabId]?.attention) setLive(tabId, "attention", false);
+}
+
+export function goSpace(projectId: string, i: number) {
+  edit(projectId, (p) => {
+    p.ws = i;
+    const sp = p.spaces[i];
+    if (!p.tabs.some((t) => t.space === i && !t.min && t.id === sp.focus)) sp.focus = p.tabs.find((t) => t.space === i && !t.min)?.id;
+  });
+}
+
+/** Move a tab to another workspace without following it. */
+export function sendTo(projectId: string, tabId: string, i: number) {
+  edit(projectId, (p) => {
+    const t = p.tabs.find((t) => t.id === tabId);
+    if (!t || t.space === i) return;
+    const fromIndex = t.space, from = p.spaces[fromIndex];
+    t.space = i;
+    if (from.mono === tabId) from.mono = undefined;
+    if (from.focus === tabId) from.focus = p.tabs.find((x) => x.space === fromIndex && !x.min)?.id;
+    if (!t.min) p.spaces[i].focus = tabId;
+  });
+}
+
+export function swapTabs(projectId: string, a: string, b: string) {
+  edit(projectId, (p) => {
+    const i = p.tabs.findIndex((t) => t.id === a), j = p.tabs.findIndex((t) => t.id === b);
+    if (i < 0 || j < 0) return;
+    [p.tabs[i], p.tabs[j]] = [p.tabs[j], p.tabs[i]];
+    p.spaces[p.ws].mono = undefined;
+  });
+}
+
+/** Make a tab the main window of its workspace (first in tiling order). */
+export function promote(projectId: string, tabId: string) {
+  edit(projectId, (p) => {
+    const i = p.tabs.findIndex((t) => t.id === tabId);
+    if (i < 0) return;
+    const [t] = p.tabs.splice(i, 1);
+    p.tabs.unshift(t);
+    p.spaces[t.space].mono = undefined;
+  });
+}
+
+/** Take a tab off the canvas, keeping its place in tiling order; focus moves to the open tab before it. */
+export function minimiseTab(projectId: string, tabId: string) {
+  edit(projectId, (p) => {
+    const i = p.tabs.findIndex((t) => t.id === tabId);
+    const t = p.tabs[i];
+    if (!t || t.min) return;
+    t.min = Date.now();
+    const sp = p.spaces[t.space];
+    if (sp.mono === tabId) sp.mono = undefined;
+    if (sp.focus === tabId) {
+      const open = p.tabs.filter((x) => x.space === t.space && !x.min);
+      sp.focus = (open.filter((x) => p.tabs.indexOf(x) < i).pop() ?? open[0])?.id;
+    }
+  });
+}
+
+/** The active workspace's most recently minimised tab, if any. */
+export const lastMinimised = (p: Project) =>
+  visibleTabs(p).filter((t) => t.min).sort((a, b) => b.min! - a.min!)[0];
+
+export function setLayout(projectId: string, layout: Layout) {
+  edit(projectId, (p) => { p.spaces[p.ws].layout = layout; p.spaces[p.ws].mono = undefined; });
+}
+
+export function setRatio(projectId: string, ratio: number) {
+  edit(projectId, (p) => { p.spaces[p.ws].ratio = Math.min(0.8, Math.max(0.2, ratio)); });
+}
+
+export function toggleMono(projectId: string, tabId: string) {
+  edit(projectId, (p) => {
+    const sp = p.spaces[p.ws];
+    sp.mono = sp.mono === tabId ? undefined : tabId;
+    sp.focus = tabId;
+  });
+}
+
+export function setGap(gap: number) {
+  setApp("gap", Math.round(Math.min(GAP_MAX, Math.max(0, gap))));
+}
+
+/** Carousel gutter in px each side, or undefined for auto. */
+export function setMonoGutter(px: number | undefined) {
+  setApp("settings", "monoGutter", px === undefined ? undefined : Math.round(Math.max(0, px)));
+}
+
+/** One git colour, or undefined to follow the theme again. */
+export function setGitColor(key: GitColor, color: string | undefined) {
+  setApp(produce((s) => {
+    const c = (s.settings.gitColors ??= {});
+    if (color) c[key] = color;
+    else delete c[key];
+    if (!Object.keys(c).length) delete s.settings.gitColors;
+  }));
+}
+
+/** One signal colour, or undefined to follow the theme again. */
+export function setSignalColor(key: AgentState, color: string | undefined) {
+  setApp(produce((s) => {
+    const c = (s.settings.signalColors ??= {});
+    if (color) c[key] = color;
+    else delete c[key];
+    if (!Object.keys(c).length) delete s.settings.signalColors;
+  }));
+}
+
+/** The app's theme: "system" follows the OS. */
+export function setTheme(theme: "system" | "light" | "dark") {
+  setApp("settings", "theme", theme === "system" ? undefined : theme);
+}
+
+/** The interface or code font by family, or undefined for the default. */
+export function setFont(kind: "ui" | "mono", name: string | undefined) {
+  setApp("settings", kind === "ui" ? "fontUi" : "fontMono", name || undefined);
+}
+
+/** Diff line tint in %, or undefined for GIT_TINT. */
+export function setGitTint(pct: number | undefined) {
+  setApp("settings", "gitTint", pct === undefined ? undefined : Math.round(Math.min(60, Math.max(0, pct))));
+}
+
+/** The agent New worktree opens by default: the one picked in Settings › Git if it is still there,
+ *  else the first with a command (claude, usually). "" opens nothing. */
+export function worktreeAgent(): string {
+  const id = app.settings.worktreeAgent;
+  if (id === "" || app.agents.some((a) => a.id === id)) return id!;
+  return app.agents.find((a) => a.command.trim())?.id ?? "";
+}
+
+/** The agent New worktree opens by default, "" for nothing, or undefined for the first with a command. */
+export function setWorktreeAgent(id: string | undefined) {
+  setApp("settings", "worktreeAgent", id);
+}
+
+/** The Draft Command a ✦ Draft of this kind runs. */
+export function draftCommand(kind: DraftKind): string {
+  return app.settings.draftCommands?.[kind]?.trim() || DRAFT_COMMAND;
+}
+
+/** A kind's Draft Command, or undefined for DRAFT_COMMAND. Kept as typed (a space mid-typing
+ *  must survive); blank means unset. */
+export function setDraftCommand(kind: DraftKind, cmd: string | undefined) {
+  setApp(produce((s) => {
+    const c = (s.settings.draftCommands ??= {});
+    if (cmd?.trim()) c[kind] = cmd;
+    else delete c[kind];
+    if (!Object.keys(c).length) delete s.settings.draftCommands;
+  }));
+}
+
+/** Show, hide or auto-hide the sidebar's Environment headers. */
+export function setEnvHeaders(v: "show" | "auto" | "hide") {
+  setApp("settings", "envHeaders", v === "show" ? undefined : v);
+}
+
+/** Whether the sidebar leaves out its Environment headers just now. */
+export const envHeadersHidden = () =>
+  app.settings.envHeaders === "hide" || (app.settings.envHeaders === "auto" && app.environments.length < 2);
+
+/** Turn Media Controls on or off; on is kept as unset. */
+export function setMedia(on: boolean) {
+  setApp("settings", "media", on ? undefined : false);
+}
+
+/** Turn Linked Folders on or off (Settings › Files, Welcome › Where do you work?). */
+export function setLinkedFolders(on: boolean) {
+  setApp("settings", "linkedFolders", on ? undefined : false);
+}
+
+/** Show or hide Claude's usage in the status line. */
+export function setClaudeUsage(on: boolean) {
+  setApp("settings", "claudeUsage", on ? undefined : false);
+}
+
+/** Claude's daily target, % of the weekly limit; 0 or undefined turns the pace line off. */
+export function setClaudeDailyTarget(pct: number | undefined) {
+  const v = pct === undefined || !Number.isFinite(pct) ? 0 : Math.min(100, Math.max(0, Math.round(pct * 10) / 10));
+  setApp("settings", "claudeDailyTarget", v || undefined);
+}
+
+/** Whether the pace line jumps once a day or moves smoothly. */
+export function setClaudePace(pace: "day" | "smooth") {
+  setApp("settings", "claudePace", pace === "smooth" ? "smooth" : undefined);
+}
+
+/** Show or hide Command Code's usage in the status line. */
+export function setCommandCodeUsage(on: boolean) {
+  setApp("settings", "commandCodeUsage", on ? undefined : false);
+}
+
+/** Go to File's default skip list; the same as `fs::SKIP` in shared/fs.rs. `.git` is always skipped. */
+export const SKIP_FOLDERS = ["node_modules", "target", "dist", "build", ".venv", "venv", "__pycache__", ".next", ".cache"];
+
+export const skipFolders = () => app.settings.skipFolders ?? SKIP_FOLDERS;
+
+/** Folder names Go to File leaves out, or undefined for the default list. */
+export function setSkipFolders(names: string[] | undefined) {
+  const clean = names && [...new Set(names.map((n) => n.trim().replace(/^\/+|\/+$/g, "")).filter(Boolean))];
+  setApp("settings", "skipFolders", clean);
+}
+
+export function setSidebarCollapsed(collapsed: boolean) {
+  setApp("sidebarCollapsed", collapsed);
+}
+
+export function setNotify(patch: Partial<NotifySettings>) {
+  setApp(produce((s) => Object.assign(s.notify, patch)));
+}
+
+/** Change a project's signal settings; an undefined value goes back to the app-wide default. */
+export function setProjectNotify(projectId: string, patch: ProjectNotify) {
+  edit(projectId, (p) => {
+    const n = (p.notify ??= {}) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete n[k];
+      else n[k] = v;
+    }
+  });
+}
+
+export function setAppearance(projectId: string, patch: Partial<Pick<Project, "accent" | "bg" | "dim" | "fx" | "clear">>) {
+  edit(projectId, (p) => Object.assign(p, patch));
+}
+
+/** Change a project's PDF export settings; an unset field goes back to its default. */
+export function setMdExport(projectId: string, patch: Partial<MdExport>) {
+  edit(projectId, (p) => {
+    const next: MdExport = { ...p.mdExport, ...patch };
+    for (const k of Object.keys(next) as (keyof MdExport)[]) if (next[k] === undefined || next[k] === "") delete next[k];
+    if (Object.keys(next).length) p.mdExport = next;
+    else delete p.mdExport;
+  });
+}
+
+function newPages(url: string): Pick<Tab, "pages" | "page"> {
+  const id = newId();
+  return { pages: [{ id, url }], page: id };
+}
+
+function editTab(projectId: string, tabId: string, fn: (t: Tab) => void) {
+  edit(projectId, (p) => {
+    const t = p.tabs.find((t) => t.id === tabId);
+    if (t) fn(t);
+  });
+}
+
+/** A terminal whose agent quit carries on as a plain login shell. */
+export function becomeShell(projectId: string, tabId: string) {
+  editTab(projectId, tabId, (t) => Object.assign(t, { agent: undefined, name: "shell", cmd: "", resume: undefined }));
+}
+
+/** The conversation this tab reopens after a restart; unset starts a new one. */
+export function setTabResume(projectId: string, tabId: string, resume: AgentSession | undefined) {
+  editTab(projectId, tabId, (t) => { t.resume = resume; });
+}
+
+/** Whether tri-code can start this tab's pi over in another folder with its conversation: a plain
+ *  `pi` it launched itself, which agents/resume.rs can add flags to (`agent_of`), with a session id. */
+export function piCanFollow(t: Pick<Tab, "cmd" | "resume" | "once">): boolean {
+  const cmd = t.cmd?.trim() ?? "";
+  if (t.once || t.resume?.kind !== "pi" || /[&|;<>`$%^()\n"']/.test(cmd)) return false;
+  const [program, ...flags] = cmd.split(/\s+/);
+  const choosing = ["-r", "--resume", "-c", "--continue", "--session", "--session-id", "--settings", "--fork", "--no-session", "-p", "--print", "--export", "--session-dir", "--fork-session"];
+  return ["pi", "pi.cmd", "pi.exe"].includes(program) && !flags.some((f) => choosing.includes(f.split("=")[0]));
+}
+
+/** Two tabs can't reopen one conversation: the first keeps it, a later one starts new. Pure, for bun test. */
+export function dropDuplicateResumes(tabs: Tab[], seen = new Set<string>()) {
+  for (const t of tabs) {
+    if (!t.resume) continue;
+    const key = `${t.resume.kind}:${t.resume.id}`;
+    if (seen.has(key)) delete t.resume;
+    else seen.add(key);
+  }
+}
+
+/** The Connection a database window shows; unset goes back to its start page. */
+export function setTabDb(projectId: string, tabId: string, db: string | undefined) {
+  editTab(projectId, tabId, (t) => { t.db = db; });
+}
+
+/** A Workflow window shows one Workflow, by name, of the project's own or of the templates. */
+export function setTabWorkflow(projectId: string, tabId: string, name: string | undefined, templates: boolean) {
+  editTab(projectId, tabId, (t) => {
+    if (name) t.workflow = name;
+    else delete t.workflow;
+    if (templates) t.wfTemplates = true;
+    else delete t.wfTemplates;
+  });
+}
+
+/** An Issues Panel shows its issues as the list or the Timeline. */
+export function setTabTimeline(projectId: string, tabId: string, on: boolean) {
+  editTab(projectId, tabId, (t) => { if (on) t.timeline = true; else delete t.timeline; });
+}
+
+/** A multi-line command's lines have been typed into its shell. */
+export function markTyped(projectId: string, tabId: string) {
+  editTab(projectId, tabId, (t) => { t.typed = true; });
+}
+
+/** Set a page's address; `here` (when given) says whether it is on this machine rather than a remote project's host. */
+export function setPageUrl(projectId: string, tabId: string, pageId: string, url: string, here?: boolean) {
+  editTab(projectId, tabId, (t) => {
+    const pg = t.pages?.find((x) => x.id === pageId);
+    if (!pg) return;
+    pg.url = url;
+    if (here) pg.here = true;
+    else if (here === false) delete pg.here;
+  });
+}
+
+/**
+ * Add a page to a browser window, after `opener` and the pages it already opened (so several
+ * Ctrl+clicks line up in click order), or at the end. `show` makes it the shown page.
+ */
+export function addPage(projectId: string, tabId: string, url: string, opts: { opener?: string; show?: boolean } = {}) {
+  const id = newId();
+  editTab(projectId, tabId, (t) => {
+    const pages = (t.pages ??= []);
+    let at = opts.opener ? pages.findIndex((x) => x.id === opts.opener) : -1;
+    if (at < 0) at = pages.length - 1;
+    else while (pages[at + 1]?.opener === opts.opener) at++;
+    // Page Profiles: a page opened from another keeps its profile, so a sign-in it starts goes on working.
+    const from = t.profileScope === "page" ? pages.find((x) => x.id === (opts.opener ?? t.page))?.profile : undefined;
+    pages.splice(at + 1, 0, { id, url, ...(opts.opener ? { opener: opts.opener } : {}), ...(from ? { profile: from } : {}) });
+    if (opts.show || !t.page) t.page = id;
+  });
+  return id;
+}
+
+export function showPage(projectId: string, tabId: string, pageId: string) {
+  editTab(projectId, tabId, (t) => { t.page = pageId; });
+}
+
+/** Remove a page; the next one to the right is shown, else the one to the left. The caller closes the window instead of removing its last page. */
+export function removePage(projectId: string, tabId: string, pageId: string) {
+  editTab(projectId, tabId, (t) => {
+    const pages = t.pages ?? [];
+    const i = pages.findIndex((x) => x.id === pageId);
+    if (i < 0 || pages.length < 2) return;
+    pages.splice(i, 1);
+    if (t.page === pageId) t.page = (pages[i] ?? pages[i - 1]).id;
+  });
+}
+
+/** Add a favourite at the end of the bar; a URL that is already one is left as it is. */
+export function addFav(projectId: string, fav: Fav) {
+  edit(projectId, (p) => {
+    if (!p.favs.some((f) => f.url === fav.url)) p.favs.push(fav);
+  });
+}
+
+export function renameFav(projectId: string, url: string, name: string) {
+  edit(projectId, (p) => {
+    const f = p.favs.find((f) => f.url === url);
+    if (f) f.name = name;
+  });
+}
+
+/** Remember the icon a favourited page reported; a page that is no favourite changes nothing. */
+export function setFavIcon(projectId: string, url: string, icon: string) {
+  const f = projectById(projectId)?.favs.find((f) => f.url === url);
+  if (!f || f.icon === icon) return;
+  edit(projectId, (p) => {
+    const f = p.favs.find((f) => f.url === url);
+    if (f) f.icon = icon;
+  });
+}
+
+export function removeFav(projectId: string, url: string) {
+  edit(projectId, (p) => { p.favs = p.favs.filter((f) => f.url !== url); });
+}
+
+/** Move the favourite `url` to just before `before` on the bar. */
+export function moveFav(projectId: string, url: string, before: string) {
+  edit(projectId, (p) => {
+    const from = p.favs.findIndex((f) => f.url === url);
+    if (from < 0 || url === before) return;
+    const [f] = p.favs.splice(from, 1);
+    const to = p.favs.findIndex((x) => x.url === before);
+    p.favs.splice(to < 0 ? p.favs.length : to, 0, f);
+  });
+}
+
+/** Change what an editor tab shows: its file, its open files, its preview tab, its tree. An `undefined` drops the field. */
+export function setEditorTab(projectId: string, tabId: string, patch: Partial<Pick<Tab, "path" | "files" | "preview" | "tree" | "at">>) {
+  editTab(projectId, tabId, (t) => {
+    for (const [k, v] of Object.entries(patch) as [keyof typeof patch, never][]) {
+      if (v === undefined) delete t[k];
+      else t[k] = v;
+    }
+  });
+}
+
+/** The Calculator Window's Tape text, kept per project. */
+export function setCalcTape(projectId: string, text: string) {
+  edit(projectId, (p) => { p.calc = text; });
+}
+
+/** The git window's and the editor's diff orientation, kept per project. */
+export function setProjectDiffMode(projectId: string, mode: DiffMode) {
+  edit(projectId, (p) => { p.diffMode = mode; });
+}
+
+/** A project's diff orientation: its own toggle, else the Settings default. */
+export const diffModeOf = (p: Project): DiffMode => p.diffMode ?? app.settings.diffMode ?? "split";
+
+/** Settings › Files: the default for every project. Choosing it clears the projects' own toggles,
+ *  so it shows everywhere at once. */
+export function setDiffDefault(mode: DiffMode) {
+  setApp(produce((s) => {
+    s.settings.diffMode = mode;
+    for (const p of s.projects) delete p.diffMode;
+  }));
+}
+
+/** Remembers an agent's answer to the setup question (undefined forgets it, so it is asked again). */
+export function setAgentSetup(agent: "claude" | "pi", answer: "installed" | "never" | undefined) {
+  setApp(produce((s) => {
+    s.agentSetup = { ...s.agentSetup, [agent]: answer };
+  }));
+}
+
+/** Turn a preview feature on or off (Settings › Preview); off is kept as unset. */
+export function setPreview(id: string, on: boolean) {
+  setApp(produce((s) => {
+    const cur = { ...(s.settings.preview ?? {}) };
+    if (on) cur[id] = true;
+    else delete cur[id];
+    s.settings.preview = Object.keys(cur).length ? cur : undefined;
+  }));
+}
+
+/** Change Settings › Sandbox; an emptied list of folders is dropped. */
+export function setSandboxSettings(patch: { byDefault?: boolean; folders?: string[] }) {
+  setApp(produce((s) => {
+    const cur = { ...(s.settings.sandbox ?? {}) };
+    if (patch.byDefault !== undefined) {
+      if (patch.byDefault) delete cur.byDefault;
+      else cur.byDefault = false;
+    }
+    if (patch.folders !== undefined) {
+      const clean = [...new Set(patch.folders.map((f) => f.trim()).filter(Boolean))];
+      if (clean.length) cur.folders = clean;
+      else delete cur.folders;
+    }
+    s.settings.sandbox = Object.keys(cur).length ? cur : undefined;
+  }));
+}
+
+export function setSettings(patch: Partial<Settings>) {
+  setApp(produce((s) => Object.assign(s.settings, patch)));
+}
+
+/** Change an action's keys; undefined goes back to its defaults. */
+export function setHotkeys(id: string, keys: Chord[] | undefined) {
+  setApp(produce((s) => {
+    const h = (s.settings.hotkeys ??= {});
+    if (keys) h[id] = keys;
+    else delete h[id];
+    if (!Object.keys(h).length) delete s.settings.hotkeys;
+  }));
+}
+
+/** Add an agent at the end, or right after agent `after`. */
+export function addAgent(agent: Agent, after?: string) {
+  setApp(produce((s) => {
+    const i = after ? s.agents.findIndex((a) => a.id === after) : -1;
+    s.agents.splice(i < 0 ? s.agents.length : i + 1, 0, agent);
+  }));
+}
+
+export function updateAgent(id: string, patch: Partial<Omit<Agent, "id">>) {
+  setApp(produce((s) => {
+    const a = s.agents.find((a) => a.id === id);
+    if (a) Object.assign(a, patch);
+  }));
+}
+
+/** Delete an agent. Its open windows keep running under their last name. */
+export function removeAgent(id: string) {
+  setApp(produce((s) => { s.agents = s.agents.filter((a) => a.id !== id); }));
+}
+
+/** Put back an agent removed with removeAgent (undo), at its old index. */
+export function restoreAgent(agent: Agent, index: number) {
+  setApp(produce((s) => { s.agents.splice(Math.min(index, s.agents.length), 0, agent); }));
+}
+
+/** Move agent `id` to just before `before` (the end when `before` is missing). */
+export function moveAgent(id: string, before: string | null) {
+  setApp(produce((s) => {
+    const from = s.agents.findIndex((a) => a.id === id);
+    if (from < 0 || id === before) return;
+    const [a] = s.agents.splice(from, 1);
+    const to = before ? s.agents.findIndex((x) => x.id === before) : -1;
+    s.agents.splice(to < 0 ? s.agents.length : to, 0, a);
+  }));
+}
+
+export const profileById = (id: string | undefined) => (id ? app.profiles.find((p) => p.id === id) : undefined);
+
+/** The Browser Profile a project's browser windows open in: its own, its repo's, else the app's default. */
+export const projectProfile = (p: Project): Profile =>
+  profileById(p.profile) ?? profileById(repoOf(p).profile) ?? profileById(app.settings.profile) ?? profileById(DEFAULT_PROFILE) ?? app.profiles[0];
+
+/** The Browser Profile a browser window uses: its own pick, else its project's. */
+export const tabProfile = (p: Project, t: Tab): Profile => profileById(t.profile) ?? projectProfile(p);
+
+/** The Browser Profile a page's webview uses: its own pick when its window has Page Profiles on, else the window's. */
+export const pageProfile = (p: Project, t: Tab, pg: Page | undefined): Profile =>
+  (t.profileScope === "page" && pg ? profileById(pg.profile) : undefined) ?? tabProfile(p, t);
+
+/** Add a profile with the next unused colour; returns its id. */
+export function addProfile(): string {
+  const id = newId();
+  setApp(produce((s) => {
+    const used = s.profiles.map((p) => p.color);
+    const color = PROFILE_COLORS.find((c) => !used.includes(c)) ?? PROFILE_COLORS[s.profiles.length % PROFILE_COLORS.length];
+    s.profiles.push({ id, name: `Profile ${s.profiles.length + 1}`, icon: "user", color });
+  }));
+  return id;
+}
+
+export function updateProfile(id: string, patch: Partial<Omit<Profile, "id">>) {
+  setApp(produce((s) => {
+    const p = s.profiles.find((p) => p.id === id);
+    if (!p) return;
+    for (const [k, v] of Object.entries(patch) as [keyof typeof patch, never][]) {
+      if (v === undefined) delete p[k];
+      else p[k] = v;
+    }
+  }));
+}
+
+/** Delete a profile; projects, windows and web apps that used it go back to their default. */
+export function removeProfile(id: string) {
+  if (id === DEFAULT_PROFILE) return;
+  setApp(produce((s) => {
+    s.profiles = s.profiles.filter((p) => p.id !== id);
+    if (s.settings.profile === id) delete s.settings.profile;
+    for (const a of s.agents) if (a.profile === id) delete a.profile;
+    for (const p of s.projects) {
+      if (p.profile === id) delete p.profile;
+      for (const t of p.tabs) {
+        if (t.profile === id) delete t.profile;
+        for (const pg of t.pages ?? []) if (pg.profile === id) delete pg.profile;
+      }
+    }
+  }));
+}
+
+/** The app-wide default for projects that haven't picked a profile. */
+export function setDefaultProfile(id: string) {
+  setApp("settings", "profile", id === DEFAULT_PROFILE ? undefined : id);
+}
+
+/** A project's profile; a Worktree's is its repo's. Windows that picked the new one drop their pick. */
+export function setProjectProfile(projectId: string, id: string) {
+  const repo = projectById(projectId);
+  if (!repo) return;
+  edit(repoOf(repo).id, (p, s) => {
+    p.profile = id;
+    for (const q of s.projects) {
+      if (q.id !== p.id && q.parent !== p.id) continue;
+      if (q !== p) delete q.profile;
+      for (const t of q.tabs) {
+        if (t.profile === id) delete t.profile;
+        // A page that picked the profile its window now uses anyway follows the window again.
+        if (!t.profile) for (const pg of t.pages ?? []) if (pg.profile === id) delete pg.profile;
+      }
+    }
+  });
+}
+
+/** A window's profile; undefined goes back to the project's. Its pages that picked it drop their pick. */
+export function setTabProfile(projectId: string, tabId: string, id: string | undefined) {
+  editTab(projectId, tabId, (t) => {
+    if (id) t.profile = id;
+    else delete t.profile;
+    for (const pg of t.pages ?? []) if (pg.profile === id) delete pg.profile;
+  });
+}
+
+/** One page's profile (Page Profiles); undefined goes back to the window's. */
+export function setPageProfile(projectId: string, tabId: string, pageId: string, id: string | undefined) {
+  editTab(projectId, tabId, (t) => {
+    const pg = t.pages?.find((x) => x.id === pageId);
+    if (!pg) return;
+    if (id) pg.profile = id;
+    else delete pg.profile;
+  });
+}
+
+/** Page Profiles on or off for a window. Off, every page goes back to the window's profile. */
+export function setProfileScope(projectId: string, tabId: string, perPage: boolean) {
+  editTab(projectId, tabId, (t) => {
+    if (perPage) return void (t.profileScope = "page");
+    delete t.profileScope;
+    for (const pg of t.pages ?? []) delete pg.profile;
+  });
+}
+
+/** Tabs from before agents: kind was "claude", "pi" or "shell", and the command came from that. */
+function migrateTab(t: any): Tab {
+  const tab = { ...t, space: t.space ?? 0 };
+  if (t.kind === "claude" || t.kind === "pi" || t.kind === "shell") {
+    Object.assign(tab, { kind: "term", agent: t.kind, name: t.kind, cmd: t.kind === "shell" ? "" : t.kind });
+  }
+  // The files window (a tree) and file windows (one file, or a strip of them) became editors.
+  if (t.kind === "files") tab.kind = "editor";
+  if (t.kind === "file") {
+    const files: string[] = t.files ?? (t.path ? [t.path] : []);
+    Object.assign(tab, { kind: "editor", files, path: t.path || undefined, preview: t.preview ? t.path : undefined, tree: false });
+    if (!files.length) delete tab.files;
+  }
+  // Browser windows had one address before they had pages.
+  if (t.kind === "browser" && !t.pages) {
+    Object.assign(tab, { pages: [{ id: t.id, url: t.url ?? "" }], page: t.id });
+    delete tab.url;
+  }
+  return tab;
+}
+
+/** Fill in fields added after the first release so older state.json files keep working. */
+export function migrate(raw: any): Persisted {
+  const projects: Project[] = (raw.projects ?? []).map((p: any, i: number) => {
+    const spaces: Space[] = Array.from({ length: SPACES }, (_, k) => ({ ...newSpace(), ...(p.spaces?.[k] ?? {}) }));
+    const tabs: Tab[] = (p.tabs ?? []).map(migrateTab);
+    if (!p.spaces && p.activeTab) spaces[0].focus = p.activeTab;
+    spaces.forEach((sp, k) => {
+      if (!tabs.some((t) => t.space === k && t.id === sp.focus)) sp.focus = tabs.find((t) => t.space === k)?.id;
+    });
+    return {
+      id: p.id, name: p.name, host: p.host || "local", path: p.path, tabs,
+      ws: p.ws ?? 0, spaces,
+      accent: p.accent ?? ACCENTS[i % ACCENTS.length], bg: p.bg ?? "none", dim: p.dim ?? 0,
+      ...(p.fx ? { fx: p.fx } : {}),
+      ...(p.clear ? { clear: p.clear } : {}),
+      favs: p.favs ?? [], diffMode: p.diffMode, icon: p.icon, notify: p.notify, profile: p.profile,
+      ...(p.parent ? { parent: p.parent, branch: p.branch, issue: p.issue, ...(p.title ? { title: p.title } : {}), ...(p.copy ? { copy: p.copy } : {}), ...(p.sandbox ? { sandbox: p.sandbox } : {}) } : {}),
+      ...(p.setup ? { setup: p.setup } : {}),
+      ...(p.branchPrefix ? { branchPrefix: p.branchPrefix } : {}),
+      ...(p.copyIgnored ? { copyIgnored: p.copyIgnored } : {}),
+      ...(p.sample ? { sample: true } : {}),
+      ...(p.links?.length ? { links: p.links } : {}),
+      ...(p.mdExport ? { mdExport: p.mdExport } : {}),
+      ...(typeof p.calc === "string" ? { calc: p.calc } : {}),
+    };
+  });
+  const resumes = new Set<string>();
+  for (const p of projects) dropDuplicateResumes(p.tabs, resumes);
+  // A Worktree whose repo project is gone stands on its own.
+  for (const p of projects) if (p.parent && !projects.some((q) => q.id === p.parent)) delete p.parent;
+  // Before environments existed, hosts only came from projects.
+  const environments: string[] = raw.environments ?? ["local"];
+  for (const p of projects) if (!environments.includes(p.host)) environments.push(p.host);
+  return {
+    environments, envStyles: raw.envStyles ?? {}, envSsh: raw.envSsh ?? {}, envLocks: raw.envLocks ?? {}, projects, recent: raw.recent ?? [],
+    pinned: (raw.pinned ?? []).filter((id: string) => projects.some((p) => p.id === id)),
+    activeProject: raw.activeProject, agents: raw.agents ?? defaultAgents(),
+    // A state.json without commands starts with the defaults, which have their keys.
+    ...(raw.agentKeys || !raw.agents ? { agentKeys: true as const } : {}),
+    // Browser data from before profiles stays in the default profile.
+    profiles: raw.profiles?.some((p: Profile) => p.id === DEFAULT_PROFILE) ? raw.profiles : [...defaultProfiles(), ...(raw.profiles ?? [])],
+    gap: raw.gap ?? 12, sidebarCollapsed: raw.sidebarCollapsed ?? false,
+    notify: { ...defaultNotify(), ...raw.notify },
+    // Anyone with a state file from before the tour already knows their way around.
+    toured: raw.toured ?? true,
+    // Nor does anyone who set tri-code up before the Welcome window existed.
+    welcomed: raw.welcomed ?? true,
+    // `fileOpen` chose how a file window opened the next file; the editor's preview tab replaced it.
+    settings: (({ fileOpen: _, ...rest }) => ({ ...defaultSettings(), ...rest }))(raw.settings ?? {}),
+    ...(Array.isArray(raw.feeds) ? { feeds: raw.feeds } : {}),
+    ...(Array.isArray(raw.newsTopics) ? { newsTopics: raw.newsTopics.filter((t: unknown) => typeof t === "string" && t.trim()) } : {}),
+  };
+}
+
+export async function loadState() {
+  const json = await invoke<string | null>("state_load");
+  if (json) setApp(migrate(JSON.parse(json)));
+}
+
+export function setAgentKeys() {
+  setApp("agentKeys", true);
+}
+
+export function setToured() {
+  setApp("toured", true);
+}
+
+export function setWelcomed() {
+  setApp("welcomed", true);
+}
+
+/** Debounced save on any change. Call inside a component, after loadState. */
+export function persistChanges(ready: () => boolean) {
+  let timer: number | undefined;
+  createEffect(on(() => ready() && JSON.stringify(app), (json) => {
+    if (!json) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      invoke("state_save", { json }).catch((e) => console.error("state_save failed:", e));
+    }, 300);
+  }, { defer: true }));
+}

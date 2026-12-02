@@ -1,12 +1,26 @@
-## 0.1.59 — 2026-11-24
-
-- Dialogs, the Command Palette and the icon picker share one modal built on the native <dialog> element, so focus stays inside them and returns to whatever opened them. In text fields, Enter that confirms IME composition no longer submits or renames early, so CJK input works.
-- The Editor Window exports Markdown files to PDF with an Export PDF button. On Windows it saves straight to the PDF you pick; elsewhere the system print dialog opens, where Save as PDF does the rest. Each project's Appearance sets the PDF's page size, margin and custom CSS, and Use in the preview shows the PDF layout. Markdown also renders footnotes, emoji shortcodes, KaTeX math and Mermaid diagrams. ([#86](https://github.com/WaldoJoubert-GH/tri-code/pull/86))
-- Toasts can carry action buttons.
-
 # Changelog
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
+
+## 0.2.0 — 2026-11-29
+
+- The Calculator Window (`Alt+=`) holds the project's Tape: each line is worked out against the lines above it, with the answer beside it, and a click on an answer copies it. The Tape is kept with the project, so it outlives the window; a new project starts with a sample, and clearing it can be undone with Ctrl+Z. ([#91](https://github.com/WaldoJoubert-GH/tri-code/pull/91))
+- The Database Window saves queries per Connection, listed above the tables. A click runs one, Ctrl+S saves over the open one, and right-click runs, edits, renames or deletes it. Query results are no longer cut at 500 rows: every row is held and paged in as you scroll, and Export CSV writes the held rows instead of running the query again, so a statement that writes can't run twice. ([#92](https://github.com/WaldoJoubert-GH/tri-code/pull/92))
+- Icons replace the text glyphs across the windows and dialogs, drawn at one size in the theme's colour. In the git window, row and section actions become icon buttons, Pull, Push and Commit show their counts as a badge, and unpushed commits are marked; a narrow window keeps the icons and drops the words. ([#90](https://github.com/WaldoJoubert-GH/tri-code/pull/90))
+- Popups and menus open in one way everywhere and close on a click outside them. Issues' New issue form and the Database's Review hold focus until closed and hand it back after, and on the phone page the New window sheet closes with Escape or the back gesture.
+- Rows that only a mouse could use (git's repos, history, files and stashes, Database groups, Connections and Saved queries, projects in the sidebar) can be reached and opened from the keyboard, and git's row actions show while a row has focus.
+- With reduced motion turned on in the system, pulses and spinners stand still, and the product page's demo waits for Play.
+- "Time ago" reads the same everywhere, in your system's language; News no longer says "now ago".
+
+## 0.1.60 — 2026-11-26
+
+- The Database Window connects to MySQL and MariaDB. They share one Connection kind, with the chip reading MARIADB when the server says so; each database is a group, and system databases are left out. Queries and pending edits follow MySQL's names and escaping, count rows found so setting a cell to its current value still works, stop a cancelled or over-long query with `KILL QUERY`, and note when a table's engine can't roll a failed batch back. TLS is read from the URL's usual parameters. ([#89](https://github.com/WaldoJoubert-GH/tri-code/pull/89))
+
+## 0.1.59 — 2026-11-24
+
+- Dialogs, the Command Palette and the icon picker share one modal built on the native `<dialog>` element, so focus stays inside them and returns to whatever opened them. In text fields, Enter that confirms IME composition no longer submits or renames early, so CJK input works.
+- The Editor Window exports Markdown files to PDF with an Export PDF button. On Windows it saves straight to the PDF you pick; elsewhere the system print dialog opens, where Save as PDF does the rest. Each project's Appearance sets the PDF's page size, margin and custom CSS, and Use in the preview shows the PDF layout. Markdown also renders footnotes, emoji shortcodes, KaTeX math and Mermaid diagrams. ([#86](https://github.com/WaldoJoubert-GH/tri-code/pull/86))
+- Toasts can carry action buttons.
 
 ## 0.1.58 — 2026-11-23
 
@@ -75,6 +89,10 @@ Each release's section becomes its GitHub Release notes, and tri-code shows this
 - Database windows no longer repeat or skip rows when paging through a table without a key.
 
 ## 0.1.48 — 2026-11-09
+
+- macOS installers are back: 0.1.47's macOS build failed, so it shipped for Windows only.
+
+## 0.1.47 — 2026-11-09
 
 - tri-code now finds what a closed window left behind: a terminal session no tab shows, a dev server an agent backgrounded, a remote session, a Worktree folder git no longer lists, or a Worktree whose folder is gone while git still holds its branch. Each project row shows its count and the status line the total; click it for the list, with End buttons. Only processes started in tri-code terminals are ended; anything else is named, not killed. Remove worktree names what still holds its folder and offers to end it first. ([#55](https://github.com/WaldoJoubert-GH/tri-code/pull/55))
 - In Browser windows, Select element now sends its text only to agent windows, never to a dev server or plain shell. The composer lists the agents to choose from or starts a new claude or pi, and the text is typed in unsent so it can be edited before sending. Copy puts it on the clipboard instead. ([#54](https://github.com/WaldoJoubert-GH/tri-code/pull/54))

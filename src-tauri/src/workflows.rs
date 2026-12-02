@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
-use crate::store::write_durably;
+use crate::shared::store::write_durably;
 
 /// A name or project id becomes part of a path, so it may only hold letters, digits, `-` and `_`.
 fn valid(name: &str) -> bool {

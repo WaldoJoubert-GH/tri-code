@@ -25,7 +25,7 @@ tri-code is a minimal agent development environment. The left sidebar lists proj
 
 ![Editor with the file tree, git marks and a TypeScript file open](docs/screenshots/files.png)
 
-**Database window.** Browse and edit a project's Postgres, SQLite and MongoDB databases: filter with a WHERE, sort, page, edit rows in place, run queries and read the structure. Pending edits apply in one transaction, each checking the row it expects.
+**Database window.** Browse and edit a project's Postgres, MySQL / MariaDB, SQLite and MongoDB databases: filter with a WHERE, sort, page, edit rows in place, run queries and read the structure. Pending edits apply in one transaction, each checking the row it expects.
 
 ![Database window browsing an invoices table in Postgres](docs/screenshots/database.png)
 
@@ -145,50 +145,36 @@ Frontend checks: `bun run typecheck` for TypeScript and `bun run build` for a Vi
 
 Layout:
 
-`src/`
+`src/` (see `docs/blueprint.md` for the folder rules)
 
-- `index.tsx`: entry point. Mounts the app and loads the xterm and app stylesheets.
-- `App.tsx`: sidebar, tab bar, terminal host.
-- `Sidebar.tsx`: projects grouped by environment, rename in place, and each repo's worktrees under it (stacked tiles on the rail).
-- `worktrees.ts`: worktrees: `git worktree list` per repo, the branch names, create and remove; a copy for a folder that isn't a repo, and finishing it.
-- `NewWorktree.tsx`: the New worktree dialog (`Alt+Shift+W`).
-- `OpenProject.tsx`: the Open project dialog (`Alt+O`): environments and the folder picker.
-- `EnvDialog.tsx`, `envform.ts`: the New and Edit environment dialog, and its rules.
-- `icons.tsx`: project icons: logo scan, auto pick, upload, and the icon face drawn in the sidebar.
-- `Appearance.tsx`: the Appearance panel: name, icon, accent, background, dim, and the project's Signals tab.
-- `signals.ts`: agent signals: what each window signals, the sounds (synthesized, or a project's uploaded file), desktop notifications, and `Alt+U`.
-- `SignalSettings.tsx`: the signals form, shared by the status line's bell (every project) and Appearance › Signals (one project).
-- `keymap.ts`: the Keymap: every hotkey action, its default keys and its keys now, and matching a key press to one.
-- `modkey.ts`: the Hotkey Modifier (Alt or Cmd / Win / Super).
-- `hotkeys.ts`: the window keydown listener that runs Keymap actions, and the modifier's hold (`hints.ts`).
-- `hints.ts`: the Hold Hints: holding the Hotkey Modifier turns each control's icon into its key (`HoldFace` in `Keys.tsx`).
-- `Keys.tsx`: the Keycap, the one way the app draws a key.
-- `Settings.tsx`: the Settings dialog (General, Windows, Hotkeys); `HotkeySettings.tsx` is its Hotkeys page. `look.ts` applies the theme and fonts from its Appearance page.
-- `state.ts`: Solid stores for projects, tabs, and live tab status. Loads and debounced-saves the state file.
-- `terms.ts`: one xterm and one PTY per tab. Handles output, resize, reconnect backoff, bell detection, OSC 7501 agent status (answering the probe, keeping the last report), and the WebGL renderer for the visible tab only.
-- `timeline.ts`: where the Timeline puts each issue's bar, in days (pure, tested).
-- `issues.ts`: the `.dev/` store, the Plane and GitHub syncs and Local issues, plus the pure helpers (each Source's States, sort order, State Pill contrast, Slug-ID).
-- `IssuesPanel.tsx`: the issues window: the list and its Timeline, the full-width drill-down, the State Dropdown, labels, the comment thread, and the Issue Sources form.
-- `updater.ts`: the update check (periodic and on demand), background download, and "Restart to update".
-- `About.tsx`: the About dialog: the running version, "Check for updates", and `CHANGELOG.md`.
-- `Tour.tsx`: the tour: its six stops, the spotlight and card, the try-it checks, and the closing card.
-- `demo.ts`: the tour's scripted terminals (claude, pi, a dev server), played into xterm in place of a PTY, with real OSC 7501 reports.
-- `styles.css`: application styles.
-- `vite-env.d.ts`: Vite type declarations.
+- `app/`: the composition root, which may import everything and nothing imports. `index.tsx` (the entry point `index.html` loads), `App.tsx`, `Canvas.tsx`, `Sidebar.tsx`, `tabs.tsx`: the app shell, the window frames and the tab strip. With `hotkeys.ts` (the keydown listener that runs Keymap actions), `commands.ts` and `Palette.tsx` (the Command Palette), `updater.ts`, `About.tsx`, `Feedback.tsx` and `RestartDialog.tsx`. `app/settings/` holds the Settings shell, Backup (`config.ts`) and Settings › Hotkeys; `app/cli/` the `tri` Command (`cli.ts`, `clipaths.ts`, its Settings page). `styles.css`, `canvas.css` and `files.css` sit in `app/` too, as the shared stylesheets until they are split by module, and `vite-env.d.ts` holds the Vite type declarations.
+- `shared/`: what two or more modules use. `state/state.ts` (the Solid stores, loading and saving the state file, and `dropProject`), `ui/` (dialogs, menus, toasts, project and file icons), `keys/` (the Keymap, the Hotkey Modifier, Hold Hints and the Keycap), `text/` (diff, Markdown, CSV), `codemirror/` (the editor kit and Grammar Catalog), `links.ts` (Linked Folders), `nav.ts` (the open Settings page and New window menu), and the Look.
+- `modules/<name>/`: one folder per module, entered only through its `index.ts`. Each holds its logic, windows, dialogs, CSS, tests and Settings page:
+  - `terminal/`: one xterm and one PTY per tab (`terms.ts`): output, resize, reconnect backoff, bell detection, OSC 7501 agent status, the WebGL renderer for the visible tab only; the tour's scripted terminals (`demo.ts`).
+  - `agents/` (Commands), `signals/` (Agent Signals, the sounds, notifications and `Alt+U`), `browser/`, `editor/`, `git/`, `issues/` (the `.dev/` store, the Plane and GitHub syncs, Local issues, the issues window and its Timeline), `linked-folders/`, `environments/` (the Environment and Open Project dialogs, Environment Lock), `worktrees/` (`git worktree list` per repo, create and remove, the New Worktree dialog), `leftovers/`, `phone/` (Remote Control), `appearance/` (the Appearance panel and Backdrop).
+  - `db/`, `docker/`, `monitor/`, `news/`, `calc/`, `media/`, `sandbox/`, `usage/`, `welcome/`, `tour/` (its six stops, the spotlight and the try-it checks).
 
 `src-tauri/src/`
 
-- `main.rs`: binary entry point. Hides the console window in Windows release builds.
-- `lib.rs`: Tauri setup. Registers the commands and the shared PTY state.
-- `dirs.rs`: folder listing for the project picker (marking git repositories, listing `.code-workspace` files), local or over ssh.
-- `folders.rs`: worktrees for a folder that isn't a repo: the repos nested in it, copying it, what changed in the copy, and copying that back, local or over ssh.
-- `envs.rs`: `ssh_hosts` (the `Host` aliases in `~/.ssh/config`) and `scan_logos` (logo files in a project folder, as data URLs), local or over ssh.
-- `bg.rs`: background and icon images, stored as data URL files next to `state.json`.
-- `devfs.rs`: `dev_read` / `dev_write` for a project's `.dev/` folder, local or over ssh, with an atomic write. The first write into a `.dev/` adds a `.gitignore` of `*` there, as pi-todos does, so the folder never ends up in git.
-- `plane.rs`: the Plane.so REST calls the issues panel needs (sync, set state, set labels, set dates, create, comments, asset upload). The token is read from `~/.pi/agent/secrets/plane.json` on the project's host.
-- `github.rs`: the GitHub Issues calls, through `gh` on the project's host (sync, set state, labels, create, comments). No token: gh uses the host's login.
-- `remote.rs`: the shared non-interactive ssh command builder used by `dirs.rs`, `envs.rs` and `devfs.rs`.
-- `pty.rs`: PTY sessions (spawn, output channel, write, resize, kill) and remote session cleanup.
-- `spawn.rs`: builds the program and arguments for local and ssh tabs, including the shpool and tmux fallback. Contains the unit tests and the ignored SSH end-to-end test.
-- `store.rs`: loads and atomically saves `state.json`.
-- `tour.rs`: `tour_folder` writes the tour's sample files (from `src-tauri/tour/`) into the app config directory and makes it a git repo with one commit.
+A module with two or more files is a folder (`name/mod.rs` and its parts); a single-file module stays `name.rs`.
+
+- `main.rs`: binary entry point. Hides the console window in Windows release builds, and runs the terminal host (`terminal/ptyd.rs`) when started with `--pty-daemon`.
+- `lib.rs`: Tauri setup. The `mod` lines, the tray, and the `invoke_handler` that registers every command.
+- `shared/`: what several modules use.
+  - `spawn.rs`: builds the program and arguments for local and ssh tabs, including the shpool and tmux fallback. Contains the unit tests and the ignored SSH end-to-end test.
+  - `remote.rs`: the shared non-interactive ssh command builder.
+  - `envssh.rs`: each Environment's ssh options and the PIN lock, applied to every ssh call.
+  - `fs.rs`: the Editor's file commands (list, read, write, rename, delete), local or over ssh.
+  - `devfs.rs`: `dev_read` / `dev_write` for a project's `.dev/` folder, local or over ssh, with an atomic write. The first write into a `.dev/` adds a `.gitignore` of `*` there, as pi-todos does, so the folder never ends up in git.
+  - `store.rs`: loads and atomically saves `state.json`.
+  - `tunnel.rs`: ssh tunnels, for the Database Window, Docker and Remote Tunnels.
+- `terminal/`: `pty.rs`, PTY sessions (spawn, output channel, write, resize, kill) and remote session cleanup; `ptyd.rs`, the terminal host that owns the PTYs.
+- `agents/`: `agent_setup.rs` (installing Commands), `agent_windows.rs` (the MCP endpoint), `resume.rs` (reopening a conversation).
+- `browser/`: the browser panes (`mod.rs`), with DevTools and the console (`debug.rs`), the Browser keys (`keys.rs`), screenshots (`shot.rs`), Linux's GtkOverlay (`gtk.rs`), downloads, macOS passwords, Select element (`pick.js`) and Remote Tunnels (`forward.rs`).
+- `git/`: the git window's commands (`mod.rs`); `folders.rs`, worktrees for a folder that isn't a repo (the repos nested in it, copying it, what changed in the copy, and copying that back, local or over ssh); `ignored.rs`, the ignored files New worktree can copy.
+- `issues/`: `plane.rs`, the Plane.so REST calls the issues panel needs (sync, set state, set labels, set dates, create, comments, asset upload; the token is read from `~/.pi/agent/secrets/plane.json` on the project's host); `github.rs`, the GitHub Issues calls, through `gh` on the project's host (no token: gh uses the host's login).
+- `environments/`: `envs.rs`, `ssh_hosts` (the `Host` aliases in `~/.ssh/config`) and `scan_logos` (logo files in a project folder, as data URLs); `dirs.rs`, folder listing for the project picker (marking git repositories, listing `.code-workspace` files); `newfolder.rs`, the Open project dialog's New folder and Clone. All local or over ssh.
+- `phone/`: Remote Control's server (`mod.rs`; the page itself is in `src-tauri/phone/`) and Web Push (`push.rs`).
+- `appearance/`: `bg.rs` (background and icon images and uploaded sounds, stored as data URL files next to `state.json`), `fonts.rs`, `syssounds.rs`.
+- `db/`: the Database Window's drivers.
+- Single files: `docker.rs`, `sbx.rs`, `monitor.rs`, `news.rs`, `media.rs`, `leftovers.rs`, `grammars.rs`, `usage.rs`, `cli.rs`, `mdpdf.rs` (Export PDF of a Markdown file), `altspace.rs` (Windows only), and `tour.rs`: `tour_folder` writes the tour's sample files (from `src-tauri/tour/`) into the app config directory and makes it a git repo with one commit.

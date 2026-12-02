@@ -1,0 +1,172 @@
+/* Workflow window. See WorkflowPanel.tsx; the look comes from design/workflow-nodes.html (graph, variable menu A). */
+
+.mark.workflow { color: var(--p-plum); }
+
+.wf-root { flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: 12.5px; outline: none;
+  --wf-sh: var(--p-ocean); --wf-ai: var(--violet); --wf-you: var(--p-marigold); --wf-wt: var(--p-moss); --wf-in: var(--accent); }
+.wf-wrap { flex-wrap: wrap; }
+.wf-grow { flex: 1; min-width: 0; }
+.wf-dim { color: var(--muted); }
+.wf-row { display: flex; gap: 6px; align-items: center; }
+.wf-row + .wf-row { margin-top: 5px; }
+.wf-p { margin: 10px 0 0; font-size: 12px; }
+.wf-pad { padding: 8px; }
+
+/* header */
+.wf-ph { height: 32px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; overflow: hidden; font-size: 12px; }
+.wf-ib { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; flex: none; background: var(--bg); }
+.wf-ib:hover { color: var(--text); background: var(--hover); }
+.wf-ib.wf-danger { color: var(--bad); border-color: var(--bad); }
+.wf-which { width: auto; max-width: 180px; }
+.wf-name { width: 150px; min-width: 0; font-weight: 600; background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 1px 5px; color: var(--text); font-size: 12px; }
+.wf-name:hover, .wf-name:focus { border-color: var(--line); background: var(--bg); outline: none; }
+.wf-ib.wf-go { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+.wf-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); flex: none; }
+.wf-seg button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; color: var(--muted); font-size: 12px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.wf-seg button + button { border-left: 1px solid var(--line); }
+.wf-seg button:hover { color: var(--text); }
+.wf-seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); font-weight: 600; }
+.wf-ib:disabled { opacity: .5; cursor: default; background: var(--bg); color: var(--muted); }
+.wf-ib[aria-expanded="true"] { color: var(--text); background: var(--hover); }
+.wf-from { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.wf-tpls { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.wf-problems { display: inline-flex; align-items: center; gap: 4px; color: var(--bad); font-size: 11.5px; cursor: default; }
+
+/* body */
+.wf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; }
+@container (max-width: 640px) { .wf-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
+.wf-root { container-type: inline-size; }
+.wf-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; color: var(--muted); text-align: center; height: 100%; }
+.wf-empty p { margin: 0; max-width: 360px; }
+
+/* graph */
+.wf-graph { position: relative; overflow: auto; min-height: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--muted) 28%, transparent) 1px, transparent 1px) 0 0 / 16px 16px, var(--bg); }
+.wf-canvas { position: relative; margin: 0 auto; }
+.wf-edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.wf-edges path { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.wf-edges polygon { fill: var(--muted); }
+.wf-edges .fail path { stroke: var(--bad); stroke-dasharray: 4 3; }
+.wf-edges .fail polygon { fill: var(--bad); }
+.wf-edges text { font: 10px var(--mono); fill: var(--bad); }
+.wf-node { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 1px; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 7px; padding: 4px 9px; text-align: left; box-shadow: 0 1px 2px var(--shadow); }
+.wf-node:hover { border-color: color-mix(in srgb, var(--c) 50%, var(--line)); border-left-color: var(--c); }
+.wf-node.sh { --c: var(--wf-sh); } .wf-node.ai { --c: var(--wf-ai); } .wf-node.you { --c: var(--wf-you); } .wf-node.wt { --c: var(--wf-wt); }
+.wf-inwt { display: inline-flex; color: var(--wf-wt); }
+/* a run's state on its nodes */
+.wf-node.wf-r-running { border-color: var(--accent); }
+.wf-node.wf-r-waiting { border-color: var(--wf-you); background: color-mix(in srgb, var(--wf-you) 10%, var(--bg)); }
+.wf-node.wf-r-passed { background: color-mix(in srgb, var(--ok) 8%, var(--bg)); }
+.wf-node.wf-r-failed { border-color: color-mix(in srgb, var(--bad) 60%, var(--line)); }
+.wf-ri-running { color: var(--accent); } .wf-ri-waiting { color: var(--wf-you); } .wf-ri-passed { color: var(--ok); } .wf-ri-failed { color: var(--bad); }
+@media (prefers-reduced-motion: no-preference) {
+  .wf-ri-running, .wf-spin { animation: wf-spin 1.2s linear infinite; }
+  @keyframes wf-spin { to { rotate: 1turn; } }
+}
+.wf-node.wf-on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wf-node.wf-bad { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); border-left-color: var(--c); }
+.wf-nt { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; font-size: 12px; }
+.wf-nt > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-nk { display: inline-flex; align-items: center; gap: 3px; font: 10.5px var(--mono); font-weight: 400; color: var(--c); flex: none; }
+.wf-nk .lucide { width: 12px; height: 12px; }
+.wf-nk .wf-badicon { color: var(--bad); }
+.wf-nd { font: 11px/1.4 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* inspector */
+.wf-inspector { border-left: 1px solid var(--line); background: var(--panel); padding: 10px 12px 16px; font-size: 12px; overflow: auto; min-height: 0; }
+@container (max-width: 640px) { .wf-inspector { border-left: 0; border-top: 1px solid var(--line); } }
+.wf-ihead { display: flex; align-items: center; gap: 8px; }
+.wf-iname { flex: 1; min-width: 0; font-weight: 600; background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 2px 5px; color: var(--text); font-size: 12.5px; }
+.wf-iname:hover, .wf-iname:focus { border-color: var(--line); background: var(--bg); outline: none; }
+.wf-kind { display: inline-flex; align-items: center; gap: 4px; font: 11px var(--mono); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; white-space: nowrap; flex: none; }
+.wf-kind.sh { color: var(--wf-sh); } .wf-kind.ai { color: var(--wf-ai); } .wf-kind.you { color: var(--wf-you); } .wf-kind.wt { color: var(--wf-wt); }
+.wf-sec { margin-top: 12px; }
+.wf-lbl { display: flex; align-items: center; justify-content: space-between; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
+.wf-pick { appearance: none; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237d828f' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 6px center;
+  border: 1px solid var(--line); border-radius: 5px; padding: 3px 22px 3px 7px; font-size: 12px; color: var(--text); min-width: 0; }
+.wf-pick:focus-visible, .wf-ce:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.wf-ce { min-height: 30px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; font: 12px/1.7 var(--mono); white-space: pre-wrap; word-break: break-word; color: var(--text); }
+.wf-ce.wf-tall { min-height: 96px; }
+.wf-chip { display: inline-flex; align-items: center; gap: 3px; font: 11px/1.4 var(--mono); padding: 0 5px 0 4px; margin: 0 1px; border-radius: 4px; vertical-align: 1px; white-space: nowrap; user-select: all;
+  --c: var(--accent); color: var(--c); background: color-mix(in srgb, var(--c) 13%, var(--bg)); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+.wf-chip svg { width: 11px; height: 11px; flex: none; }
+.wf-chip b { font-weight: 600; }
+.wf-chip.sh { --c: var(--wf-sh); } .wf-chip.ai { --c: var(--wf-ai); } .wf-chip.you { --c: var(--wf-you); } .wf-chip.wt { --c: var(--wf-wt); } .wf-chip.in { --c: var(--wf-in); }
+.wf-chip.bad { --c: var(--bad); text-decoration: wavy underline; }
+.wf-addvar { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); font-size: 11px; text-transform: none; letter-spacing: 0; }
+.wf-addvar:hover { text-decoration: underline; }
+.wf-ibtn { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--muted); flex: none; }
+.wf-ibtn:hover { background: var(--hover); color: var(--text); }
+.wf-addrow { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; margin-top: 6px; }
+.wf-addrow:hover { color: var(--text); }
+.wf-gives { display: flex; flex-wrap: wrap; gap: 3px; }
+.wf-plist { margin: 0; padding-left: 16px; }
+.wf-plist li { margin: 2px 0; }
+.wf-plist.wf-bad, .wf-plist button { color: var(--bad); text-align: left; }
+.wf-plist button:hover { text-decoration: underline; }
+
+/* Menus (New, Variable): popovers in the top layer, tethered to the button that opened them by CSS
+   anchor positioning (the opener is the implicit anchor), flipping at the window's edges. */
+.wf-menu { padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text);
+  box-shadow: 0 8px 24px var(--shadow); min-width: 190px; max-height: 340px; overflow: auto; font-size: 12px; }
+.wf-varmenu { width: 270px; }
+@supports (position-area: block-end) {
+  .wf-menu { inset: auto; margin: 4px 0 0; position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+  .wf-menu:not(.wf-varmenu) { position-area: block-end span-inline-end; }
+}
+/* Without anchor positioning, the Variable menu is placed from script; the New menu keeps the centred default. */
+@supports not (position-area: block-end) {
+  .wf-varmenu { position: fixed; inset: auto; margin: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wf-menu { opacity: 0; transition: opacity .12s, display .12s, overlay .12s; transition-behavior: allow-discrete; }
+  .wf-menu:popover-open { opacity: 1; transition-duration: .08s; @starting-style { opacity: 0; } }
+}
+.wf-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.wf-gh { display: flex; align-items: center; gap: 5px; padding: 6px 7px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.wf-menu button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 4px 7px; border-radius: 5px; text-align: left; color: var(--text); }
+.wf-menu button:hover { background: var(--hover); }
+.wf-menu button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
+.wf-menu code { font: 11.5px var(--mono); }
+.wf-menu small { margin-left: auto; color: var(--muted); font-size: 11px; }
+
+/* Selects: the browser's own picker, themed like the rest where it lets the page style it. */
+@supports (appearance: base-select) {
+  .wf-pick, .wf-pick::picker(select) { appearance: base-select; }
+  .wf-pick { background-image: none; padding-right: 7px; }
+  .wf-pick::picker-icon { color: var(--muted); }
+  .wf-pick::picker(select) { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); padding: 4px; box-shadow: 0 8px 24px var(--shadow); }
+  .wf-pick option { padding: 3px 7px; border-radius: 5px; font-size: 12px; }
+  .wf-pick option:hover, .wf-pick option:focus-visible { background: var(--hover); }
+  .wf-pick option::checkmark { color: var(--accent); }
+  .wf-pick optgroup { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 3px 0; }
+}
+
+/* the run card, at the top of the inspector */
+.wf-run { border: 1px solid var(--line); border-left: 3px solid var(--rc, var(--accent)); border-radius: 7px; padding: 8px 9px; margin-bottom: 10px; background: var(--bg); }
+.wf-run-waiting { --rc: var(--wf-you); } .wf-run-done { --rc: var(--ok); } .wf-run-failed, .wf-run-stopped { --rc: var(--bad); }
+.wf-run-head { display: flex; align-items: center; gap: 6px; }
+.wf-run-head > .lucide:first-child { color: var(--rc, var(--accent)); }
+.wf-run-line { margin: 4px 0 0; }
+.wf-ask { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.wf-ask p { margin: 0; white-space: pre-wrap; font-weight: 600; }
+.wf-ask textarea { resize: vertical; font-family: inherit; field-sizing: content; min-height: 44px; max-height: 160px; }
+.wf-run .wf-row { margin-top: 8px; }
+.wf-log { list-style: none; margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.wf-log li { display: flex; align-items: center; gap: 5px; color: var(--ok); }
+.wf-log li.wf-bad { color: var(--bad); }
+.wf-log li b { color: var(--text); font-weight: 600; }
+.wf-log li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Run on issue: a modal (Modal.tsx) over the app */
+.wf-dlg { width: min(520px, calc(100% - 32px)); max-height: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 30px 80px -20px var(--shadow); font-size: 12.5px; }
+.wf-dlg header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.wf-dlg header span { display: inline-flex; align-items: center; gap: 6px; }
+.wf-search { margin: 10px 12px 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 12.5px; }
+.wf-search:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.wf-issues { list-style: none; margin: 0; padding: 4px 6px 8px; overflow: auto; min-height: 0; }
+.wf-issues button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 5px; text-align: left; color: var(--text); }
+.wf-issues button:hover, .wf-issues button:focus-visible { background: var(--hover); outline: none; }
+.wf-issues b { font: 11.5px var(--mono); color: var(--accent); flex: none; }
+.wf-issues span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
