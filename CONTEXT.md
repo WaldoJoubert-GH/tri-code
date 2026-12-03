@@ -47,7 +47,7 @@ _Avoid_: State picker, status menu.
 A person an issue is assigned to: a Plane member (the user id on the issue, named from `plane-members.json`) or a GitHub login, which is its own name (the repo's assignable logins, from `github-members.json`). A Local Issue has none. Shown as avatars on the row; the New Issue modal picks them from the Source's members.
 
 **Label**:
-A workspace-scoped Plane label: an id, a name and a colour. Cached in `plane-labels.json`, carried on an Issue as label ids. `l` opens a multi-select dropdown; each toggle PATCHes Plane and keeps the dropdown open.
+A workspace-scoped Plane label: an id, a name and a colour. Cached in `plane-labels.json`, carried on an Issue as label ids. `l` opens a multi-select dropdown with a search; each toggle PATCHes Plane and keeps the dropdown open. The New Issue modal picks Labels (its Tags) through the same search. Chosen from design/issue-tag-picker.html (variant B).
 
 **Comment**:
 A Plane work item comment: an author, a timestamp, `comment_html` and its images. Cached in `plane/comments/<issue>.json`. Images are uploaded as Plane assets and referenced from the `comment_html`; reading them needs the token, so they are inlined as `data:` URLs for the panel.

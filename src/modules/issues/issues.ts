@@ -230,6 +230,15 @@ export function labelsFor(state: DevState | undefined, source: Source): PlaneLab
   return [];
 }
 
+/** The Labels whose name has `query` in it, the ones that start with it first; otherwise in the Source's order. */
+export function searchLabels(labels: PlaneLabel[], query: string): PlaneLabel[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return labels;
+  const hits = labels.filter((l) => l.name.toLowerCase().includes(q));
+  const starts = (l: PlaneLabel) => l.name.toLowerCase().startsWith(q);
+  return [...hits.filter(starts), ...hits.filter((l) => !starts(l))];
+}
+
 export function labelOf(state: DevState | undefined, source: Source, id: string): PlaneLabel | undefined {
   return labelsFor(state, source).find((l) => l.id === id);
 }
