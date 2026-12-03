@@ -2,6 +2,10 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## Unreleased
+
+- The New Issue and Edit forms fit their window however many labels Plane or GitHub has: the body scrolls and the buttons stay in sight. Tags are now picked through a search, and an issue's Labels dropdown has the same search. ([#53](https://github.com/WaldoJoubert-GH/tri-code/issues/53))
+
 ## 0.2.1 — 2026-12-02
 
 - The Workflows Window (`Alt+R`) runs a project's Workflows: graphs of Shell, Agent, You and Worktree Nodes joined by next and on-fail arrows. A Run starts by hand or from an issue, a Node's results fill in the text of later ones, and a You Node waits for you to approve or request changes. A Workflow starts blank or from a Workflow Template. The Debug drawer keeps each Try with its output and hints, retries from a Node, tests one Node, and checks for missing programs and agent setup. Runs last only while tri-code is open. ([#93](https://github.com/WaldoJoubert-GH/tri-code/pull/93))

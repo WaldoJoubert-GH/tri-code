@@ -26,6 +26,7 @@ import { type Grip, type Span, daysLate, dragged, isoOf, rangeOf, spanOf, todayD
 import { Key } from "../../shared/keys/Keys";
 import { isEnter } from "../../shared/ui/enterkey";
 import { issueInput, useRunOnIssue } from "../workflows";
+import { LabelMenu, LabelPicker } from "./LabelPicker";
 
 // ── small presentational pieces ─────────────────────────────────────
 
@@ -68,8 +69,8 @@ function LabelChip(props: { label?: PlaneLabel }): JSX.Element {
 
 /** A popup under (or above) another element. A press anywhere outside it (other than on its
  *  anchor, which reopens it) closes it. */
-function Dropdown(props: { anchor: () => Element | null | undefined; onClose: () => void; children: JSX.Element }): JSX.Element {
-  return <Popover class="idrop" anchor={props.anchor} side="below" gap={4} onClose={props.onClose}>{props.children}</Popover>;
+function Dropdown(props: { class?: string; anchor: () => Element | null | undefined; onClose: () => void; children: JSX.Element }): JSX.Element {
+  return <Popover class={`idrop ${props.class ?? ""}`} anchor={props.anchor} side="below" gap={4} onClose={props.onClose}>{props.children}</Popover>;
 }
 
 // ── the panel ───────────────────────────────────────────────────────
@@ -95,7 +96,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
   /** The Sources form is open over a connected panel (the ⚙ button). */
   const [editing, setEditing] = createSignal(false);
   const [drop, setDrop] = createSignal<number | null>(null);
-  const [ldrop, setLdrop] = createSignal<number | null>(null);
+  const [ldrop, setLdrop] = createSignal(false);
   const [light, setLight] = createSignal<{ c: number; i: number } | null>(null);
   const [over, setOver] = createSignal(false);
   const [zoom, setZoom] = createSignal<Zoom>("week");
@@ -129,7 +130,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
   const sources = () => sourcesOf(state()?.config);
   const statusLabel = () => statusStopsOf(state()).find((s) => s.value === status())?.label ?? "Open";
   const anchor = () => (drop() !== null ? rootEl.querySelector(view() === "detail" ? ".pillbtn" : ".irow.sel .pill, .tlrow.sel .pill") : null);
-  const labelAnchor = () => (ldrop() !== null ? rootEl.querySelector(".lblbtn") : null);
+  const labelAnchor = () => (ldrop() ? rootEl.querySelector(".lblbtn") : null);
 
   // Keep the list cursor on a visible row; a drilled-in issue stays open.
   createEffect(() => {
@@ -139,7 +140,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
 
   // A sync in pi-todos or dev-hub should show up: re-read `.dev/` when focused.
   createEffect(on(() => props.focused, (f) => {
-    if (!f) { setDrop(null); setLdrop(null); setFmenu(null); setJump(null); }
+    if (!f) { setDrop(null); setLdrop(false); setFmenu(null); setJump(null); }
     if (!f || untrack(() => state()?.loading)) return;
     loadDev(props.project).then(() => {
       if (!syncedOnce && state()?.connected && !editing()) {
@@ -171,7 +172,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
     setSel(issueId);
     setView("detail");
     setDrop(null);
-    setLdrop(null);
+    setLdrop(false);
     setLight(null);
     setJump(null);
     setFmenu(null);
@@ -212,7 +213,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
     if (issueKey(issue) === sel()) return void flash(n > 0 ? "last issue" : "first issue");
     setSel(issueKey(issue));
     setLight(null);
-    setLdrop(null);
+    setLdrop(false);
     if (view() === "detail") ensureComments(props.project, issue).catch(() => {});
   }
 
@@ -294,13 +295,9 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
       else if (k === "Escape" || k === "d") setDrop(null);
       return true;
     }
-    if (ldrop() !== null) {
-      const issue = selectedTracked();
-      const labels = dropLabels();
-      if (k === "ArrowDown" || k === "j") setLdrop(((ldrop() ?? 0) + 1) % labels.length);
-      else if (k === "ArrowUp" || k === "k") setLdrop(((ldrop() ?? 0) + labels.length - 1) % labels.length);
-      else if ((k === "Enter" || k === " ") && issue && labels[ldrop()!]) void toggleLabel(props.project, issue, labels[ldrop()!].id);
-      else if (k === "Escape" || k === "l") setLdrop(null);
+    // the Labels dropdown's search box has the focus and takes its own keys
+    if (ldrop()) {
+      if (k === "Escape") setLdrop(false);
       return true;
     }
     if (light()) {
@@ -360,15 +357,16 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
     const issue = selectedTracked();
     if (!issue) return void flash("Sentry issues are edited in Sentry");
     setDrop(null);
-    setLdrop(null);
+    setLdrop(false);
     setEditingIssue(issue);
   }
 
   function openLabels() {
+    if (ldrop()) return void setLdrop(false);
     const issue = selectedTracked();
     if (!issue || issue.source === "local") return void flash("labels are for Plane and GitHub issues");
     if (!dropLabels().length) return void flash(`no labels in ${SOURCE_NAMES[issue.source]} yet`);
-    setLdrop(0);
+    setLdrop(true);
   }
 
   function onFile(e: Event) {
@@ -448,7 +446,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
           <button class="nbtn" title="New Issue (n)" onClick={() => { setView("list"); setCreating(true); }}>
             <Icon name="plus" size={13} />New
           </button>
-          <button class="ib" title="Issue sources: Plane, GitHub, Local" onClick={() => { setDrop(null); setLdrop(null); setEditing(true); }}>
+          <button class="ib" title="Issue sources: Plane, GitHub, Local" onClick={() => { setDrop(null); setLdrop(false); setEditing(true); }}>
             <Icon name="settings" />
           </button>
         </div>
@@ -657,28 +655,16 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
               </Dropdown>
             )}
           </Show>
-          <Show when={ldrop() !== null ? selectedTracked() : undefined}>
+          <Show when={ldrop() ? selectedTracked() : undefined}>
             {(issue) => (
-              <Dropdown anchor={labelAnchor} onClose={() => setLdrop(null)}>
-                <div class="ttl">{slugOf(state(), issue())} labels</div>
-                <For each={dropLabels()}>
-                  {(l, k) => {
-                    const on = () => issueLabels(state(), issue()).includes(l.id);
-                    return (
-                      <button
-                        data-label={l.id}
-                        class={k() === ldrop() ? "hi" : ""}
-                        role="option"
-                        aria-selected={on()}
-                        onClick={() => void toggleLabel(props.project, issue(), l.id)}
-                      >
-                        <LabelChip label={l} />
-                        <span class="cur">{on() ? <Icon name="check" size={13} /> : ""}</span>
-                      </button>
-                    );
-                  }}
-                </For>
-                <div class="lfoot"><Key k="Enter" /> toggles · <Key k="Esc" /> closes</div>
+              <Dropdown class="ldrop" anchor={labelAnchor} onClose={() => setLdrop(false)}>
+                <LabelMenu
+                  title={`${slugOf(state(), issue())} labels`}
+                  pool={dropLabels()}
+                  chosen={issueLabels(state(), issue())}
+                  onToggle={(id) => void toggleLabel(props.project, issue(), id)}
+                  onClose={() => { setLdrop(false); rootEl.querySelector<HTMLElement>(".lblbtn")?.focus(); }}
+                />
               </Dropdown>
             )}
           </Show>
@@ -830,15 +816,10 @@ function IssueModal(props: {
             <span>Tags</span>
             <Show when={dest() !== "local"} fallback={<div class="fnote">Local issues have no tags.</div>}>
               <Show when={labelPool().length} fallback={<div class="fnote">No labels in {SOURCE_NAMES[dest()]} yet.</div>}>
-                <div class="chips">
-                  <For each={labelPool()}>
-                    {(l) => (
-                      <button type="button" class="tchip" aria-pressed={tags().includes(l.id)} onClick={() => toggleIn(tags, setTags, l.id)}>
-                        <LabelChip label={l} />
-                      </button>
-                    )}
-                  </For>
-                </div>
+                {/* keyed: another Source starts with an empty search */}
+                <Show when={dest()} keyed>
+                  {(_) => <LabelPicker pool={labelPool()} chosen={tags()} onToggle={(id) => toggleIn(tags, setTags, id)} />}
+                </Show>
               </Show>
             </Show>
           </div>

@@ -556,8 +556,7 @@
 .dlabels .lb { height: 19px; font-size: 11px; color: var(--text); }
 .lblbtn { height: 19px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 10px; font-size: 11px; color: var(--muted); }
 .lblbtn:hover, .lblbtn[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
-.ldrop .lb { color: var(--text); }
-.ldrop .lfoot { padding: 6px 6px 2px; font-size: 10.5px; color: var(--muted); }
+.ldrop .lfoot { flex: none; padding: 6px 6px 2px; font-size: 10.5px; color: var(--muted); }
 .irow.closed .tt { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .irow .pill { justify-self: start; }
 .idate { font: 11px var(--mono); color: var(--muted); white-space: nowrap; text-align: right; }
@@ -721,6 +720,31 @@ body.tl-sizing, body.tl-sizing * { cursor: ew-resize !important; }
 .iss .idrop .lucide, .iss .fbtn .lucide, .iss .ib .lucide, .iss .nbtn .lucide { flex: none; }
 .idrop .cur { display: inline-flex; align-items: center; gap: 6px; }
 .idrop .cur .lucide { color: var(--accent); }
+/* Labels, picked by search (LabelPicker.tsx): the Tags field's dropdown and the issue's own. Only the list
+   scrolls. At 40vh there is always room above or below the Tags field, so the dropdown never covers it. */
+.idrop.ldrop { display: flex; flex-direction: column; max-height: min(420px, calc(100vh - 16px)); overflow: hidden; }
+.lpick .idrop.ldrop { max-height: min(240px, 40vh); padding: 3px; }
+.llist { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.lopt { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 2px 6px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+.lopt:hover { background: var(--hover); }
+.lopt.hi { background: var(--hover); box-shadow: inset 0 0 0 1px var(--accent); }
+.lopt span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lopt .lucide { flex: none; color: var(--accent); }
+.lopt i, .ltok i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--lc); }
+.lpick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.lpick .jfield { padding: 0; }
+.lpick .jfield > .lucide { left: 8px; top: 50%; transform: translateY(-50%); }
+.lpick .jfield input { padding-block: 5px; }
+.lpicked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ltok {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 22px; padding: 0 3px 0 8px;
+  border: 1px solid var(--line); border-radius: 11px; background: var(--bg); font-size: 11px;
+}
+.ltok b { min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ltok button { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: var(--muted); }
+.ltok button:hover { background: var(--hover); color: var(--text); }
+.lmore { height: 22px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 11px; font-size: 11px; color: var(--muted); }
+.lmore:hover { border-color: var(--accent); color: var(--text); }
 /* Jump to issue: the search dropdown (list search box, or the detail crumb) */
 .idrop.jump { width: min(340px, calc(100% - 8px)); padding: 4px; }
 .jfield { position: relative; padding: 2px 2px 4px; }
@@ -741,21 +765,23 @@ body.tl-sizing, body.tl-sizing * { cursor: ew-resize !important; }
 .jitem .pill { font-size: 10px; line-height: 15px; }
 .jempty { padding: 8px 6px; font-size: 12px; color: var(--muted); }
 .jfoot { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 6px 1px; border-top: 1px solid var(--line); font-size: 10.5px; color: var(--muted); }
-/* New Issue modal: over the panel, title / description / tags / assignees */
+/* New Issue modal: over the panel, title / description / tags / assignees. It is as tall as the window allows;
+   past that the body scrolls, so the buttons stay in sight. */
 .mback {
-  position: absolute; inset: 0; z-index: 20; display: grid; place-items: start center; padding-top: 48px;
+  position: absolute; inset: 0; z-index: 20; display: grid; place-items: start center; grid-template-rows: minmax(0, 1fr); padding: 48px 0 12px;
   background: color-mix(in srgb, #000 30%, transparent);
 }
 .modal {
+  display: flex; flex-direction: column; max-height: 100%;
   width: min(460px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   box-shadow: 0 24px 60px -12px var(--shadow);
 }
-.mhead { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.mhead { flex: none; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
 .mhead .grow { flex: 1; }
-.mbody { display: grid; gap: 12px; padding: 12px 14px 14px; }
+.mbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 14px 14px; }
 .mfoot { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--bg); border-radius: 0 0 8px 8px; }
 .mfoot .grow { flex: 1; font-size: 11px; color: var(--muted); }
-.fld { display: grid; gap: 4px; min-width: 0; }
+.fld { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .fld > span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .finput {
   width: 100%; padding: 5px 8px; font: 13px/1.4 var(--ui); color: var(--text); background: var(--bg);
@@ -764,8 +790,6 @@ body.tl-sizing, body.tl-sizing * { cursor: ew-resize !important; }
 .finput:focus { border-color: var(--accent); }
 textarea.finput { resize: vertical; min-height: 74px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.tchip { display: inline-flex; border-radius: 10px; opacity: .45; }
-.tchip[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 1px var(--accent); }
 .pchip {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 2px; border: 1px solid var(--line); border-radius: 14px; font-size: 12px;
 }

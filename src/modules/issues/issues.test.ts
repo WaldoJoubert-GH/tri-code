@@ -2,7 +2,7 @@
 // the created-date sort, and how assignees resolve to names (src/modules/issues/issues.ts).
 
 import { describe, expect, test } from "bun:test";
-import { type DevState, type GithubIssue, type UnifiedIssue, assigneesOf, editOf, searchIssues, shownIssues, statusStopsOf } from "./issues";
+import { type DevState, type GithubIssue, type UnifiedIssue, assigneesOf, editOf, searchIssues, searchLabels, shownIssues, statusStopsOf } from "./issues";
 
 const states = [
   { id: "t", name: "Todo", color: "#fde047", group: "unstarted" },
@@ -89,6 +89,24 @@ describe("searchIssues", () => {
 
   test("an empty query lists the newest issues", () => {
     expect(searchIssues(state(issues), "")[0].title).toBe("New in progress");
+  });
+});
+
+describe("searchLabels", () => {
+  const labels = ["debug", "Bug", "docs", "bug: api"].map((name) => ({ id: name, name, color: "#888888" }));
+  const names = (q: string) => searchLabels(labels, q).map((l) => l.name);
+
+  test("an empty or blank query keeps every Label, in order", () => {
+    expect(names("")).toEqual(["debug", "Bug", "docs", "bug: api"]);
+    expect(names("  ")).toHaveLength(4);
+  });
+
+  test("any case matches; names starting with the query come first", () => {
+    expect(names(" BUG ")).toEqual(["Bug", "bug: api", "debug"]);
+  });
+
+  test("no match is an empty list", () => {
+    expect(names("zzz")).toEqual([]);
   });
 });
 
