@@ -407,7 +407,7 @@ A Rust file is already a module, so a single-file module keeps its `name.rs`; a 
 | `shared/` | `spawn.rs`, `remote.rs`, `envssh.rs`, `store.rs`, `devfs.rs` (Dev Directory client), `fs.rs`, `tunnel.rs` (from `db/tunnel.rs`: Docker and Remote Tunnels use it too) |
 | `browser/` | `mod.rs` (was `browser.rs`), `debug.rs`, `keys.rs`, `shot.rs`, `gtk.rs`, `downloads.rs`, `passwords.rs`, `passwords.js`, `pick.js`, `forward.rs` (Remote Tunnels) |
 | `terminal/` | `pty.rs`, `ptyd.rs` (stays `pub`: `main.rs` runs it) |
-| `agents/` | `agent_setup.rs`, `agent_windows.rs` (the MCP endpoint), `resume.rs` |
+| `agents/` | `agent_setup.rs`, `agent_windows.rs` (the endpoint), `mcp.rs` (the MCP server), `bridge.rs`, `resume.rs` |
 | `git/` | `mod.rs` (was `git.rs`, 1386 lines; split worktree commands into `worktree.rs`), `folders.rs` (Folder Copy), `ignored.rs` |
 | `issues/` | `plane.rs`, `github.rs` (GitHub Issues) |
 | `db/` | as before, minus `tunnel.rs` |

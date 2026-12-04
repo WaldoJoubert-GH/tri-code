@@ -17,22 +17,17 @@ export function SetupBanner() {
     <Show when={pending().length > 0}>
       <div class="setup-banner" role="region" aria-label="Agent windows setup">
         <p>
-          <b>Agents here can't open windows yet.</b> Add the tri-code server to {names()} so an agent can open a dev server, read it and wait for it to start. It only sees this project's windows.
+          <b>{names()} can't open windows yet.</b> Add the tri-code server to {names()} so it can open a dev server, read it and wait for it to start. It only sees this project's windows.
         </p>
-        <Show
-          when={setupStatus()?.node}
-          fallback={<p class="sb-warn">Node isn't on PATH, so the server can't run. Install Node, then reopen the project.</p>}
-        >
-          <div class="sb-acts">
-            <For each={pending()}>
-              {(k) => (
-                <button class="sb-btn primary" disabled={!!setupBusy()} onClick={() => void installAgent(k)}>
-                  {setupBusy() === k ? "Installing…" : `Install for ${AGENT_NAMES[k]}`}
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
+        <div class="sb-acts">
+          <For each={pending()}>
+            {(k) => (
+              <button class="sb-btn primary" disabled={!!setupBusy()} onClick={() => void installAgent(k)}>
+                {setupBusy() === k ? "Installing…" : `Install for ${AGENT_NAMES[k]}`}
+              </button>
+            )}
+          </For>
+        </div>
         <div class="sb-acts">
           <button class="sb-btn" onClick={() => notNow(pending())}>Not now</button>
           <button class="sb-btn quiet" onClick={() => pending().forEach(neverAsk)}>Don't ask again</button>

@@ -1,27 +1,33 @@
 # Agent windows: the tri-code MCP server
 
-`tri-code.mjs` lets an agent in a tri-code terminal open, read, type into, wait on and close the
-terminal windows of its own project or worktree. It has no dependencies; it needs Node, which
-Claude Code already runs on.
+tri-code's own MCP server lets an agent in a tri-code terminal open, read, type into, wait on and close
+the terminal windows of its own project or worktree. It is part of the app (`src-tauri/src/agents/mcp.rs`)
+and needs nothing else installed.
 
 ## Set up
 
-Open a project and tri-code offers to install it for each agent it finds on this machine (Claude,
-pi). Settings › Agents shows the state and can install, update the path, or remove it. The answer
-is remembered, so the question is asked once.
+**Claude** needs none: a `claude` that tri-code starts is connected as it starts (`--mcp-config`), unless
+Settings › Agents › Connect Claude automatically is off.
 
-By hand, the same registration is:
+**pi**, and a `claude` typed in a shell, need the server in their own config. tri-code offers it for pi
+when a project opens; Settings › Agents installs, updates or removes it for either. By hand, with the
+path from Settings' install (on Windows `%LOCALAPPDATA%\dev.tricode.app\agent\tri-code-agent.exe`,
+elsewhere tri-code's own executable):
 
 ```sh
-claude mcp add --scope user tri-code -- node "<path to this repo>/mcp/tri-code.mjs"
-pi mcp add tri-code --exposure direct -- node "<path to this repo>/mcp/tri-code.mjs"
+claude mcp add --scope user tri-code -- "<path>" --mcp
+pi mcp add tri-code --exposure direct -- "<path>" --mcp
 ```
 
-`--exposure direct` makes pi show the nine tools to the agent directly (its default, `codemode`,
-hides them behind code mode). The agent gets them as `mcp__tri-code__open_window`, `list_windows`,
-`status`, `read`, `send`, `wait_for`, `close_window`, `create_worktree` and `workflow_return`. They only work from a terminal that
-tri-code started: the terminal carries its own token, which names its project.
+`--mcp` passes messages between the agent and the running app, whose port can change. Outside a tri-code
+terminal it is a server with no tools. An old set-up that ran the Node script is moved over when the
+installed app starts.
 
+The agent gets the tools as `mcp__tri-code__open_window`, `list_windows`, `status`, `read`, `send`,
+`wait_for`, `close_window`, `create_worktree` (in a git repo) and `workflow_return`. `--exposure direct`
+shows them to pi directly, not behind its code mode. They only work from a terminal that tri-code
+started: it carries its own token, which names its project. As it connects, the agent is told its
+project and the Commands it may open; it reads that once, so later changes show in `open_window`'s errors.
 ## What an agent can do
 
 - **Open** only the project's Commands with **Agent** switched on in the Commands window (the

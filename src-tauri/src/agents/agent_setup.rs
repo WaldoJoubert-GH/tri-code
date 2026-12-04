@@ -1,5 +1,6 @@
-//! Agent setup: whether Claude and pi have tri-code's agent-windows server (mcp/tri-code.mjs)
-//! registered, and the install and remove that register it.
+//! Agent setup: whether Claude and pi have tri-code's MCP server (`tri-code --mcp`, bridge.rs) registered
+//! in their own configs, and the install and remove that register it. A claude tri-code starts doesn't
+//! need it (resume.rs); pi, and a claude typed in a shell, do.
 //!
 //! Detection reads the agents' own config files, so it is the truth the agents see. Install and
 //! remove run the agent's own CLI with the server's path from the app. Nothing typed on screen
@@ -12,7 +13,9 @@ use std::process::{Command, Stdio};
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+
+use crate::agents::bridge;
 
 /// The name the server is registered under, in both agents.
 const NAME: &str = "tri-code";
@@ -38,30 +41,8 @@ pub struct AgentSetup {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Setup {
-    /// Node runs the server, and is on PATH.
-    pub node: bool,
     pub claude: AgentSetup,
     pub pi: AgentSetup,
-}
-
-/// Where the server file is: in the repo for a debug build, in the app's resources otherwise
-/// (tauri.conf.json bundles it there as `mcp/tri-code.mjs`).
-pub fn shim_path(app: &AppHandle) -> Result<PathBuf, String> {
-    if cfg!(debug_assertions) {
-        let p = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../mcp/tri-code.mjs"));
-        return fs::canonicalize(p).map(strip_verbatim).map_err(|e| format!("server file: {e}"));
-    }
-    let p = app.path().resource_dir().map_err(|e| e.to_string())?.join("mcp").join("tri-code.mjs");
-    if p.is_file() { Ok(p) } else { Err(format!("the server file is missing from the app: {}", p.display())) }
-}
-
-/// `\\?\C:\…` back to `C:\…`, which the agents' own CLIs and configs expect.
-fn strip_verbatim(p: PathBuf) -> PathBuf {
-    let s = p.to_string_lossy();
-    match s.strip_prefix(r"\\?\") {
-        Some(rest) => PathBuf::from(rest),
-        None => p,
-    }
 }
 
 fn home() -> Option<PathBuf> {
@@ -74,21 +55,27 @@ fn norm(p: &str) -> String {
     if cfg!(windows) { s.to_lowercase() } else { s }
 }
 
-/// What a config's `mcpServers` says about tri-code's server. Claude's `~/.claude.json` and pi's
-/// `~/.pi/agent/mcp.json` both keep servers under `mcpServers`, with `command` and `args`.
-pub fn state_in(config: &str, shim: &str) -> State {
-    let Ok(v) = serde_json::from_str::<Value>(config) else { return State::Missing };
-    let Some(entry) = v.get("mcpServers").and_then(|m| m.get(NAME)) else { return State::Missing };
-    let ours = entry.get("command").and_then(Value::as_str) == Some("node")
-        && entry
-            .get("args")
-            .and_then(Value::as_array)
-            .and_then(|a| a.first())
-            .and_then(Value::as_str)
-            .is_some_and(|p| norm(p) == norm(shim));
-    if ours { State::Installed } else { State::Stale }
+/// tri-code's server in a config's `mcpServers`, as its command and arguments. Claude's
+/// `~/.claude.json` and pi's `~/.pi/agent/mcp.json` both keep servers this way.
+fn entry_in(config: &str) -> Option<(String, Vec<String>)> {
+    let v = serde_json::from_str::<Value>(config).ok()?;
+    let entry = v.get("mcpServers")?.get(NAME)?;
+    let args = entry.get("args").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    Some((entry.get("command").and_then(Value::as_str).unwrap_or_default().to_string(), args))
 }
 
+pub fn state_in(config: &str, exe: &str) -> State {
+    match entry_in(config) {
+        None => State::Missing,
+        Some((cmd, args)) if norm(&cmd) == norm(exe) && args == ["--mcp"] => State::Installed,
+        Some(_) => State::Stale,
+    }
+}
+
+/// Registered by a tri-code whose server was a Node script, which is gone now.
+fn legacy_in(config: &str) -> bool {
+    entry_in(config).is_some_and(|(cmd, args)| cmd == "node" && args.first().is_some_and(|p| norm(p).ends_with("/mcp/tri-code.mjs")))
+}
 /// The platform shell, running `line`, as a terminal runs a Command.
 fn shell(line: &str) -> Command {
     #[cfg(windows)]
@@ -144,24 +131,36 @@ fn read(path: Option<PathBuf>) -> String {
     path.and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default()
 }
 
-/// Whether Node is on PATH, checked once: it is asked at every terminal start (resume.rs).
-pub fn node_present() -> bool {
-    static NODE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *NODE.get_or_init(|| present("node"))
+fn config_of(agent: Agent) -> String {
+    read(home().map(|h| match agent {
+        Agent::Claude => h.join(".claude.json"),
+        Agent::Pi => h.join(".pi").join("agent").join("mcp.json"),
+    }))
 }
 
 pub fn status(app: &AppHandle) -> Result<Setup, String> {
-    let shim = shim_path(app)?;
-    let shim_s = shim.to_string_lossy().into_owned();
-    let claude_cfg = read(home().map(|h| h.join(".claude.json")));
-    let pi_cfg = read(home().map(|h| h.join(".pi").join("agent").join("mcp.json")));
-    Ok(Setup {
-        node: present("node"),
-        claude: AgentSetup { present: present("claude"), state: state_in(&claude_cfg, &shim_s) },
-        pi: AgentSetup { present: present("pi"), state: state_in(&pi_cfg, &shim_s) },
-    })
+    let exe = bridge::agent_exe_path(app)?.to_string_lossy().into_owned();
+    let of = |name: &str, agent| AgentSetup { present: present(name), state: state_in(&config_of(agent), &exe) };
+    Ok(Setup { claude: of("claude", Agent::Claude), pi: of("pi", Agent::Pi) })
 }
 
+/// At start: readies what agents run, and moves agents set up with the old Node script over to it. Not
+/// in a debug build, which would point them away from the installed app.
+pub fn prepare(app: AppHandle) {
+    std::thread::spawn(move || {
+        if let Err(e) = bridge::agent_exe(&app) {
+            return eprintln!("agent setup: {e}");
+        }
+        if cfg!(debug_assertions) {
+            return;
+        }
+        for agent in [Agent::Claude, Agent::Pi] {
+            if legacy_in(&config_of(agent)) && let Err(e) = install(&app, agent) {
+                eprintln!("agent setup: {e}");
+            }
+        }
+    });
+}
 #[derive(Clone, Copy)]
 enum Agent {
     Claude,
@@ -179,16 +178,13 @@ fn agent_of(name: &str) -> Result<Agent, String> {
 /// Registers the server with the agent. Claude has no replace, so an entry at another path is
 /// removed first.
 fn install(app: &AppHandle, agent: Agent) -> Result<(), String> {
-    let shim = shim_path(app)?;
-    if !present("node") {
-        return Err("Node isn't on PATH, so the server can't run. Install Node, then try again.".into());
-    }
+    let exe = bridge::agent_exe(app)?;
     match agent {
         Agent::Claude => {
             let _ = run(&format!("claude mcp remove --scope user {NAME}"));
-            run(&format!("claude mcp add --scope user {NAME} -- node {}", word(&shim))).map(|_| ())
+            run(&format!("claude mcp add --scope user {NAME} -- {} --mcp", word(&exe))).map(|_| ())
         }
-        Agent::Pi => run(&format!("pi mcp add {NAME} --exposure direct -- node {}", word(&shim))).map(|_| ()),
+        Agent::Pi => run(&format!("pi mcp add {NAME} --exposure direct -- {} --mcp", word(&exe))).map(|_| ()),
     }
 }
 
@@ -243,10 +239,11 @@ pub async fn agent_setup_remove(agent: String) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    const SHIM: &str = "C:/apps/tri-code/mcp/tri-code.mjs";
+    const EXE: &str = "C:/apps/tri-code/tri-code-agent.exe";
+    const OLD: &str = r"\\?\C:\apps\tri-code\mcp\tri-code.mjs";
 
-    fn config(path: &str) -> String {
-        serde_json::json!({ "mcpServers": { "tri-code": { "command": "node", "args": [path] } } }).to_string()
+    fn config(cmd: &str, arg: &str) -> String {
+        serde_json::json!({ "mcpServers": { "tri-code": { "command": cmd, "args": [arg] } } }).to_string()
     }
 
     #[test]
@@ -261,32 +258,34 @@ mod tests {
 
     #[test]
     fn no_config_or_no_entry_is_missing() {
-        assert_eq!(state_in("", SHIM), State::Missing);
-        assert_eq!(state_in("{}", SHIM), State::Missing);
-        assert_eq!(state_in(r#"{"mcpServers":{"other":{"command":"node","args":[]}}}"#, SHIM), State::Missing);
+        assert_eq!(state_in("", EXE), State::Missing);
+        assert_eq!(state_in("{}", EXE), State::Missing);
+        assert_eq!(state_in(r#"{"mcpServers":{"other":{"command":"node","args":[]}}}"#, EXE), State::Missing);
     }
 
     #[test]
     fn an_entry_for_this_server_is_installed() {
-        assert_eq!(state_in(&config(SHIM), SHIM), State::Installed);
+        assert_eq!(state_in(&config(EXE, "--mcp"), EXE), State::Installed);
     }
 
     #[test]
     fn an_entry_at_another_path_is_stale() {
-        assert_eq!(state_in(&config("C:/old/checkout/mcp/tri-code.mjs"), SHIM), State::Stale);
+        assert_eq!(state_in(&config("C:/old/tri-code-agent.exe", "--mcp"), EXE), State::Stale);
     }
 
     #[test]
     fn backslashes_and_case_do_not_make_it_stale_on_windows() {
         if cfg!(windows) {
-            assert_eq!(state_in(&config(r"c:\apps\tri-code\mcp\tri-code.mjs"), SHIM), State::Installed);
+            assert_eq!(state_in(&config(r"c:\apps\tri-code\TRI-CODE-agent.exe", "--mcp"), EXE), State::Installed);
         }
     }
 
     #[test]
-    fn a_different_command_is_stale() {
-        let c = r#"{"mcpServers":{"tri-code":{"command":"bun","args":["C:/apps/tri-code/mcp/tri-code.mjs"]}}}"#;
-        assert_eq!(state_in(c, SHIM), State::Stale);
+    fn the_old_node_script_is_stale_and_moved_over() {
+        assert_eq!(state_in(&config("node", OLD), EXE), State::Stale);
+        assert!(cfg!(not(windows)) || legacy_in(&config("node", OLD)));
+        assert!(legacy_in(&config("node", "/opt/tri-code/mcp/tri-code.mjs")));
+        assert!(!legacy_in(&config("node", "/mine/server.mjs")) && !legacy_in(&config(EXE, "--mcp")) && !legacy_in(""));
     }
 
     #[test]

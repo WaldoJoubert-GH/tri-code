@@ -4,7 +4,7 @@
 // requests arrive as events: an open adds a terminal tab, which spawns its PTY and answers the
 // request; a close removes an agent's tab.
 
-import { createEffect } from "solid-js";
+import { batch, createEffect } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Agent, type Project, app, focusTab, addTab, isWebApp, projectById, removeTab } from "../../shared/state/state";
@@ -37,8 +37,12 @@ function openFor(req: string, project: string, agent: string) {
     void invoke("agent_open_failed", { req, error: "that command is no longer allowed for agents" }).catch(() => {});
     return;
   }
-  const id = addTab(p.id, "term", { agent: a, by: "agent" });
-  requests.set(id, req);
+  // The tab spawns its PTY as it renders, which a batch holds off until its request is there to take.
+  const id = batch(() => {
+    const tab = addTab(p.id, "term", { agent: a, by: "agent" });
+    requests.set(tab, req);
+    return tab;
+  });
   focusTab(p.id, id);
   flash(`an agent opened ${a.name || "a terminal"} in ${p.name}`);
 }
@@ -48,11 +52,14 @@ function closeFor(project: string, tab: string) {
   if (t?.by === "agent") removeTab(project, tab);
 }
 
+/** The projects agents can be in, which tri-code's MCP server tells them about. */
+const projects = () => Object.fromEntries(app.projects.map((p) => [p.id, { name: p.name, path: p.path }]));
+
 /** Mount once, after the state has loaded (App): keeps Rust's list current and answers the endpoint. */
 export function startAgentWindows() {
   createEffect(() => {
-    const map = allowed();
-    void invoke("agent_allowed", { allowed: map }).catch((e) => console.warn("agent_allowed failed:", e));
+    const now = { allowed: allowed(), projects: projects() };
+    void invoke("agent_allowed", now).catch((e) => console.warn("agent_allowed failed:", e));
   });
 
   void listen<{ req: string; project: string; agent: string }>("agent-open", (e) => openFor(e.payload.req, e.payload.project, e.payload.agent));

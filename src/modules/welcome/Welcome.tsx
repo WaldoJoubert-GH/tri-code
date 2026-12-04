@@ -11,8 +11,8 @@ import { Dynamic } from "solid-js/web";
 import logo from "../../../assets/icon.svg";
 import "./welcome.css";
 import { AlertMode, SoundEvent, addAgent, app, envIcon, envName, isLocalHost, newId, removeAgent, setClaudeUsage, setLinkedFolders, setNotify, setSettings, setTheme, setToured, setWelcomed } from "../../shared/state/state";
-import { type Known, KNOWN, NODE_INSTALL, commandOf, foundOf, lookups, ownCommand, platform, serverBlocker } from "./welcomedata";
-import { installAgent, refreshSetup, setupBusy, setupError, setupStatus, looksLikeUrl } from "../agents";
+import { type Known, KNOWN, commandOf, foundOf, lookups, ownCommand, platform, serverBlocker } from "./welcomedata";
+import { canOpenWindows, installAgent, refreshSetup, setupBusy, setupError, setupStatus, looksLikeUrl } from "../agents";
 import { themeOf } from "../../shared/look";
 import { EVENTS, playSound, SoundSelect } from "../signals";
 import { openEnvDialog, openProjectDialog } from "../environments";
@@ -160,7 +160,7 @@ function AgentRow(props: { k: Known; brief?: boolean }) {
   const found = () => foundOf(k, present());
   const install = () => k.install?.[PLATFORM];
   const server = () => (k.server ? setupStatus()?.[k.server] : undefined);
-  const blocker = () => serverBlocker(found(), setupStatus()?.node);
+  const blocker = () => serverBlocker(found());
   const toggle = () => (on() ? removeAgent(k.id) : addAgent(commandOf(k)));
   return (
     <div class="wel-agent" classList={{ on: on() }}>
@@ -198,7 +198,7 @@ function AgentRow(props: { k: Known; brief?: boolean }) {
           <Show when={k.server && !props.brief}>
             <div class="wel-row">
               <Show
-                when={server()?.state === "installed"}
+                when={found() === "yes" && canOpenWindows(k.server!)}
                 fallback={
                   <>
                     <span class="wel-grow">
@@ -281,22 +281,10 @@ function OwnRows() {
 }
 
 function AgentsStep() {
-  const node = () => setupStatus()?.node;
   return (
     <>
       <h2>Which agents do you use?</h2>
       <p class="wel-lede">Switched on, an agent is in the <b>+</b> menu. tri-code looked on your PATH; anything missing shows how to get it.</p>
-      <Show when={node() === false}>
-        <div class="wel-banner">
-          <Icon name="triangle-alert" size={14} />
-          <span class="wel-grow">Node isn't on PATH, so agents can't open windows yet. Everything else works.</span>
-          <Show when={NODE_INSTALL[PLATFORM]}>
-            <code>{NODE_INSTALL[PLATFORM]}</code>
-            <button type="button" class="wel-btn sm" onClick={() => copyText(NODE_INSTALL[PLATFORM]!)}><Icon name="copy" size={12} /></button>
-          </Show>
-          <button type="button" class="wel-btn sm" onClick={() => void lookForAgents()}><Icon name="refresh-cw" size={12} />Check again</button>
-        </div>
-      </Show>
       <div class="wel-list">
         <For each={KNOWN.filter((k) => k.kind === "agent")}>{(k) => <AgentRow k={k} />}</For>
         <OwnRows />
@@ -429,7 +417,7 @@ function Summary() {
     <div class="wel-sum-row"><span class="wel-sum-k">{k}</span><span class="wel-grow">{v}</span><button type="button" class="wel-link" onClick={() => go(at)}>Change</button></div>
   );
   const names = () => app.agents.map((a) => a.name || "unnamed");
-  const windows = () => (["claude", "pi"] as const).filter((k) => setupStatus()?.[k].state === "installed");
+  const windows = () => (["claude", "pi"] as const).filter((k) => setupStatus()?.[k].present && canOpenWindows(k));
   const alert = () => ({ away: "when I'm away", always: "always", badge: "badge only" })[app.notify.alert];
   const themeName = () => ({ system: "System", light: "Light", dark: "Dark" })[themeOf(app.settings)];
   return (

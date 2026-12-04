@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { type Project, app, isRemote, repoOf } from "../../shared/state/state";
-import { refreshSetup, setupStatus } from "../agents";
+import { canOpenWindows, refreshSetup, setupStatus } from "../agents";
 import { type Workflow, problems } from "./workflow";
 import { type Check, programsIn, programsNeeded } from "./wfdebug";
 
@@ -51,9 +51,8 @@ export async function checkSetup(project: Project, wf: Workflow): Promise<Check[
       const key = program.replace(/\.(cmd|exe)$/i, "");
       const what = nodes.join(", ");
       if (key !== "claude" && key !== "pi") out.push({ level: "warn", node: nodes[0], what, message: `Can't tell if ${program} has workflow_return. Without it, results are read off the screen.` });
+      else if (canOpenWindows(key)) out.push({ level: "ok", what, message: `${key} can use workflow_return.` });
       else if (!s) out.push({ level: "warn", what, message: `Couldn't read ${key}'s setup.`, fix: "agents" });
-      else if (!s.node) out.push({ level: "warn", what, message: "Node isn't installed, so agents can't use workflow_return. Results are read off the screen.", fix: "agents" });
-      else if (s[key].state === "installed") out.push({ level: "ok", what, message: `${key} is set up to use workflow_return.` });
       else out.push({ level: "warn", what, message: `${key} isn't set up to use this app's workflow_return. Results are read off the screen.`, fix: "agents" });
     }
   }

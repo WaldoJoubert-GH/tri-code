@@ -76,10 +76,8 @@ input.wel-input { font-family: var(--mono); }
 .wel-name code { margin-left: 6px; font-weight: 400; color: var(--muted); }
 .wel-sub { display: block; color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
 .wel-agent-body { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px 52px; border-top: 1px dashed var(--line); }
-.wel-install, .wel-banner { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--panel-solid); }
+.wel-install { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--panel-solid); }
 .wel-install code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
-.wel-banner { margin-bottom: 10px; border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
-.wel-banner > svg { color: var(--warn); flex: none; }
 .wel-add { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; color: var(--muted); border: 1px dashed var(--line); border-radius: calc(8px * var(--rk, 1)); }
 .wel-add:hover { color: var(--text); border-color: var(--accent); }
 .wel-own { display: grid; grid-template-columns: 1.6fr 1fr auto auto; gap: 6px; padding: 8px 10px; }

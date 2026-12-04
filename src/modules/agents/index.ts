@@ -10,5 +10,5 @@ export {
   agentForKey, hotkeyKeys, hotkeyProblem, launchAgent, looksLikeUrl, newShell, offeredIn, offeredTogether, openAgentsPanel,
   recording, scopeLabel, setRecording,
 } from "./agents";
-export { installAgent, refreshSetup, setupBusy, setupError, setupStatus, startAgentSetup } from "./agentsetup";
+export { canOpenWindows, claudeConnects, installAgent, refreshSetup, setupBusy, setupError, setupStatus, startAgentSetup } from "./agentsetup";
 export { agentTarget, agentWindows, rememberAgent, trackAgentFocus } from "./agenttarget";

@@ -1,4 +1,4 @@
-// An agent asks for a Worktree (`create_worktree` in mcp/tri-code.mjs) and follows it there: tri-code
+// An agent asks for a Worktree (`create_worktree` in agents/mcp.rs) and follows it there: tri-code
 // makes the checkout with the repo's saved setup, and the agent's window moves to the new Worktree
 // with its program still running. Then the agent's working directory has to follow. Claude changes
 // its own with EnterWorktree, which needs a checkout git lists, so a Folder Copy is refused. pi can't,

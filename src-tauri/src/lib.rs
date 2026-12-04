@@ -25,6 +25,8 @@ mod workflows;
 
 /// The terminal host, which `main.rs` runs when started with `--pty-daemon`.
 pub use terminal::ptyd;
+/// What agents run, which `main.rs` starts with `--mcp` or `--session-hook`.
+pub use agents::bridge;
 
 use std::sync::Arc;
 
@@ -157,6 +159,7 @@ pub fn run() {
             let ptys = Arc::clone(app.state::<Arc<terminal::pty::Ptys>>().inner());
             let hub = agents::agent_windows::AgentWindows::new(app.handle().clone(), Arc::clone(&ptys));
             agents::agent_windows::serve(Arc::clone(&hub));
+            agents::agent_setup::prepare(app.handle().clone());
             ptys.configure(app.path().app_local_data_dir()?, Arc::clone(&hub));
             app.manage(hub);
             match build_tray(app) {

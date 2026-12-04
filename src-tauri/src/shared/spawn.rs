@@ -30,6 +30,9 @@ pub struct SpawnSpec {
     /// sandbox (a launcher first on PATH, sbx.rs).
     #[serde(default)]
     pub sandbox_shim: Option<String>,
+    /// Connect a local claude to tri-code's MCP server as it starts (agents/resume.rs).
+    #[serde(default)]
+    pub agent_mcp: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -232,6 +235,7 @@ mod tests {
             resume: None,
             sandbox: None,
             sandbox_shim: None,
+            agent_mcp: false,
         }
     }
 

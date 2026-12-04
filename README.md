@@ -191,7 +191,7 @@ A module with two or more files is a folder (`name/mod.rs` and its parts); a sin
   - `store.rs`: loads and atomically saves `state.json`.
   - `tunnel.rs`: ssh tunnels, for the Database Window, Docker and Remote Tunnels.
 - `terminal/`: `pty.rs`, PTY sessions (spawn, output channel, write, resize, kill) and remote session cleanup; `ptyd.rs`, the terminal host that owns the PTYs.
-- `agents/`: `agent_setup.rs` (installing Commands), `agent_windows.rs` (the MCP endpoint), `resume.rs` (reopening a conversation).
+- `agents/`: `agent_setup.rs` (installing Commands), `agent_windows.rs` (the endpoint agents call), `mcp.rs` (the MCP server), `bridge.rs` (what agents run), `resume.rs` (reopening a conversation).
 - `browser/`: the browser panes (`mod.rs`), with DevTools and the console (`debug.rs`), the Browser keys (`keys.rs`), screenshots (`shot.rs`), Linux's GtkOverlay (`gtk.rs`), downloads, macOS passwords, Select element (`pick.js`) and Remote Tunnels (`forward.rs`).
 - `git/`: the git window's commands (`mod.rs`); `folders.rs`, worktrees for a folder that isn't a repo (the repos nested in it, copying it, what changed in the copy, and copying that back, local or over ssh); `ignored.rs`, the ignored files New worktree can copy.
 - `issues/`: `plane.rs`, the Plane.so REST calls the issues panel needs (sync, set state, set labels, set dates, create, comments, asset upload; the token is read from `~/.pi/agent/secrets/plane.json` on the project's host); `github.rs`, the GitHub Issues calls, through `gh` on the project's host (no token: gh uses the host's login).

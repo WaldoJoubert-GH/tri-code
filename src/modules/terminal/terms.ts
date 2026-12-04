@@ -476,6 +476,8 @@ class TermSession {
           sandbox,
           // Its other terminals run on the host, but claude typed in one (or left when an agent quits) runs in the sandbox.
           sandboxShim: (!sandbox && sandboxOf(this.project)) || null,
+          // Settings › Agents (claudeConnects in agentsetup.ts).
+          agentMcp: app.agentSetup?.claude !== "never",
         },
         cols,
         rows,

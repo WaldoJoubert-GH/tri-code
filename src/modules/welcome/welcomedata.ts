@@ -50,9 +50,6 @@ export const KNOWN: Known[] = [
   },
 ];
 
-/** Node runs the agent-windows server. */
-export const NODE_INSTALL: Partial<Record<Platform, string>> = { windows: "winget install -e --id=OpenJS.NodeJS.LTS", mac: "brew install node" };
-
 export const platform = (ua: string): Platform => (/Windows/i.test(ua) ? "windows" : /Mac/i.test(ua) ? "mac" : "linux");
 
 /** The commands to look for on PATH: each known one with a command, plus the user's own that are a
@@ -87,8 +84,6 @@ export function foundOf(k: Known, present: Record<string, boolean> | null): Foun
 }
 
 /** Why the agent can't take the server yet, or "" when it can. */
-export function serverBlocker(found: Found, node: boolean | undefined): string {
-  if (found !== "yes") return "once it's installed";
-  if (node === false) return "needs Node on PATH to run";
-  return "";
+export function serverBlocker(found: Found): string {
+  return found === "yes" ? "" : "once it's installed";
 }

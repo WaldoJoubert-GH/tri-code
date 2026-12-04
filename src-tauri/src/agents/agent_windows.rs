@@ -1,5 +1,6 @@
 //! Agent windows: an agent in a tri-code terminal opens, reads, types into and closes terminal
-//! windows of its own project or worktree, through the MCP shim in `mcp/tri-code.mjs`.
+//! windows of its own project or worktree, through tri-code's MCP server (mcp.rs). The `/v1` routes are
+//! the same calls as plain HTTP; agents started by an older tri-code still use them.
 //!
 //! A loopback endpoint on 127.0.0.1 serves the calls. Every terminal gets its own token in
 //! `TRICODE_TOKEN` when it starts, and the token names the window it belongs to. So a caller
@@ -95,6 +96,23 @@ pub struct Window {
     pub by_agent: bool,
 }
 
+/// A project agents can be in: what the webview pushes.
+#[derive(Clone, Deserialize)]
+pub struct ProjectInfo {
+    pub name: String,
+    pub path: String,
+}
+
+/// What an agent is told about where it is (mcp.rs).
+pub struct Context {
+    /// Its project's name and folder.
+    pub project: Option<(String, String)>,
+    /// The folder is in a git repo, or can't be looked at from here.
+    pub git: bool,
+    /// The Commands it may open.
+    pub commands: Vec<String>,
+}
+
 /// Who a request comes from: the project and window its token belongs to.
 pub struct Caller {
     pub project: String,
@@ -110,6 +128,7 @@ pub struct Registry {
     windows: HashMap<String, Window>,
     /// project -> the Commands its agents may open
     allowed: HashMap<String, Vec<Allowed>>,
+    projects: HashMap<String, ProjectInfo>,
     /// open requests waiting for their window to start
     pending: HashMap<String, oneshot::Sender<Result<String, String>>>,
 }
@@ -117,6 +136,11 @@ pub struct Registry {
 impl Registry {
     pub fn set_allowed(&mut self, allowed: HashMap<String, Vec<Allowed>>) {
         self.allowed = allowed;
+    }
+
+    /// The names of the Commands agents may open in `project`.
+    fn names(&self, project: &str) -> Vec<String> {
+        self.allowed.get(project).into_iter().flatten().map(|a| a.name.clone()).collect()
     }
 
     /// The Command named `command` in `project`, matched by name without case.
@@ -212,6 +236,22 @@ impl AgentWindows {
     pub fn resolve(&self, req: &str, result: Result<String, String>) {
         self.reg.lock().unwrap().resolve(req, result);
     }
+
+    /// Where the caller is, or `None` for a token this app doesn't know.
+    pub fn context(&self, headers: &HeaderMap) -> Option<Context> {
+        let c = caller(self, headers).ok()?;
+        let (project, commands) = {
+            let reg = self.reg.lock().unwrap();
+            (reg.projects.get(&c.project).map(|p| (p.name.clone(), p.path.clone())), reg.names(&c.project))
+        };
+        let git = project.as_ref().is_none_or(|(_, path)| in_repo(std::path::Path::new(path)));
+        Some(Context { project, git, commands })
+    }
+}
+
+/// A folder written from home (`~/x`) isn't looked at, and counts as one.
+fn in_repo(path: &std::path::Path) -> bool {
+    !path.is_absolute() || path.ancestors().any(|d| d.join(".git").exists())
 }
 
 /// 24 random bytes as hex: a window's token, or an open request's id.
@@ -276,7 +316,7 @@ pub fn fresh(bytes: &[u8], fresh: u64) -> &[u8] {
     &bytes[bytes.len() - n..]
 }
 
-type Reply = Result<axum::Json<Value>, (StatusCode, axum::Json<Value>)>;
+pub(super) type Reply = Result<axum::Json<Value>, (StatusCode, axum::Json<Value>)>;
 
 fn fail(code: StatusCode, msg: impl Into<String>) -> (StatusCode, axum::Json<Value>) {
     (code, axum::Json(json!({ "error": msg.into() })))
@@ -305,17 +345,17 @@ fn gone(_: String) -> (StatusCode, axum::Json<Value>) {
 }
 
 #[derive(Deserialize)]
-struct OpenBody {
+pub(super) struct OpenBody {
     command: String,
 }
 
 #[derive(Deserialize)]
-struct OutputQuery {
-    lines: Option<usize>,
+pub(super) struct OutputQuery {
+    pub lines: Option<usize>,
 }
 
 #[derive(Deserialize)]
-struct InputBody {
+pub(super) struct InputBody {
     text: String,
     #[serde(default = "yes")]
     enter: bool,
@@ -326,12 +366,12 @@ fn yes() -> bool {
 }
 
 #[derive(Deserialize)]
-struct WaitBody {
-    pattern: String,
-    timeout_secs: Option<u64>,
+pub(super) struct WaitBody {
+    pub pattern: String,
+    pub timeout_secs: Option<u64>,
 }
 
-async fn list(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap) -> Reply {
+pub(super) async fn list(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap) -> Reply {
     let c = caller(&hub, &headers)?;
     let reg = hub.reg.lock().unwrap();
     let windows: Vec<Value> = reg
@@ -341,16 +381,20 @@ async fn list(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap) -> Reply
     Ok(axum::Json(json!({ "windows": windows })))
 }
 
-async fn open(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<OpenBody>) -> Reply {
+pub(super) async fn open(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<OpenBody>) -> Reply {
     let c = caller(&hub, &headers)?;
-    let allowed = {
+    let (allowed, names) = {
         let reg = hub.reg.lock().unwrap();
-        reg.allowed(&c.project, &body.command).cloned()
+        (reg.allowed(&c.project, &body.command).cloned(), reg.names(&c.project))
     };
     let Some(allowed) = allowed else {
         return Err(fail(
             StatusCode::FORBIDDEN,
-            format!("agents may not open “{}” here: turn on Agent for it in the Commands window", body.command.trim()),
+            format!(
+                "agents may not open “{}” here: the user can turn on Agent for it in the Commands window. Allowed now: {}",
+                body.command.trim(),
+                if names.is_empty() { "none".into() } else { names.join(", ") }
+            ),
         ));
     };
 
@@ -373,13 +417,13 @@ async fn open(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Js
     }
 }
 
-async fn status(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
+pub(super) async fn status(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
     let c = caller(&hub, &headers)?;
     let w = window_of(&hub, &c, &id)?;
     Ok(axum::Json(json!({ "window": w.tab, "name": w.name, "by": if w.by_agent { "agent" } else { "you" } })))
 }
 
-async fn output(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, Query(q): Query<OutputQuery>) -> Reply {
+pub(super) async fn output(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, Query(q): Query<OutputQuery>) -> Reply {
     let c = caller(&hub, &headers)?;
     let w = window_of(&hub, &c, &id)?;
     let (bytes, _) = hub.ptys.snapshot(w.pty).map_err(gone)?;
@@ -387,7 +431,7 @@ async fn output(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(i
     Ok(axum::Json(json!({ "output": last_lines(&plain(&bytes), n) })))
 }
 
-async fn input(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, axum::Json(body): axum::Json<InputBody>) -> Reply {
+pub(super) async fn input(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, axum::Json(body): axum::Json<InputBody>) -> Reply {
     let c = caller(&hub, &headers)?;
     let w = window_of(&hub, &c, &id)?;
     let mut data = body.text;
@@ -398,7 +442,7 @@ async fn input(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id
     Ok(axum::Json(json!({ "sent": true })))
 }
 
-async fn wait(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, axum::Json(body): axum::Json<WaitBody>) -> Reply {
+pub(super) async fn wait(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, axum::Json(body): axum::Json<WaitBody>) -> Reply {
     let c = caller(&hub, &headers)?;
     let w = window_of(&hub, &c, &id)?;
     if body.pattern.is_empty() {
@@ -418,7 +462,7 @@ async fn wait(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id)
     }
 }
 
-async fn close(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
+pub(super) async fn close(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
     let c = caller(&hub, &headers)?;
     let w = window_of(&hub, &c, &id)?;
     if !w.by_agent {
@@ -431,13 +475,13 @@ async fn close(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id
 }
 
 #[derive(Deserialize)]
-struct WorktreeBody {
+pub(super) struct WorktreeBody {
     branch: String,
 }
 
 /// Make a Worktree and move the calling window to it. The webview does both (agentworktree.ts) and
 /// answers with `agent_worktree_made`, or `agent_open_failed` with the reason.
-async fn worktree(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<WorktreeBody>) -> Reply {
+pub(super) async fn worktree(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<WorktreeBody>) -> Reply {
     let c = caller(&hub, &headers)?;
     if body.branch.trim().is_empty() {
         return Err(fail(StatusCode::BAD_REQUEST, "branch is empty"));
@@ -461,13 +505,13 @@ async fn worktree(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum
 }
 
 #[derive(Deserialize)]
-struct ReturnBody {
+pub(super) struct ReturnBody {
     result: Value,
 }
 
 /// An agent node of a Workflow run handing back its result (`workflow_return`). The webview's
 /// runner (wfrun.ts) takes it if a run is waiting on this window; otherwise it is dropped.
-async fn workflow_return(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<ReturnBody>) -> Reply {
+pub(super) async fn workflow_return(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<ReturnBody>) -> Reply {
     let c = caller(&hub, &headers)?;
     if !body.result.is_object() || !body.result.get("status").is_some_and(Value::is_string) {
         return Err(fail(StatusCode::BAD_REQUEST, "result must be an object with a status, such as {\"status\": \"done\"}"));
@@ -484,7 +528,7 @@ struct SessionBody {
     id: String,
 }
 
-/// An agent's hook reporting its session id (mcp/session-hook.mjs), which the tab keeps so a new
+/// An agent's hook reporting its session id (bridge.rs), which the tab keeps so a new
 /// process can reopen the conversation. The token says which tab; the id goes on a command line
 /// later, so anything but a plain id is refused here as well as at launch.
 async fn session(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<SessionBody>) -> Reply {
@@ -505,6 +549,7 @@ async fn session(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum:
 
 fn router(hub: Arc<AgentWindows>) -> Router {
     Router::new()
+        .route("/mcp", axum::routing::post(crate::agents::mcp::post))
         .route("/v1/session", axum::routing::post(session))
         .route("/v1/worktrees", axum::routing::post(worktree))
         .route("/v1/workflow-return", axum::routing::post(workflow_return))
@@ -540,10 +585,12 @@ pub fn serve(hub: Arc<AgentWindows>) {
     });
 }
 
-/// The Commands an agent may open, per project, from the Commands Window.
+/// The Commands an agent may open, per project, and the projects, from the Commands Window.
 #[tauri::command]
-pub fn agent_allowed(hub: tauri::State<'_, Arc<AgentWindows>>, allowed: HashMap<String, Vec<Allowed>>) {
-    hub.reg.lock().unwrap().set_allowed(allowed);
+pub fn agent_allowed(hub: tauri::State<'_, Arc<AgentWindows>>, allowed: HashMap<String, Vec<Allowed>>, projects: HashMap<String, ProjectInfo>) {
+    let mut reg = hub.reg.lock().unwrap();
+    reg.set_allowed(allowed);
+    reg.projects = projects;
 }
 
 /// An open the webview refused (the Command is no longer allowed): the agent gets the reason.
@@ -567,6 +614,17 @@ mod tests {
 
     fn owner(project: &str, tab: &str) -> Owner {
         Owner { project: project.into(), tab: tab.into(), name: "shell".into(), by: None, req: None }
+    }
+
+    #[test]
+    fn a_folder_outside_any_repo_is_not_git() {
+        let dir = std::env::temp_dir().join(format!("tri-inrepo-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("r/.git")).unwrap();
+        std::fs::create_dir_all(dir.join("r/src")).unwrap();
+        assert!(in_repo(&dir.join("r/src")));
+        assert!(!in_repo(&dir));
+        assert!(in_repo(std::path::Path::new("~/x")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

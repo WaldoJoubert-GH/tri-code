@@ -1,6 +1,7 @@
 // Settings › Agents: what's in the + menu (the Welcome window's switches, looked up on PATH on each open),
-// and whether Claude and pi have agent windows set up, read from their own configs, with the action that
-// fits: install, update the path, remove, or ask again after Don't ask again.
+// and agent windows: whether a claude tri-code starts is connected, and whether pi and a claude typed in a
+// shell are set up, read from their own configs, with the action that fits: install, update the path,
+// remove, or ask again after Don't ask again.
 
 import { For, Show, onMount } from "solid-js";
 import { agentNames, app, isWebApp, setAgentNames, setNameCommand } from "../../shared/state/state";
@@ -14,12 +15,14 @@ import {
   type AgentKey,
   type SetupState,
   askAgain,
+  claudeConnects,
   installAgent,
   removeAgent,
   setupBusy,
   setupError,
   setupStatus,
   neverAsk,
+  setClaudeConnects,
 } from "./agentsetup";
 
 const LABEL: Record<SetupState, string> = { missing: "not set up", installed: "set up", stale: "points at another path" };
@@ -34,13 +37,13 @@ function AgentRow(props: { agent: AgentKey }) {
   };
   const tone = () => (info()?.state === "installed" ? "ok" : info()?.present ? "" : "warn");
   return (
-    <Setting label={AGENT_NAMES[props.agent]} desc={<span class={`ag-state ${tone()}`}>{label()}</span>} keywords="agent windows server mcp install set up">
+    <Setting label={props.agent === "claude" ? "Claude typed in a shell" : AGENT_NAMES[props.agent]} desc={<span class={`ag-state ${tone()}`}>{label()}</span>} keywords="agent windows server mcp install set up">
       <span class="ag-acts">
         <Show when={info()?.present}>
           <Show
             when={info()?.state === "installed"}
             fallback={
-              <button type="button" disabled={!setupStatus()?.node || !!setupBusy()} onClick={() => void installAgent(props.agent)}>
+              <button type="button" disabled={!!setupBusy()} onClick={() => void installAgent(props.agent)}>
                 {info()?.state === "stale" ? "Update path" : "Install"}
               </button>
             }
@@ -51,9 +54,9 @@ function AgentRow(props: { agent: AgentKey }) {
           </Show>
         </Show>
         <Show
-          when={answer() === "never"}
+          when={props.agent !== "claude" && answer() === "never"}
           fallback={
-            <Show when={info()?.present && info()?.state !== "installed"}>
+            <Show when={props.agent !== "claude" && info()?.present && info()?.state !== "installed"}>
               <button type="button" class="reset" title="Stop asking about this agent" onClick={() => neverAsk(props.agent)}>
                 Don't ask
               </button>
@@ -115,12 +118,14 @@ export function AgentsPage() {
         title="Agent windows"
         note={
           <>
-            An agent in a project's terminal can open, read and close that project's windows, such as a dev server. Setting it up registers a server with the agent's own config. Only Commands with <b>Agent</b> switched on in the Commands window can be opened.
-            <Show when={setupStatus() && !setupStatus()!.node}> Node isn't on PATH, so the server can't run. Install Node to set up agent windows.</Show>
+            An agent in a project's terminal can open, read and close that project's windows, such as a dev server. Claude is connected as tri-code starts it; pi, and a claude you type in a shell, need tri-code's server added to their own config. Only Commands with <b>Agent</b> switched on in the Commands window can be opened.
             <Show when={setupError()}> {setupError()}</Show>
           </>
         }
       >
+        <Setting label="Connect Claude automatically" desc="For each claude tri-code starts from now on. Needs no setup." keywords="agent windows server mcp" changed={!claudeConnects()} onReset={() => setClaudeConnects(true)}>
+          <input type="checkbox" aria-label="Connect Claude automatically" checked={claudeConnects()} onChange={(e) => setClaudeConnects(e.currentTarget.checked)} />
+        </Setting>
         <For each={AGENT_KEYS}>{(k) => <AgentRow agent={k} />}</For>
       </Section>
     </>

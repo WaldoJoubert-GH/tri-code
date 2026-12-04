@@ -33,11 +33,9 @@ describe("welcome", () => {
     expect(foundOf(known("pi"), { claude: true })).toBe("no");
   });
 
-  test("the server needs the agent, then Node", () => {
-    expect(serverBlocker("no", true)).toMatch(/installed/);
-    expect(serverBlocker("yes", false)).toMatch(/Node/);
-    expect(serverBlocker("yes", undefined)).toBe("");
-    expect(serverBlocker("yes", true)).toBe("");
+  test("the server needs the agent", () => {
+    expect(serverBlocker("no")).toMatch(/installed/);
+    expect(serverBlocker("yes")).toBe("");
   });
 
   test("your own entry: named after its program, or a web app for an address", () => {

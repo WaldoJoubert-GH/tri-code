@@ -7,7 +7,6 @@
   border: 1px solid var(--accent); box-shadow: var(--shadow);
 }
 .setup-banner p { margin: 0; font-size: calc(13.5px * var(--fk, 1)); line-height: 1.5; }
-.setup-banner .sb-warn { color: var(--warn); }
 .setup-banner .sb-err { color: var(--bad); font-family: var(--mono); font-size: calc(12px * var(--fk, 1)); }
 .sb-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .sb-btn { font: inherit; font-size: calc(12.5px * var(--fk, 1)); padding: 5px 11px; border-radius: calc(6px * var(--rk, 1)); border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }

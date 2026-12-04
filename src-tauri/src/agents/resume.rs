@@ -12,7 +12,7 @@
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 
-use crate::agents::agent_setup;
+use crate::agents::{agent_windows, bridge};
 
 /// The conversation a tab last had, from `Tab.resume`.
 #[derive(Debug, Clone, Deserialize)]
@@ -55,8 +55,25 @@ pub fn agent_of(cmd: &str) -> Option<&'static str> {
     if words.any(chooses) { None } else { Some(agent) }
 }
 
+/// Whether `cmd` is a plain claude that can be given tri-code's MCP server: wider than `agent_of`, since
+/// choosing a session is no reason to go without. Not a subcommand (`claude mcp`), whose flags differ,
+/// nor one that picks its own servers only.
+pub fn takes_mcp(cmd: &str) -> bool {
+    let cmd = cmd.trim();
+    if cmd.contains(['&', '|', ';', '<', '>', '`', '$', '%', '^', '(', ')', '\n', '"', '\'']) {
+        return false;
+    }
+    let mut words = cmd.split_whitespace();
+    if !matches!(words.next(), Some("claude" | "claude.cmd" | "claude.exe")) {
+        return false;
+    }
+    let rest: Vec<&str> = words.collect();
+    const NO: [&str; 6] = ["--", "--strict-mcp-config", "--mcp-config", "--bare", "--version", "--help"];
+    rest.first().is_none_or(|w| w.starts_with('-')) && !rest.iter().any(|w| NO.contains(&w.split('=').next().unwrap_or(w)))
+}
+
 /// The command with its session flags. `settings` is the hook file, written so the platform shell
-/// reads it as one word; without it (no Node) Claude runs as typed, and reports nothing.
+/// reads it as one word; without it Claude runs as typed, and reports nothing.
 pub fn build(cmd: &str, resume: Option<&Resume>, settings: Option<&str>) -> String {
     let Some(agent) = agent_of(cmd) else { return cmd.to_string() };
     let cmd = cmd.trim();
@@ -87,6 +104,7 @@ fn fork_of(resume: Option<&Resume>) -> Option<&str> {
 }
 
 const SETTINGS_VAR: &str = "TRICODE_CLAUDE_SETTINGS";
+const MCP_VAR: &str = "TRICODE_CLAUDE_MCP";
 const NOTE_VAR: &str = "TRICODE_PI_NOTE";
 /// pi's first message after following its tab to a Worktree, so it carries on without being asked.
 const FORK_NOTE: &str = "tri-code restarted you in the new worktree to continue this conversation: your working directory is now that worktree. Carry on with what you were doing there.";
@@ -101,51 +119,95 @@ fn with_note(cmd: String, windows: bool) -> Launch {
     }
 }
 
-/// What a tab's command becomes when it starts locally.
-pub fn launch(app: &AppHandle, cmd: &str, resume: Option<&Resume>) -> Launch {
-    if agent_of(cmd) != Some("claude") {
-        let built = build(cmd, resume, None);
-        return if agent_of(cmd) == Some("pi") && fork_of(resume).is_some() { with_note(built, cfg!(windows)) } else { Launch { cmd: built, env: Vec::new() } };
+/// What a tab's command becomes when it starts locally. `mcp`: connect claude to tri-code's server.
+pub fn launch(app: &AppHandle, cmd: &str, resume: Option<&Resume>, mcp: bool) -> Launch {
+    if agent_of(cmd) == Some("pi") && fork_of(resume).is_some() {
+        return with_note(build(cmd, resume, None), cfg!(windows));
     }
-    let Some(file) = hook_settings(app) else {
-        return Launch { cmd: build(cmd, resume, None), env: Vec::new() };
-    };
-    let path = file.to_string_lossy().into_owned();
+    let mut env = Vec::new();
+    // First, so a flag always follows `--mcp-config`, which takes every word up to the next one. Not
+    // without a port, when there is nothing to connect to.
+    let mut line = cmd.to_string();
+    if mcp && takes_mcp(cmd) && !agent_windows::url().is_empty() && let Some(file) = config_file(app, "claude-mcp.json", &mcp_json()) {
+        line = format!("{} --mcp-config {}", cmd.trim(), path_word(MCP_VAR, &file, &mut env));
+        env.extend(no_proxy(|k| std::env::var(k).ok()));
+    }
+    // `agent_of` is the command's own answer: the flag above may hold a `%` or a quote.
+    if agent_of(cmd) != Some("claude") {
+        return Launch { cmd: if line == cmd { build(cmd, resume, None) } else { line }, env };
+    }
+    let settings = hook_settings(app).map(|f| path_word(SETTINGS_VAR, &f, &mut env));
+    let flags = build("claude", resume, settings.as_deref());
+    Launch { cmd: format!("{}{}", line.trim(), &flags["claude".len()..]), env }
+}
+
+/// A file's path as one word of a command line.
+fn path_word(var: &str, file: &std::path::Path, env: &mut Vec<(String, String)>) -> String {
+    let path = file.to_string_lossy();
     if cfg!(windows) {
         // The PTY layer backslash-escapes quotes in the arguments it gives cmd.exe, which cmd doesn't
         // read. A variable holding the quoted path gets there intact, spaces and all.
-        let reference = format!("%{SETTINGS_VAR}%");
-        Launch { cmd: build(cmd, resume, Some(&reference)), env: vec![(SETTINGS_VAR.into(), format!("\"{path}\""))] }
+        env.push((var.into(), format!("\"{path}\"")));
+        format!("%{var}%")
     } else {
-        Launch { cmd: build(cmd, resume, Some(&crate::shared::spawn::sq(&path))), env: Vec::new() }
+        crate::shared::spawn::sq(&path)
     }
 }
 
-/// The settings file that adds the hook, written if needed. `None` if the hook couldn't run anyway.
-fn hook_settings(app: &AppHandle) -> Option<std::path::PathBuf> {
-    if !agent_setup::node_present() {
-        return None;
+/// Behind a proxy, claude is told to reach this machine without it, or the terminal's token would go
+/// to the proxy. What NO_PROXY already says is kept.
+fn no_proxy(get: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    if !["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"].iter().any(|k| get(k).is_some_and(|v| !v.is_empty())) {
+        return Vec::new();
     }
-    let script = agent_setup::shim_path(app).ok()?.with_file_name("session-hook.mjs");
+    let had = get("no_proxy").or_else(|| get("NO_PROXY")).unwrap_or_default();
+    if had.split(',').any(|h| matches!(h.trim(), "127.0.0.1" | "*")) {
+        return Vec::new();
+    }
+    let now = if had.trim().is_empty() { "127.0.0.1".into() } else { format!("{had},127.0.0.1") };
+    // Windows has one variable for both spellings.
+    let keys: &[&str] = if cfg!(windows) { &["NO_PROXY"] } else { &["NO_PROXY", "no_proxy"] };
+    keys.iter().map(|k| (k.to_string(), now.clone())).collect()
+}
+
+/// A file in the app's config folder that holds `json`, written if it doesn't already.
+fn config_file(app: &AppHandle, name: &str, json: &str) -> Option<std::path::PathBuf> {
     let dir = app.path().app_config_dir().ok()?;
     std::fs::create_dir_all(&dir).ok()?;
-    let file = dir.join("claude-session-hook.json");
-    let json = hook_json(&script.to_string_lossy());
-    if std::fs::read_to_string(&file).ok().as_deref() != Some(&json) {
-        std::fs::write(&file, &json).ok()?;
+    let file = dir.join(name);
+    if std::fs::read_to_string(&file).ok().as_deref() != Some(json) {
+        std::fs::write(&file, json).ok()?;
     }
     Some(file)
 }
 
-fn hook_json(script: &str) -> String {
-    // Forward slashes read the same in every shell Claude may run a hook through.
-    let command = format!("node \"{}\"", script.replace('\\', "/"));
+/// tri-code's server, as Claude reads it. Claude fills in the terminal's own address and token. Without
+/// the timeout (ms) it gives up on a call after a minute; wait_for takes up to five.
+fn mcp_json() -> String {
     serde_json::json!({
-        "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": command, "timeout": 5 }] }] }
+        "mcpServers": { "tri-code": {
+            "type": "http",
+            "url": "${TRICODE_URL}/mcp",
+            "headers": { "Authorization": "Bearer ${TRICODE_TOKEN}" },
+            "timeout": 400_000,
+        } }
     })
     .to_string()
 }
 
+/// The settings file that adds the hook. `None` if the hook couldn't run anyway.
+fn hook_settings(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let exe = bridge::agent_exe(app).ok()?;
+    config_file(app, "claude-session-hook.json", &hook_json(&exe.to_string_lossy()))
+}
+
+/// The program and its argument apart, so Claude starts it with no shell in between.
+fn hook_json(exe: &str) -> String {
+    serde_json::json!({
+        "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": exe, "args": ["--session-hook"], "timeout": 5 }] }] }
+    })
+    .to_string()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,9 +284,35 @@ mod tests {
     }
 
     #[test]
-    fn the_hook_file_runs_the_script() {
-        let v: serde_json::Value = serde_json::from_str(&hook_json(r"C:\Program Files\tri-code\mcp\session-hook.mjs")).unwrap();
-        let command = v["hooks"]["SessionStart"][0]["hooks"][0]["command"].as_str().unwrap();
-        assert_eq!(command, "node \"C:/Program Files/tri-code/mcp/session-hook.mjs\"");
+    fn the_hook_starts_the_program_without_a_shell() {
+        let v: serde_json::Value = serde_json::from_str(&hook_json(r"C:\Users\a b\tri-code-agent.exe")).unwrap();
+        let h = &v["hooks"]["SessionStart"][0]["hooks"][0];
+        assert_eq!(h["command"], r"C:\Users\a b\tri-code-agent.exe");
+        assert_eq!(h["args"], serde_json::json!(["--session-hook"]));
+    }
+
+    #[test]
+    fn claude_is_connected_however_it_picks_its_session() {
+        for cmd in ["claude", "claude --model opus", "claude -c", "claude --resume abc", "claude -p hello", "claude --settings x.json"] {
+            assert!(takes_mcp(cmd), "{cmd}");
+        }
+        for cmd in ["claude mcp list", "claude update", "claude | tee log", "claude --strict-mcp-config", "claude --mcp-config x.json", "claude --mcp-config=x", "claude -- hi", "pi", "my-claude", ""] {
+            assert!(!takes_mcp(cmd), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn the_server_outlasts_the_longest_wait() {
+        let v: serde_json::Value = serde_json::from_str(&mcp_json()).unwrap();
+        assert!(v["mcpServers"]["tri-code"]["timeout"].as_u64().unwrap() > 300_000);
+    }
+
+    #[test]
+    fn a_proxy_never_sees_the_token() {
+        let env = |pairs: &'static [(&str, &str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
+        assert!(no_proxy(env(&[])).is_empty());
+        assert_eq!(no_proxy(env(&[("HTTP_PROXY", "http://p")]))[0].1, "127.0.0.1");
+        assert_eq!(no_proxy(env(&[("HTTP_PROXY", "http://p"), ("NO_PROXY", "corp")]))[0].1, "corp,127.0.0.1");
+        assert!(no_proxy(env(&[("HTTP_PROXY", "http://p"), ("NO_PROXY", "a, 127.0.0.1")])).is_empty());
     }
 }

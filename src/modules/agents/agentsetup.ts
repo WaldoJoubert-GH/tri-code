@@ -1,6 +1,6 @@
-// Agent setup: when a local project opens, tri-code checks whether Claude and pi have the agent-windows
-// server (agents/agent_setup.rs). An agent that is installed but not set up gets one banner in the project,
-// with an install button for each. The answer is kept in state.json, so it is asked once. "Not now"
+// Agent setup: a claude that tri-code starts is connected to its MCP server as it starts, unless Settings
+// turns that off (claudeConnects). pi has to have the server in its own config (agents/agent_setup.rs), so
+// when a local project opens and pi is installed but not set up, one banner offers it. The answer is kept in state.json, so it is asked once. "Not now"
 // lasts until the next launch. Settings › Agents shows the same state and the way back.
 
 import { createEffect, createSignal, on } from "solid-js";
@@ -11,16 +11,24 @@ import { flash } from "../../shared/ui/ui";
 export type AgentKey = "claude" | "pi";
 export type SetupState = "missing" | "installed" | "stale";
 export type AgentSetupInfo = { present: boolean; state: SetupState };
-export type Setup = { node: boolean; claude: AgentSetupInfo; pi: AgentSetupInfo };
+export type Setup = { claude: AgentSetupInfo; pi: AgentSetupInfo };
 type Answers = Partial<Record<AgentKey, "installed" | "never">>;
 
 export const AGENT_KEYS: AgentKey[] = ["claude", "pi"];
 export const AGENT_NAMES: Record<AgentKey, string> = { claude: "Claude", pi: "pi" };
 
-/** Which agents to ask about: installed on this machine, not set up, and not answered yet. Pure, for bun test. */
+/** Whether a claude tri-code starts here is connected to its server. Don't ask again, from when Claude was asked about, means no. */
+export const claudeConnects = () => app.agentSetup?.claude !== "never";
+export const setClaudeConnects = (on: boolean) => setAgentSetup("claude", on ? undefined : "never");
+
+/** Whether an agent tri-code starts can open windows, as far as its setup goes. */
+export const canOpenWindows = (agent: AgentKey) =>
+  (agent === "claude" && claudeConnects()) || setup()?.[agent].state === "installed";
+
+/** Which agents to ask about: those that need setting up, installed on this machine, not set up, and not answered yet. Pure, for bun test. */
 export function askAbout(s: Setup | null, answers: Answers, deferred: readonly AgentKey[]): AgentKey[] {
   if (!s) return [];
-  return AGENT_KEYS.filter((k) => s[k].present && s[k].state === "missing" && !answers[k] && !deferred.includes(k));
+  return AGENT_KEYS.filter((k) => k !== "claude" && s[k].present && s[k].state === "missing" && !answers[k] && !deferred.includes(k));
 }
 
 const [setup, setSetup] = createSignal<Setup | null>(null);
@@ -49,7 +57,8 @@ export async function installAgent(agent: AgentKey) {
   setError("");
   try {
     await invoke("agent_setup_install", { agent });
-    setAgentSetup(agent, "installed");
+    // Claude's answer is about the ones tri-code starts (claudeConnects); this is the ones typed in a shell.
+    if (agent !== "claude") setAgentSetup(agent, "installed");
     // A plain shell is the one Command agents most often need (a dev server, a quick check), so it
     // is allowed for agents as soon as they can open windows. Turning it off afterwards sticks.
     updateAgent("shell", { agentRun: true });
@@ -67,7 +76,7 @@ export async function removeAgent(agent: AgentKey) {
   setError("");
   try {
     await invoke("agent_setup_remove", { agent });
-    setAgentSetup(agent, undefined);
+    if (agent !== "claude") setAgentSetup(agent, undefined);
     flash(`${AGENT_NAMES[agent]} no longer has agent windows`);
   } catch (e) {
     setError(String(e));

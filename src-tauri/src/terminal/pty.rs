@@ -446,7 +446,7 @@ fn start_session(
     // command runs as typed (sbx.rs).
     let sandboxed = spec.sandbox.as_deref().is_some_and(|n| !n.is_empty());
     if local && !sandboxed && let Some(cmd) = spec.cmd.take() {
-        let launch = resume::launch(app, &cmd, spec.resume.as_ref());
+        let launch = resume::launch(app, &cmd, spec.resume.as_ref(), spec.agent_mcp && owner.is_some());
         env.extend(launch.env);
         spec.cmd = Some(launch.cmd);
     }
