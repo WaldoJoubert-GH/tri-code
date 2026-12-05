@@ -18,6 +18,7 @@ import { hintKeys, withKey } from "../shared/keys/keymap";
 import { Caps, HintCaps } from "../shared/keys/Keys";
 import { hintsShown } from "../shared/keys/hints";
 import { Icon } from "../shared/ui/lucide";
+import { WinName } from "./winname";
 import { closeSession, ensureSession, focusSession, mountSession, unmountSession } from "../modules/terminal";
 import { runsInSandbox, sandboxOf } from "../modules/sandbox";
 import { IssuesPanel, dev, panelTitle } from "../modules/issues";
@@ -446,7 +447,7 @@ export default function Canvas(props: { project: Project }) {
     }
 
     const startDrag = (e: PointerEvent) => {
-      if (e.button !== 0 || (e.target as Element).closest("button, .ptab")) return;
+      if (e.button !== 0 || (e.target as Element).closest("button, .ptab, .win-name, .win-name-edit")) return;
       if (!rectById().get(id)) return;
       e.preventDefault();
       const pid = props.project.id;
@@ -536,7 +537,7 @@ export default function Canvas(props: { project: Project }) {
           ref={barEl}
           onPointerDown={startDrag}
           onDblClick={(e) => {
-            if (!(e.target as Element).closest("button, .ptab")) doMax();
+            if (!(e.target as Element).closest("button, .ptab, .win-name, .win-name-edit")) doMax();
           }}
         >
           <Icon
@@ -556,7 +557,7 @@ export default function Canvas(props: { project: Project }) {
               : (live[id]?.status ?? "connecting")
             }`}
           />
-          <span class="kind">{tabName(tab)}</span>
+          <WinName project={props.project} tab={tab} />
           <Show when={sigOf(tab) === "blocked" && askOf(tab)} fallback={<Show when={live[id]?.agent}>
             {(a) => (
               <span class="ast" classList={{ [`s-${a().state}`]: true, seen: sigOf(tab) !== a().state }} title={a().msg}>

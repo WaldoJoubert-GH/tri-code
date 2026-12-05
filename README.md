@@ -7,39 +7,61 @@ tri-code is a minimal agent development environment. The left sidebar lists proj
 > [!WARNING]
 > **tri-code is in alpha.** Expect bugs and rough edges, and expect things to change between releases. Day-to-day development and testing happen on Windows; macOS and Linux are not actively tested yet, so feedback from those platforms is especially valuable. If something breaks or feels wrong, please [open an issue](https://github.com/WaldoJoubert-GH/tri-code/issues).
 
-![claude at work in a pinned worktree, beside the git window with a split diff and a shell](docs/screenshots/hero.png)
+![claude at work in a pinned worktree, beside the git window with a split diff and a shell running bun test](docs/screenshots/hero.png)
 
 ▶ [Watch the 40-second demo](docs/screenshots/demo.mp4)
 
 ## Screenshots
 
-**Agents side by side.** claude, pi, the issues panel and a shell tiled in the grid layout. The sidebar groups projects by environment, local or ssh, with each repo's worktrees beneath it and pinned ones on top; badges show which agents are working, waiting for you or done.
+**Agents side by side.** claude, pi, the issues panel and a shell tiled in the grid layout. Terminals run in their own host process, so closing or updating tri-code doesn't stop your agents. The sidebar groups projects by environment, local or ssh, with each repo's worktrees beneath it and pinned ones on top; badges show which agents are working, waiting for you or done.
 
-![Grid layout with claude, pi waiting for an answer, issues and a shell](docs/screenshots/grid.png)
+![Grid layout with claude, pi waiting for an answer, GitHub and local issues, and a shell running tests](docs/screenshots/grid.png)
 
-**Git window.** Stage files, read the diff unified or split, browse recent commits, and draft the commit message with ✦ from the diff, the In Progress issue and the commit style.
+**Git window.** Stage files, read the diff unified or split, browse recent commits, and draft the commit message with ✦ from the diff, the In Progress issue and the commit style. Pull with rebase, merge or fast-forward only, and push to any remote and branch.
 
-![Git window with staged and unstaged changes and a split diff](docs/screenshots/git.png)
+![Git window with staged and unstaged changes, a split diff and a drafted commit message for issue #97](docs/screenshots/git.png)
 
-**Editor.** The project's file tree, a tab per file and a CodeMirror editor: syntax colours for the common languages, search, multi-cursor, folding. Markdown, HTML and SVG also show rendered. One click opens a preview tab that the next click replaces; double-click or edit to keep it, `Ctrl`+click for a second editor beside. Saving won't overwrite a file an agent changed since you opened it without asking. A changed file gets a **Diff** view beside Source (`Alt+D` switches): `HEAD → buffer` (unsaved edits included, a staged rename against its old name), unified or side by side, and a double-click there goes back to source at that line. In Source, thin bars beside the line numbers mark added, changed and deleted lines.
+**Editor.** The project's file tree (with any Linked Folders as extra roots), a tab per file and a CodeMirror editor: syntax colours for the common languages, search, multi-cursor, folding. Markdown, HTML and SVG also show rendered. One click opens a preview tab that the next click replaces; double-click or edit to keep it, `Ctrl`+click for a second editor beside. Saving won't overwrite a file an agent changed since you opened it without asking. A changed file gets a **Diff** view beside Source (`Alt+D` switches): `HEAD → buffer` (unsaved edits included, a staged rename against its old name), unified or side by side, and a double-click there goes back to source at that line. In Source, thin bars beside the line numbers mark added, changed and deleted lines. Markdown exports to PDF, and CSV, TSV and workbooks open as tables.
 
-![Editor with the file tree, git marks and a TypeScript file open](docs/screenshots/files.png)
+![Editor with the file tree, git marks and change bars beside a TypeScript file](docs/screenshots/files.png)
 
-**Database window.** Browse and edit a project's Postgres, MySQL / MariaDB, SQLite and MongoDB databases: filter with a WHERE, sort, page, edit rows in place, run queries and read the structure. Pending edits apply in one transaction, each checking the row it expects.
+**Database window.** Browse and edit a project's Postgres, MySQL / MariaDB, SQLite and MongoDB databases: filter with a WHERE, sort, page, edit rows in place, run queries and read the structure. Pending edits apply in one transaction, each checking the row it expects. Saved Queries are kept per Connection above the tables: a click runs one.
 
-![Database window browsing an invoices table in Postgres](docs/screenshots/database.png)
+![Database window running the saved query "Revenue by customer" on a SQLite billing database](docs/screenshots/database.png)
+
+**Workflows window.** `Alt+R` runs a project's Workflows: graphs of Shell, Agent, You and Worktree Nodes joined by next and on-fail arrows. A Run starts by hand or from an issue, a Node's results fill in the text of later ones, and a You Node waits for you.
+
+![Workflows window with the issue-to-merge graph and the build node's inspector open](docs/screenshots/workflows.png)
+
+**Calculator.** `Alt+=` opens the project's Tape: each line is worked out against the lines above it, with the answer beside it. Variables, `ans`, `sum`, units like `in hex`, and a click on an answer copies it. The Tape is kept with the project.
+
+![Calculator window with a Tape of variables, sums and a hex conversion, beside a finished claude](docs/screenshots/calc.png)
+
+**News window.** RSS, Atom and JSON feeds grouped by topic, kept for reading offline, with articles opening in the project's browser.
+
+![News window listing developer blog headlines beside pi asking to run a test](docs/screenshots/news.png)
+
+**Monitor window.** `Alt+M` shows what the project's host is doing: CPU, memory, network and disks over a live process list, sortable, as a tree or narrowed to the project's own processes. Over ssh it reads the remote host.
 
 **Docker window.** See what's running on the project's host, locally or over ssh: containers, their health and their ports, with compose logs for a stack and logs for each container. Start and stop a container or a whole stack; running ones list first. A port opens in a browser window, through an ssh tunnel on a remote host (`Alt+Y`).
+
+**Also in the box.** A Welcome window sets up the theme, hotkeys, Commands and Environments on first launch. tri-code finds what closed windows left behind (sessions, dev servers, stale worktrees) so you can end them. The sidebar shows what's playing with media controls. Remote Control mirrors the desktop on your phone. Preview: Sandboxed Worktrees run a worktree's agents in a Docker Sandbox.
 
 **Commands window.** Everything the `+` menu offers: agents, scripts, terminal apps and web apps, each with an icon, a hotkey, its own sounds and a scope. The Agent toggle lets claude and pi open it as a window themselves.
 
 ![The Commands window listing agents, scripts and a web app](docs/screenshots/commands.png)
 
-**Command Palette.** `Alt+X` finds commands and files together, commands first.
+**Command Palette.** `Alt+X` finds commands and files together, commands first, with their hotkeys beside them.
 
-![Command Palette matching commands and a file for "data"](docs/screenshots/palette.png)
+![Command Palette matching commands and files for "work"](docs/screenshots/palette.png)
 
-**Open project.** Pick an environment, then type to filter folders. Git repositories and `.code-workspace` files are marked.
+**Settings and themes.** One search across every page (`/` or `Ctrl+F`), with what it finds changeable right there. Pick a named theme, light or dark, or have tri-code follow the system.
+
+![Settings open on Appearance, with theme cards for tri-code Dark, tri-code Light, Paper and more](docs/screenshots/settings.png)
+
+![The same worktree in the light Paper theme](docs/screenshots/themes.png)
+
+**Open project.** Pick an environment, then type to filter folders. Git repositories and `.code-workspace` files are marked. New folder and Clone tabs make or clone a repo, locally or over ssh. In a terminal, `tri .` opens the current folder as a project and `tri file:line` opens a file.
 
 ![The Open project dialog](docs/screenshots/open.png)
 

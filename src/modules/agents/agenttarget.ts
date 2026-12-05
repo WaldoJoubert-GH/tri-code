@@ -4,9 +4,7 @@
 
 import { createEffect, createRoot } from "solid-js";
 import { type Project, type Tab, app, live, space } from "../../shared/state/state";
-
-/** claude or pi as a window's command, before either has said anything. */
-const AGENT_CLI = /^(claude|pi)(\.cmd|\.exe)?(\s|$)/;
+import { AGENT_CLI } from "../../shared/agentnames";
 
 /** A terminal running an agent: it answered the signal probe or reported, has a conversation to
  *  resume, or runs claude or pi. A Worktree's setup window never is. */

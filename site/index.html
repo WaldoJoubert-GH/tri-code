@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>tri-code — a minimal agent development environment</title>
-  <meta name="description" content="Run Claude Code, pi and your shells side by side, locally or over ssh, with worktrees, git, an editor, a database browser, a browser and issues in one window.">
+  <meta name="description" content="Run Claude Code, pi and your shells side by side, locally or over ssh, with worktrees, git, an editor, workflows, a database browser, a browser and issues in one window.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,7 +56,7 @@
   <div class="wrap">
     <div class="eyebrow">Features</div>
     <h2>Everything an agent session needs, nothing it doesn't.</h2>
-    <p class="section-lede">Projects in the sidebar, terminals that keep running, and the tools you reach for between prompts.</p>
+    <p class="section-lede">Projects in the sidebar, terminals that keep running even when tri-code closes, and the tools you reach for between prompts.</p>
 
     <div class="grid">
       <div class="card">
@@ -102,7 +102,7 @@
       <div class="card">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg></div>
         <h3>Your database, beside the code</h3>
-        <p>Browse and edit Postgres, SQLite and MongoDB. Edits apply in one checked transaction, read-only connections stay read-only, and ssh projects tunnel through the host.</p>
+        <p>Browse and edit Postgres, MySQL / MariaDB, SQLite and MongoDB, and keep Saved Queries per connection. Edits apply in one checked transaction, and ssh projects tunnel through the host.</p>
       </div>
       <div class="card">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></svg></div>
@@ -112,7 +112,37 @@
       <div class="card">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></div>
         <h3>Remote Control</h3>
-        <p>Your agents on your phone over Tailscale: watch a terminal live, type into it, and get a push when one needs you.</p>
+        <p>Your desktop on your phone over Tailscale: the sidebar, each project's workspaces, terminals live, and a push when an agent needs you.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h4a2 2 0 0 1 2 2v7"/></svg></div>
+        <h3>Workflows</h3>
+        <p>Chain Shell, Agent, You and Worktree nodes into a graph with next and on-fail arrows. Start a run by hand or from an issue (<kbd>Alt</kbd> <kbd>R</kbd>).</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></div>
+        <h3>A calculator Tape</h3>
+        <p>Each line is worked out against the ones above, with variables, <code>ans</code>, <code>sum</code> and <code>in hex</code>. Kept with the project (<kbd>Alt</kbd> <kbd>=</kbd>).</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg></div>
+        <h3>News between runs</h3>
+        <p>RSS, Atom and JSON feeds grouped by topic, kept for reading offline while an agent works.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+        <h3>Monitor and Docker</h3>
+        <p>CPU, memory, disks and a live process tree for the project's host (<kbd>Alt</kbd> <kbd>M</kbd>), and its containers, stacks, ports and logs (<kbd>Alt</kbd> <kbd>Y</kbd>), locally or over ssh.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.7-.7 1.7-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.7 1.7-1.7H16a6 6 0 0 0 6-6c0-4.4-4.5-8.4-10-8.4z"/></svg></div>
+        <h3>Themes and one search</h3>
+        <p>Named light and dark themes, or follow the system. Settings searches every page at once and lets you change what it finds.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6M12 19h8"/></svg></div>
+        <h3>Opens from your terminal</h3>
+        <p><code>tri .</code> opens the folder you're in as a project, and <code>tri file:line</code> opens a file at that line in the project that holds it.</p>
       </div>
       <div class="card">
         <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></div>
@@ -136,7 +166,7 @@
           <li>Badges show which agents are working, waiting or done</li>
         </ul>
       </div>
-      <img class="shot" src="screenshots/grid.png" width="2880" height="1760" alt="Grid layout with claude, pi waiting for an answer, issues and a shell" loading="lazy">
+      <img class="shot" src="screenshots/grid.png" width="2880" height="1760" alt="Grid layout with claude, pi waiting for an answer, GitHub and local issues, and a shell running tests" loading="lazy">
     </div>
     <div class="row">
       <div class="text">
@@ -149,28 +179,75 @@
           <li>Branch status always in the status line</li>
         </ul>
       </div>
-      <img class="shot" src="screenshots/git.png" width="2880" height="1760" alt="Git window with staged and unstaged changes and a split diff" loading="lazy">
+      <img class="shot" src="screenshots/git.png" width="2880" height="1760" alt="Git window with staged and unstaged changes, a split diff and a drafted commit message for issue #97" loading="lazy">
     </div>
     <div class="row">
       <div class="text">
         <div class="eyebrow">Editor</div>
         <h3>Make the small fix yourself</h3>
         <p>A file tree that shows git status, a tab per file and CodeMirror with search, multi-cursor and folding. Switch to a diff against HEAD with <kbd>Alt</kbd> <kbd>D</kbd>.</p>
+        <ul>
+          <li>Bars beside the line numbers mark what changed</li>
+          <li>Linked Folders show beside the project's own</li>
+          <li>Markdown exports to PDF; CSVs open as tables</li>
+        </ul>
       </div>
-      <img class="shot" src="screenshots/files.png" width="2880" height="1760" alt="Editor with the file tree, git marks and a TypeScript file open" loading="lazy">
+      <img class="shot" src="screenshots/files.png" width="2880" height="1760" alt="Editor with the file tree, git marks and change bars beside a TypeScript file" loading="lazy">
     </div>
     <div class="row">
       <div class="text">
         <div class="eyebrow">Database</div>
         <h3>Check the data the agent touched</h3>
-        <p>Open a project's Postgres, SQLite or MongoDB from the Command Palette. Filter with a WHERE, sort, page, and edit rows in place.</p>
+        <p>Open a project's Postgres, MySQL, SQLite or MongoDB from the Command Palette. Filter with a WHERE, sort, page, and edit rows in place.</p>
         <ul>
           <li>Connections saved per project, passwords kept on its host</li>
           <li>Pending edits apply in one transaction, each checking its row</li>
+          <li>Saved Queries per connection, one click to run</li>
           <li>Query and Structure tabs beside the data</li>
         </ul>
       </div>
-      <img class="shot" src="screenshots/database.png" width="2880" height="1760" alt="Database window browsing an invoices table in Postgres" loading="lazy">
+      <img class="shot" src="screenshots/database.png" width="2880" height="1760" alt="Database window running the saved query “Revenue by customer” on a SQLite billing database" loading="lazy">
+    </div>
+    <div class="row">
+      <div class="text">
+        <div class="eyebrow">Workflows</div>
+        <h3>Turn your routine into a graph</h3>
+        <p>Issue to merge, as nodes: make a worktree, have claude build it, run the checks, ask you, open the PR. Each node's results fill in the text of later ones.</p>
+        <ul>
+          <li>Shell, Agent, You and Worktree nodes</li>
+          <li>On-fail arrows send a failed step somewhere else</li>
+          <li>Start a run by hand or from an issue</li>
+        </ul>
+      </div>
+      <img class="shot" src="screenshots/workflows.png" width="2880" height="1760" alt="Workflows window with the issue-to-merge graph and the build node's inspector open" loading="lazy">
+    </div>
+    <div class="row">
+      <div class="text">
+        <div class="eyebrow">Calculator</div>
+        <h3>Sums on a Tape, beside the agent</h3>
+        <p>Type lines and see answers as you go. Name values, refer to the line above with <code>ans</code>, total a block with <code>sum</code>, and convert with <code>in hex</code>.</p>
+        <ul>
+          <li>Click an answer to copy it</li>
+          <li>The Tape is kept with the project</li>
+        </ul>
+      </div>
+      <img class="shot" src="screenshots/calc.png" width="2880" height="1760" alt="Calculator window with a Tape of variables, sums and a hex conversion, beside a finished claude" loading="lazy">
+    </div>
+    <div class="row">
+      <div class="text">
+        <div class="eyebrow">News</div>
+        <h3>Something to read while it works</h3>
+        <p>Feeds grouped by topic, headlines on the left, the article on the right. Items and read marks are kept, so it works offline.</p>
+      </div>
+      <img class="shot" src="screenshots/news.png" width="2880" height="1760" alt="News window listing developer blog headlines beside pi asking to run a test" loading="lazy">
+    </div>
+    <div class="row">
+      <div class="text">
+        <div class="eyebrow">Themes</div>
+        <h3>Light, dark or whatever the system says</h3>
+        <p>Pick a named theme from cards that preview it, or follow the system and choose one for each. Settings has one search across every page.</p>
+      </div>
+      <img class="shot" src="screenshots/themes.png" width="2880" height="1760" alt="A worktree with claude, the git window and a shell in the light Paper theme" loading="lazy">
     </div>
     <div class="row">
       <div class="text">
@@ -191,7 +268,7 @@
         <h3>One box for everything</h3>
         <p><kbd>Alt</kbd> <kbd>X</kbd> finds commands and files together, commands first, with their hotkeys beside them. <kbd>/</kbd> browses the project's folders.</p>
       </div>
-      <img class="shot" src="screenshots/palette.png" width="2880" height="1760" alt="Command Palette matching commands and a file for “data”" loading="lazy">
+      <img class="shot" src="screenshots/palette.png" width="2880" height="1760" alt="Command Palette matching commands and files for “work”" loading="lazy">
     </div>
   </div>
 </section>
@@ -199,7 +276,7 @@
 <section class="final">
   <div class="wrap">
     <h2>Free, open source, and ready in a minute.</h2>
-    <p class="section-lede">The first launch opens a short tour with a sample project, so you can try everything before pointing it at your own code.</p>
+    <p class="section-lede">The first launch opens a Welcome window to set up your theme, hotkeys and agents, then a short tour with a sample project, so you can try everything before pointing it at your own code.</p>
     <a class="btn primary" href="download.html">Download tri-code</a>
   </div>
 </section>
