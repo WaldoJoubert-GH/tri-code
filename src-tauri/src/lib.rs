@@ -1,41 +1,30 @@
-mod agent_setup;
-mod agent_windows;
-mod bg;
+mod agents;
+#[cfg(windows)]
+mod altspace;
+mod appearance;
 mod browser;
 mod cli;
 mod db;
-mod devfs;
-mod downloads;
-mod dirs;
 mod docker;
-mod monitor;
-mod newfolder;
-mod envs;
-mod envssh;
-mod folders;
-mod fonts;
-mod forward;
-mod fs;
+mod environments;
 mod git;
 mod grammars;
-mod ignored;
-mod github;
+mod issues;
 mod leftovers;
-mod passwords;
+mod mdpdf;
+mod media;
+mod monitor;
+mod news;
 mod phone;
-mod plane;
-mod pty;
-pub mod ptyd;
-mod push;
-mod remote;
-mod resume;
 mod sbx;
-mod spawn;
-mod store;
-mod syssounds;
-mod themes;
+mod shared;
+mod terminal;
 mod tour;
 mod usage;
+mod workflows;
+
+/// The terminal host, which `main.rs` runs when started with `--pty-daemon`.
+pub use terminal::ptyd;
 
 use std::sync::Arc;
 
@@ -74,7 +63,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<TrayIcon> {
             "open" => show_main(app),
             "quit-keep" => app.exit(0),
             "quit-stop" => {
-                app.state::<Arc<pty::Ptys>>().kill_all();
+                app.state::<Arc<terminal::pty::Ptys>>().kill_all();
                 // The request has to leave before the process does.
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 app.exit(0);
@@ -145,7 +134,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
-                let running = app.state::<Arc<pty::Ptys>>().running();
+                let running = app.state::<Arc<terminal::pty::Ptys>>().running();
                 if window.label() == "main" && running > 0 && let Some(tray) = app.try_state::<Tray>() {
                     api.prevent_close();
                     let _ = tray.0.set_tooltip(Some(format!("tri-code: {running} terminals running")));
@@ -158,16 +147,16 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .manage(Arc::new(pty::Ptys::default()))
+        .manage(Arc::new(terminal::pty::Ptys::default()))
         .manage(cli::Pending::default())
         .setup(|app| {
             // A first launch with paths (`tri .` with the app closed) opens them once the UI loads.
             if let Ok(cwd) = std::env::current_dir() {
                 cli::queue(app.handle(), &std::env::args_os().collect::<Vec<_>>(), &cwd);
             }
-            let ptys = Arc::clone(app.state::<Arc<pty::Ptys>>().inner());
-            let hub = agent_windows::AgentWindows::new(app.handle().clone(), Arc::clone(&ptys));
-            agent_windows::serve(Arc::clone(&hub));
+            let ptys = Arc::clone(app.state::<Arc<terminal::pty::Ptys>>().inner());
+            let hub = agents::agent_windows::AgentWindows::new(app.handle().clone(), Arc::clone(&ptys));
+            agents::agent_windows::serve(Arc::clone(&hub));
             ptys.configure(app.path().app_local_data_dir()?, Arc::clone(&hub));
             app.manage(hub);
             match build_tray(app) {
@@ -185,70 +174,90 @@ pub fn run() {
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(640.0, 400.0)
                 .build()?;
+            #[cfg(windows)]
+            altspace::install(&window);
             let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
-            window.add_child(
-                // Without the native drop handler, HTML drag and drop works on Windows too: reordering
-                // commands and favourites, dropping images on an issue.
-                WebviewBuilder::new("main", WebviewUrl::App(Default::default())).auto_resize().disable_drag_drop_handler(),
-                LogicalPosition::new(0.0, 0.0),
-                size,
-            )?;
+            // Without the native drop handler, HTML drag and drop works on Windows too: reordering
+            // commands and favourites, dropping images on an issue.
+            // The `devtools` feature is for browser windows (browser/debug.rs); the app's own DevTools stay in debug builds.
+            let main = WebviewBuilder::new("main", WebviewUrl::App(Default::default()))
+                .auto_resize()
+                .disable_drag_drop_handler()
+                .devtools(cfg!(debug_assertions));
+            #[cfg(target_os = "linux")]
+            let main = if browser::gtk::framed() {
+                main.initialization_script("window.__TRICODE_FRAMED_BROWSERS__ = true;")
+            } else {
+                main
+            };
+            let _main = window.add_child(main, LogicalPosition::new(0.0, 0.0), size)?;
+            #[cfg(windows)]
+            altspace::forward(app.handle(), &_main);
+            #[cfg(target_os = "linux")]
+            if !browser::gtk::framed() {
+                browser::gtk::install(&_main)?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            pty::pty_spawn,
-            pty::pty_write,
-            pty::pty_resize,
-            pty::pty_kill,
-            pty::pty_reap,
-            pty::remote_kill_session,
+            terminal::pty::pty_spawn,
+            terminal::pty::pty_write,
+            terminal::pty::pty_resize,
+            terminal::pty::pty_kill,
+            terminal::pty::pty_reap,
+            terminal::pty::remote_kill_session,
             leftovers::leftovers_local,
             leftovers::leftovers_end,
             leftovers::leftovers_remote,
             leftovers::leftovers_checkouts,
-            agent_windows::agent_allowed,
-            agent_windows::agent_open_failed,
-            agent_windows::agent_worktree_made,
-            agent_setup::agent_setup_status,
-            agent_setup::agent_setup_install,
-            agent_setup::agent_setup_remove,
-            agent_setup::commands_present,
+            mdpdf::md_pdf,
+            mdpdf::md_pdf_open,
+            media::media_watch,
+            media::media_unwatch,
+            media::media_control,
+            agents::agent_windows::agent_allowed,
+            agents::agent_windows::agent_open_failed,
+            agents::agent_windows::agent_worktree_made,
+            agents::agent_setup::agent_setup_status,
+            agents::agent_setup::agent_setup_install,
+            agents::agent_setup::agent_setup_remove,
+            agents::agent_setup::commands_present,
             cli::cli_take,
             cli::cli_status,
             cli::cli_install,
             cli::cli_remove,
-            dirs::list_dirs,
-            newfolder::make_folder,
-            newfolder::git_clone,
-            newfolder::git_clone_cancel,
-            fonts::font_list,
+            environments::dirs::list_dirs,
+            environments::newfolder::make_folder,
+            environments::newfolder::git_clone,
+            environments::newfolder::git_clone_cancel,
+            appearance::fonts::font_list,
             grammars::grammar_list,
             grammars::grammar_read,
             grammars::grammar_install,
             grammars::grammar_remove,
-            folders::folder_repos,
-            folders::folder_copy,
-            ignored::ignored_files,
-            ignored::ignored_copy,
-            folders::folder_changes,
-            folders::folder_finish,
-            folders::worktree_dir_delete,
-            envs::ssh_hosts,
-            envs::scan_logos,
-            envssh::env_ssh_set,
-            envssh::env_pin_hash,
-            envssh::env_lock,
-            envssh::env_unlock,
-            envssh::env_forget_lock,
-            fs::list_files,
-            fs::read_file,
-            fs::read_image,
-            fs::read_media,
-            fs::write_file,
-            fs::create_file,
-            fs::delete_path,
-            fs::rename_path,
-            fs::stamps,
+            git::folders::folder_repos,
+            git::folders::folder_copy,
+            git::ignored::ignored_files,
+            git::ignored::ignored_copy,
+            git::folders::folder_changes,
+            git::folders::folder_finish,
+            git::folders::worktree_dir_delete,
+            environments::envs::ssh_hosts,
+            environments::envs::scan_logos,
+            shared::envssh::env_ssh_set,
+            shared::envssh::env_pin_hash,
+            shared::envssh::env_lock,
+            shared::envssh::env_unlock,
+            shared::envssh::env_forget_lock,
+            shared::fs::list_files,
+            shared::fs::read_file,
+            shared::fs::read_image,
+            shared::fs::read_media,
+            shared::fs::write_file,
+            shared::fs::create_file,
+            shared::fs::delete_path,
+            shared::fs::rename_path,
+            shared::fs::stamps,
             git::git_status,
             git::folder_status,
             git::git_diff,
@@ -294,6 +303,8 @@ pub fn run() {
             db::db_structure,
             db::db_rows,
             db::db_run,
+            db::db_result_rows,
+            db::db_csv,
             db::db_cancel,
             db::db_apply,
             db::db_env_vars,
@@ -314,41 +325,50 @@ pub fn run() {
             monitor::monitor_start,
             monitor::monitor_stop,
             monitor::monitor_end,
-            forward::forward_port,
-            forward::forward_dir,
-            forward::forward_close,
-            forward::remote_listening,
-            devfs::dev_read,
-            devfs::dev_write,
-            devfs::save_pasted_image,
-            plane::plane_sync,
-            plane::plane_set_state,
-            plane::plane_set_labels,
-            plane::plane_create_issue,
-            plane::plane_update_issue,
-            plane::plane_set_dates,
-            plane::plane_comments,
-            plane::plane_add_comment,
-            plane::plane_upload_asset,
-            plane::plane_check_token,
-            github::gh_repo,
-            github::gh_issues_sync,
-            github::gh_issue_create,
-            github::gh_assignees,
-            github::gh_issue_set_state,
-            github::gh_issue_labels,
-            github::gh_issue_edit,
-            github::gh_issue_comments,
-            github::gh_issue_comment,
-            github::gh_feedback,
-            store::state_load,
-            store::state_save,
-            store::config_write,
-            store::config_read,
-            themes::themes_folder,
-            themes::themes_list,
-            themes::theme_write,
-            themes::theme_remove,
+            news::news_fetch,
+            news::news_page,
+            news::news_load,
+            news::news_save,
+            browser::forward::forward_port,
+            browser::forward::forward_dir,
+            browser::forward::forward_close,
+            browser::forward::remote_listening,
+            shared::devfs::dev_read,
+            shared::devfs::dev_write,
+            shared::devfs::save_pasted_image,
+            issues::plane::plane_sync,
+            issues::plane::plane_set_state,
+            issues::plane::plane_set_labels,
+            issues::plane::plane_create_issue,
+            issues::plane::plane_update_issue,
+            issues::plane::plane_set_dates,
+            issues::plane::plane_comments,
+            issues::plane::plane_add_comment,
+            issues::plane::plane_upload_asset,
+            issues::plane::plane_check_token,
+            issues::github::gh_repo,
+            issues::github::gh_issues_sync,
+            issues::github::gh_issue_create,
+            issues::github::gh_assignees,
+            issues::github::gh_issue_set_state,
+            issues::github::gh_issue_labels,
+            issues::github::gh_issue_edit,
+            issues::github::gh_issue_comments,
+            issues::github::gh_issue_comment,
+            issues::github::gh_feedback,
+            shared::store::state_load,
+            shared::store::state_save,
+            shared::store::config_write,
+            shared::store::config_read,
+            appearance::themes::themes_folder,
+            appearance::themes::themes_list,
+            appearance::themes::theme_write,
+            appearance::themes::theme_remove,
+            workflows::workflows_list,
+            workflows::workflow_load,
+            workflows::workflow_save,
+            workflows::workflow_delete,
+            workflows::workflow_programs,
             tour::tour_folder,
             browser::browser_open,
             browser::browser_bounds,
@@ -360,29 +380,38 @@ pub fn run() {
             browser::browser_autofill,
             browser::browser_profile_erase,
             browser::browser_profiles_supported,
-            passwords::browser_password_answer,
-            passwords::browser_passwords,
-            passwords::browser_password_forget,
+            browser::passwords::browser_password_answer,
+            browser::passwords::browser_passwords,
+            browser::passwords::browser_password_forget,
             browser::browser_pick,
+            browser::browser_picture,
+            browser::history::history_load,
+            browser::history::history_save,
+            browser::history::history_erase,
             browser::browser_back,
             browser::browser_forward,
             browser::browser_reload,
+            browser::browser_focus,
+            browser::browser_focus_app,
+            browser::keys::browser_keys,
             browser::browser_download,
-            downloads::download_open,
-            downloads::download_reveal,
-            downloads::download_cancel,
-            downloads::downloads_folder,
-            bg::bg_save,
-            bg::bg_load,
-            bg::bg_delete,
-            bg::icon_save,
-            bg::icon_load,
-            bg::icon_delete,
-            bg::sound_save,
-            bg::sound_load,
-            bg::sound_delete,
-            syssounds::system_sounds,
-            syssounds::system_sound_load,
+            browser::debug::browser_devtools,
+            browser::debug::browser_cdp,
+            browser::downloads::download_open,
+            browser::downloads::download_reveal,
+            browser::downloads::download_cancel,
+            browser::downloads::downloads_folder,
+            appearance::bg::bg_save,
+            appearance::bg::bg_load,
+            appearance::bg::bg_delete,
+            appearance::bg::icon_save,
+            appearance::bg::icon_load,
+            appearance::bg::icon_delete,
+            appearance::bg::sound_save,
+            appearance::bg::sound_load,
+            appearance::bg::sound_delete,
+            appearance::syssounds::system_sounds,
+            appearance::syssounds::system_sound_load,
             usage::claude_usage,
             usage::command_code_usage,
             phone::phone_start,
@@ -390,7 +419,10 @@ pub fn run() {
             phone::phone_status,
             phone::phone_pair,
             phone::phone_forget,
-            phone::phone_agents,
+            phone::phone_config,
+            phone::phone_snapshot,
+            phone::phone_tails,
+            phone::phone_reply,
             phone::phone_push,
         ])
         .build(tauri::generate_context!())
@@ -399,11 +431,12 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 app.state::<Arc<phone::Phone>>().shutdown();
                 // Terminals carry on in the host; the next launch attaches to them.
-                app.state::<Arc<pty::Ptys>>().detach();
+                app.state::<Arc<terminal::pty::Ptys>>().detach();
                 db::close_all();
                 docker::close_all();
                 monitor::close_all();
-                forward::close_all();
+                media::media_unwatch();
+                browser::forward::close_all();
             }
         });
 }

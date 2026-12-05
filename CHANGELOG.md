@@ -2,6 +2,72 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## Unreleased
+
+- The New Issue and Edit forms fit their window however many labels Plane or GitHub has: the body scrolls and the buttons stay in sight. Tags are now picked through a search, and an issue's Labels dropdown has the same search. ([#53](https://github.com/WaldoJoubert-GH/tri-code/issues/53))
+
+## 0.2.1 — 2026-12-02
+
+- The Workflows Window (`Alt+R`) runs a project's Workflows: graphs of Shell, Agent, You and Worktree Nodes joined by next and on-fail arrows. A Run starts by hand or from an issue, a Node's results fill in the text of later ones, and a You Node waits for you to approve or request changes. A Workflow starts blank or from a Workflow Template. The Debug drawer keeps each Try with its output and hints, retries from a Node, tests one Node, and checks for missing programs and agent setup. Runs last only while tri-code is open. ([#93](https://github.com/WaldoJoubert-GH/tri-code/pull/93))
+- Browser windows keep History, one per Browser Profile, for 90 days and at most 5000 pages. The address field suggests Favourites and History as you type. The clock button (`Ctrl+H`, `Cmd+Y` on a Mac) opens it to search, remove or clear pages, and Settings › Browser › Keep history turns it off.
+- Settings has one search across all its pages, focused with `/` or `Ctrl+F`, and the settings it finds can be changed right there. Each page is now laid out as cards of rows.
+- Agents' connection to tri-code uses a spare port when 7521 is taken, so a second tri-code's terminals reach the right app. ([#93](https://github.com/WaldoJoubert-GH/tri-code/pull/93))
+- Browser windows no longer cover a toast that needs you. ([#93](https://github.com/WaldoJoubert-GH/tri-code/pull/93))
+
+## 0.2.0 — 2026-11-29
+
+- The Calculator Window (`Alt+=`) holds the project's Tape: each line is worked out against the lines above it, with the answer beside it, and a click on an answer copies it. The Tape is kept with the project, so it outlives the window; a new project starts with a sample, and clearing it can be undone with Ctrl+Z. ([#91](https://github.com/WaldoJoubert-GH/tri-code/pull/91))
+- The Database Window saves queries per Connection, listed above the tables. A click runs one, Ctrl+S saves over the open one, and right-click runs, edits, renames or deletes it. Query results are no longer cut at 500 rows: every row is held and paged in as you scroll, and Export CSV writes the held rows instead of running the query again, so a statement that writes can't run twice. ([#92](https://github.com/WaldoJoubert-GH/tri-code/pull/92))
+- Icons replace the text glyphs across the windows and dialogs, drawn at one size in the theme's colour. In the git window, row and section actions become icon buttons, Pull, Push and Commit show their counts as a badge, and unpushed commits are marked; a narrow window keeps the icons and drops the words. ([#90](https://github.com/WaldoJoubert-GH/tri-code/pull/90))
+- Popups and menus open in one way everywhere and close on a click outside them. Issues' New issue form and the Database's Review hold focus until closed and hand it back after, and on the phone page the New window sheet closes with Escape or the back gesture.
+- Rows that only a mouse could use (git's repos, history, files and stashes, Database groups, Connections and Saved queries, projects in the sidebar) can be reached and opened from the keyboard, and git's row actions show while a row has focus.
+- With reduced motion turned on in the system, pulses and spinners stand still, and the product page's demo waits for Play.
+- "Time ago" reads the same everywhere, in your system's language; News no longer says "now ago".
+
+## 0.1.60 — 2026-11-26
+
+- The Database Window connects to MySQL and MariaDB. They share one Connection kind, with the chip reading MARIADB when the server says so; each database is a group, and system databases are left out. Queries and pending edits follow MySQL's names and escaping, count rows found so setting a cell to its current value still works, stop a cancelled or over-long query with `KILL QUERY`, and note when a table's engine can't roll a failed batch back. TLS is read from the URL's usual parameters. ([#89](https://github.com/WaldoJoubert-GH/tri-code/pull/89))
+
+## 0.1.59 — 2026-11-24
+
+- Dialogs, the Command Palette and the icon picker share one modal built on the native `<dialog>` element, so focus stays inside them and returns to whatever opened them. In text fields, Enter that confirms IME composition no longer submits or renames early, so CJK input works.
+- The Editor Window exports Markdown files to PDF with an Export PDF button. On Windows it saves straight to the PDF you pick; elsewhere the system print dialog opens, where Save as PDF does the rest. Each project's Appearance sets the PDF's page size, margin and custom CSS, and Use in the preview shows the PDF layout. Markdown also renders footnotes, emoji shortcodes, KaTeX math and Mermaid diagrams. ([#86](https://github.com/WaldoJoubert-GH/tri-code/pull/86))
+- Toasts can carry action buttons.
+
+## 0.1.58 — 2026-11-23
+
+- A News Window reads RSS, Atom and JSON feeds, one per project. Feeds are grouped by topic, with headlines on the left and the picked item's text and pictures on the right. Items and read marks are kept, so it reads offline, and articles open in the project's browser window. Topics are edited in Settings › News. ([#84](https://github.com/WaldoJoubert-GH/tri-code/pull/84))
+- The Remote Control phone page mirrors the desktop: the home screen is the sidebar (what needs you, pinned projects, each Environment's projects and Worktrees), and a project opens on its workspaces with each window as a tile. Terminals open live, and Git and Editor windows open read-only, over ssh too. It follows the desktop's theme, and on a tablet the sidebar stays beside the canvas. ([#85](https://github.com/WaldoJoubert-GH/tri-code/pull/85))
+- In a browser window, Select element's card stays above the highlight boxes.
+
+## 0.1.57 — 2026-11-23
+
+- tri-code's hotkeys and the Browser keys (Ctrl+L, Ctrl+T, Ctrl+W and the rest) work while a browser page has focus, on Windows and macOS. Every other key still goes to the page.
+- Favourites show the site's own icon in the favourites bar and on the start page, falling back to the site's `/favicon.ico` and then a letter. The + new tab button sits right after the last page tab.
+- Hyperlinks that terminal programs such as `gh` and Claude Code print as OSC 8 links open like plain-text links.
+
+## 0.1.56 — 2026-11-20
+
+- A project can link other folders to show beside its own. Each Linked Folder gets its own root in the Editor Window's tree and its files appear under its name in Go to File. A link can be read-only, left out of Go to File, renamed, reordered or unlinked, and unlinking never deletes the folder. Add one from the tree header, the Command Palette or the Welcome window; on an ssh project a link can point at a folder on this machine. Settings › Files turns the feature off. ([#82](https://github.com/WaldoJoubert-GH/tri-code/pull/82))
+- In a browser window, Select element's Screenshot switch attaches a cropped image of each selection, and a new Screenshot mode freezes the page to mark up with pen, arrow, box, numbered pins and text. Each pin adds a note line, and Send hands the marked-up image to the agent. ([#81](https://github.com/WaldoJoubert-GH/tri-code/pull/81))
+- Atom and Material file icon themes join Classic and None in Settings › Appearance › File icons, and File Icon Theme… in the Command Palette previews each as you move through them. The Editor Window's tree, tabs and Go to File dim files that `.gitignore` matches, unless they have changes. ([#80](https://github.com/WaldoJoubert-GH/tri-code/pull/80))
+
+## 0.1.55 — 2026-11-20
+
+- On a Mac, Cmd+X cuts in text fields and the Editor, and Cmd+Enter in fields, popovers and dialogs sends, runs or commits again instead of opening a New shell. Shortcut hints read Cmd on a Mac and Ctrl elsewhere. ([#74](https://github.com/WaldoJoubert-GH/tri-code/issues/74))
+- On a Mac, Ctrl+clicking a link in a terminal opens it. ([#74](https://github.com/WaldoJoubert-GH/tri-code/issues/74))
+- A new tab in a browser window of a local project lists what is listening on this machine, dev servers first, as it already did on an ssh Environment. ([#74](https://github.com/WaldoJoubert-GH/tri-code/issues/74))
+- The File Index leaves out files inside skipped folders such as `node_modules/` at any depth, not only where the folder sits at the top.
+- Feedback focuses the title and says so when Enter is pressed with nothing to file.
+
+## 0.1.54 — 2026-11-19
+
+- Browser windows gain a Debug Menu. DevTools opens for every page, and on Windows the menu also shows console errors, counted on its button and sendable to an agent, with Disable cache, network throttling and Clear site data for the page's origin. Page Profiles let each page in a window use its own Browser Profile, and Remote Debugging gives a non-default Browser Profile a DevTools port on 127.0.0.1 so tools such as Playwright or Chrome DevTools MCP can drive its signed-in pages. ([#70](https://github.com/WaldoJoubert-GH/tri-code/pull/70))
+- The sidebar shows what this computer is playing above Settings, with play, pause, skip and seek. The rail shows the artwork in a progress ring, a popover lists other players, and play/pause and next/previous are hotkey actions and Palette entries. Settings › Windows › Media turns it off. Windows only for now. ([#73](https://github.com/WaldoJoubert-GH/tri-code/pull/73))
+- Alt+A and Alt+Shift+A start the first two Commands (claude and pi), unless they already have hotkeys or the chord is taken. A key you remove stays removed.
+- On Windows, Alt+Space reaches tri-code instead of opening the window menu, so it can be bound in Settings › Hotkeys.
+- The Command Palette opens with Alt+X only; Alt+T no longer opens it.
+
 ## 0.1.53 — 2026-11-18
 
 - The Editor Window highlights languages tri-code doesn't ship by installing their TextMate grammar. A banner offers the grammar when a file has no built-in language, the status bar's language picker can switch a file's language, and Settings › Languages lists, installs and removes grammars. Each grammar downloads once, is checked against its hash, and works offline and in ssh projects afterwards. ([#67](https://github.com/WaldoJoubert-GH/tri-code/pull/67))
@@ -35,6 +101,10 @@ Each release's section becomes its GitHub Release notes, and tri-code shows this
 - Database windows no longer repeat or skip rows when paging through a table without a key.
 
 ## 0.1.48 — 2026-11-09
+
+- macOS installers are back: 0.1.47's macOS build failed, so it shipped for Windows only.
+
+## 0.1.47 — 2026-11-09
 
 - tri-code now finds what a closed window left behind: a terminal session no tab shows, a dev server an agent backgrounded, a remote session, a Worktree folder git no longer lists, or a Worktree whose folder is gone while git still holds its branch. Each project row shows its count and the status line the total; click it for the list, with End buttons. Only processes started in tri-code terminals are ended; anything else is named, not killed. Remove worktree names what still holds its folder and offers to end it first. ([#55](https://github.com/WaldoJoubert-GH/tri-code/pull/55))
 - In Browser windows, Select element now sends its text only to agent windows, never to a dev server or plain shell. The composer lists the agents to choose from or starts a new claude or pi, and the text is typed in unsent so it can be edited before sending. Copy puts it on the clipboard instead. ([#54](https://github.com/WaldoJoubert-GH/tri-code/pull/54))

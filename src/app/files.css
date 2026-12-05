@@ -1,0 +1,318 @@
+/* Editor window: file tree, file tabs, CodeMirror, previews. See src/modules/editor/Editor.tsx, src/modules/editor/FileList.tsx, src/shared/codemirror/cm.ts. */
+
+.mark.editor { color: var(--accent); }
+
+
+
+/* The project tree. Kept off `.files`: a `.files` rule would also reach title bar marks. */
+.ftree { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; outline: none; }
+.frow {
+  display: flex; align-items: center; gap: 6px; height: 24px; padding-right: 8px;
+  white-space: nowrap; cursor: default; font-size: calc(12.5px * var(--fk, 1));
+}
+.frow:hover { background: var(--hover); }
+.frow.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 2px 0 var(--accent); }
+.win:not(.focused) .frow.sel { background: var(--hover); box-shadow: inset 2px 0 var(--muted); }
+.fchev { width: 12px; flex: none; color: var(--muted); display: grid; place-items: center; }
+.fname { overflow: hidden; text-overflow: ellipsis; }
+.frow.dir .fname { font-weight: 600; }
+/* Git status: the name in the change's colour and its letter at the right (a dot on a folder). */
+[data-g="M"] { --gc: var(--git-mod); }
+[data-g="A"], [data-g="U"] { --gc: var(--git-add); }
+[data-g="D"], [data-g="C"] { --gc: var(--git-del); }
+[data-g="R"] { --gc: var(--git-ren); }
+.frow[data-g] .fname, .ft[data-g] .ftn { color: var(--gc); }
+.fmark { margin-left: auto; padding-left: 6px; flex: none; font: 600 calc(10.5px * var(--fk, 1)) var(--mono); color: var(--gc); }
+
+/* File-type chip; folders draw a small folder shape. */
+.fic {
+  font: 600 calc(8.5px * var(--fk, 1))/calc(14px * var(--fk, 1)) var(--mono); width: 16px; height: 14px; flex: none; text-align: center;
+  border-radius: calc(3px * var(--rk, 1)); color: var(--fc); background: color-mix(in srgb, var(--fc) 16%, transparent);
+}
+.fic.dir { position: relative; background: none; }
+.fic.dir::before {
+  content: ""; position: absolute; left: 2px; top: 4px; width: 12px; height: 8px;
+  background: color-mix(in srgb, var(--muted) 55%, transparent); border-radius: calc(2px * var(--rk, 1));
+}
+.fic.dir::after {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 6px; height: 3px;
+  background: color-mix(in srgb, var(--muted) 55%, transparent); border-radius: calc(1px * var(--rk, 1)) calc(1px * var(--rk, 1)) 0 0;
+}
+/* Atom and Material (fileicons.ts): an SVG, no chip. Mono draws in currentColor. */
+.fic.svg { height: 16px; display: grid; place-items: center; background: none; color: var(--muted); }
+.fic.svg svg { display: block; }
+.ftabs .fic.svg svg { width: 14px; height: 14px; }
+
+.fnote { padding: 16px 14px; color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
+.fnote.bad { color: var(--bad); white-space: pre-wrap; }
+
+
+/* HTML preview: a sandboxed iframe. Relative assets do not resolve from srcdoc. */
+.htm { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+
+
+/* Markdown preview. The scroller fills the window so its scrollbar sits on the edge;
+   the text inside keeps a readable measure. */
+/* The preview in the project's export CSS (MdPaper.tsx): its own document, on white like the PDF. */
+.mdpaper { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; color-scheme: light; }
+/* The preview fills the pane at any width; its padding grows with the pane (container units). */
+.mdscroll { flex: 1; min-height: 0; overflow: auto; container-type: inline-size; }
+.md {
+  padding: clamp(14px, 2.5cqi, 40px) clamp(22px, 4cqi, 64px) 28px;
+  line-height: 1.55; user-select: text; overflow-wrap: anywhere;
+}
+.md p, .md li, .md blockquote { text-wrap: pretty; }
+.md h1, .md h2, .md h3 { text-wrap: balance; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { scroll-margin-top: 10px; }
+.md > :first-child { margin-top: 0; }
+.md h1, .md h2, .md h3, .md h4 { line-height: 1.3; margin: 1.3em 0 .5em; }
+.md h1 { font-size: calc(20px * var(--fk, 1)); }
+.md h2 { font-size: calc(16px * var(--fk, 1)); padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.md h3 { font-size: calc(14px * var(--fk, 1)); }
+.md h4 { font-size: calc(12.5px * var(--fk, 1)); }
+.md p { margin: 0 0 12px; }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.md code { font: calc(12px * var(--fk, 1)) var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: calc(3px * var(--rk, 1)); padding: 1px 5px; }
+.md pre { background: var(--panel); border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); padding: 10px 12px; overflow: auto; margin: 0 0 12px; }
+.md pre code { background: none; border: 0; padding: 0; font-size: calc(12px * var(--fk, 1)); line-height: 1.5; }
+.md ul, .md ol { margin: 0 0 12px; padding-left: 22px; }
+.md li { margin: 2px 0; }
+.md blockquote { margin: 0 0 12px; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+.md table { border-collapse: collapse; margin: 0 0 12px; display: block; max-width: 100%; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; }
+.md th { background: var(--panel); }
+.md img { max-width: 100%; height: auto; }
+.md input[type="checkbox"] { margin-right: 6px; }
+/* Heading anchors: a # in the left padding, on hover. */
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { position: relative; }
+.md .anchor { position: absolute; left: -15px; padding-right: 4px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0; }
+.md h1:hover .anchor, .md h2:hover .anchor, .md h3:hover .anchor, .md h4:hover .anchor, .md h5:hover .anchor, .md h6:hover .anchor { opacity: 1; }
+/* Front matter, as a table above the document. */
+.md .frontmatter { display: table; font: calc(11.5px * var(--fk, 1)) var(--mono); }
+.md .frontmatter th { color: var(--muted); font-weight: 400; }
+.md .frontmatter td { white-space: pre-wrap; }
+/* GitHub alerts. */
+.md .alert { border-left-color: var(--c); color: var(--text); }
+.md .alert-title { color: var(--c); font-weight: 600; margin-bottom: 2px; }
+.md .alert > :last-child { margin-bottom: 4px; }
+.md .alert-note { --c: var(--accent); } .md .alert-tip { --c: var(--ok); } .md .alert-important { --c: #a371f7; }
+.md .alert-warning { --c: var(--warn); } .md .alert-caution { --c: var(--bad); }
+/* Footnotes: GitHub's hidden "Footnotes" heading stays for screen readers. */
+.md sup a { text-decoration: none; }
+.md .footnotes { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 6px; font-size: calc(12px * var(--fk, 1)); color: var(--muted); }
+.md .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* Mermaid diagrams and math (KaTeX as MathML). */
+.md .mermaid { display: flex; justify-content: center; margin: 0 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); overflow-x: auto; }
+.md .mermaid svg { max-width: 100%; height: auto; }
+.md .mermaid-error { display: block; color: var(--bad); font-size: calc(12px * var(--fk, 1)); }
+.md .mermaid-error pre { color: var(--text); margin: 6px 0 0; }
+.md .math-block { margin: 0 0 12px; overflow-x: auto; text-align: center; }
+.md math { font-size: 1.1em; }
+.md .math-error { color: var(--bad); font: calc(12px * var(--fk, 1)) var(--mono); }
+
+/* Command Palette (Palette.tsx): commands and files in one box, centered under the toolbar */
+.gtf {
+  position: fixed; z-index: 10000; width: 620px; max-width: calc(100vw - 16px); display: flex; flex-direction: column;
+  max-height: min(460px, calc(100vh - 60px)); background: var(--panel); border: 1px solid var(--line); border-radius: calc(8px * var(--rk, 1));
+  box-shadow: 0 18px 50px -12px var(--shadow); overflow: hidden;
+}
+.gtf .gin { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.gtf .gin svg { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.gtf .gin input { flex: 1; min-width: 0; font: calc(13px * var(--fk, 1)) var(--mono); color: var(--text); background: none; border: 0; outline: none; }
+.gtf .gin .scope { max-width: 40%; font: calc(11px * var(--fk, 1)) var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
+.gtf .gin .scope bdi { direction: ltr; }
+.gcrumb { display: flex; align-items: center; gap: 2px; padding: 5px 8px; font: calc(11px * var(--fk, 1)) var(--mono); color: var(--muted); border-bottom: 1px solid var(--line); overflow: hidden; white-space: nowrap; }
+.gcrumb button { padding: 1px 4px; border-radius: calc(3px * var(--rk, 1)); color: var(--muted); }
+.gcrumb button:hover { background: var(--hover); color: var(--text); }
+.gcrumb button:last-child { color: var(--text); }
+.gcrumb i { font-style: normal; opacity: .5; }
+.glist { overflow: auto; padding: 4px; min-height: 0; flex: 1; }
+.glist h5 { margin: 6px 6px 3px; font-size: calc(10px * var(--fk, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.grow { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 8px; border-radius: calc(4px * var(--rk, 1)); text-align: left; min-width: 0; }
+.grow.hi { background: color-mix(in srgb, var(--accent) 15%, transparent); box-shadow: inset 2px 0 var(--accent); }
+.grow .gn { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow .gd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: calc(11px * var(--fk, 1)) var(--mono); direction: rtl; text-align: left; }
+.grow .gd bdi { direction: ltr; }
+.grow mark { background: none; color: var(--accent); font-weight: 700; }
+.grow .gopen { font-size: calc(10.5px * var(--fk, 1)); color: var(--muted); flex: none; }
+.grow.dir .gn { font-weight: 600; }
+.grow.dir .gn::after { content: "/"; color: var(--muted); font-weight: 400; }
+.gnone { padding: 22px 12px; text-align: center; color: var(--muted); }
+.gfoot { flex: none; display: flex; gap: 12px; align-items: center; padding: 5px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: calc(11px * var(--fk, 1)); white-space: nowrap; overflow: hidden; }
+.gfoot span { display: flex; gap: 3px; align-items: center; }
+.gfoot .src { margin-left: auto; font: calc(10.5px * var(--fk, 1)) var(--mono); overflow: hidden; text-overflow: ellipsis; }
+
+.gtf.pal { left: 50%; top: 52px; transform: translateX(-50%); width: 640px; }
+.prow .pg { flex: none; width: 14px; text-align: center; color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
+.prow.hi .pg { color: var(--accent); }
+.prow .gn { max-width: 55%; }
+.prow .ph { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); }
+.prow .ph b { font-weight: 600; }
+.prow .pk { flex: none; display: flex; gap: 3px; }
+/* A command's choices (File Icon Theme…): a sample of each beside its name. */
+.prow.choice .gn { min-width: 84px; }
+.pstrip, .pstrip-svg { flex: none; display: flex; align-items: center; gap: 4px; }
+.pstrip-svg svg { width: 14px; height: 14px; }
+
+/* Image, video and audio, centred and scaled down to fit. A checkerboard shows transparency. */
+.fmedia {
+  flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 12px;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--muted) 14%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+.fmedia img, .fmedia video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fmedia audio { width: min(480px, 100%); }
+
+/* Editor window: the tree on the left, then tabs, the breadcrumb bar, the body and a status bar. */
+.edwin { flex: 1; min-height: 0; display: flex; }
+.edtree { width: 220px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+.edmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ftreewrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fthead { height: 28px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; color: var(--muted); font-size: calc(11px * var(--fk, 1)); text-transform: uppercase; letter-spacing: .05em; }
+.fthead .proj { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.fthead button { width: 22px; height: 22px; border-radius: calc(4px * var(--rk, 1)); color: var(--muted); text-transform: none; }
+.fthead button:hover { background: var(--hover); color: var(--text); }
+.frow.shown:not(.sel) .fname { color: var(--accent); }
+/* Git ignored (git.ts ignoredAt): the name muted and the icon dimmed, in every File Icon Theme.
+   Chosen from design/editor-icons.html ("Name and icon"). */
+.frow.ign .fname, .ftabs .ft.ign .ftn, .crumbs.ign .cpath .last { color: var(--muted); }
+.frow.ign.dir .fname { font-weight: 500; }
+.frow.ign .fic, .ftabs .ft.ign .fic { opacity: .5; }
+.frow.fdraft input, .frow .fren { flex: 1; min-width: 0; height: 20px; padding: 0 5px; border: 1px solid var(--accent); border-radius: calc(3px * var(--rk, 1)); background: var(--bg); color: var(--text); font: inherit; outline: none; }
+
+.ftabs { display: flex; flex: none; overflow-x: auto; scrollbar-width: none; background: var(--panel); border-bottom: 1px solid var(--line); min-height: 30px; }
+.ftabs .ftree-tg { flex: none; width: 30px; color: var(--muted); border-right: 1px solid var(--line); display: grid; place-items: center; }
+.ftabs .ftree-tg:hover, .ftabs .ftree-tg[aria-pressed="true"] { color: var(--text); }
+.ftabs .ft { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; font-size: calc(12px * var(--fk, 1)); color: var(--muted); border-right: 1px solid var(--line); white-space: nowrap; cursor: default; }
+.ftabs .ft:hover { color: var(--text); }
+.ftabs .ft.on { background: var(--bg); color: var(--text); box-shadow: inset 0 2px var(--accent); }
+.win:not(.focused) .ftabs .ft.on { box-shadow: inset 0 2px var(--muted); }
+.ftabs .ft.pv .ftn { font-style: italic; }
+.ftabs .ft button { width: 18px; height: 18px; border-radius: calc(3px * var(--rk, 1)); color: var(--muted); font-size: calc(10px * var(--fk, 1)); line-height: 1; display: grid; place-items: center; }
+.ftabs .ft button:hover { background: var(--hover); color: var(--text); }
+/* The close button shows a dot for a modified file and an x on hover, as VS Code does. */
+.ftabs .ft button .dot, .ftabs .ft button.dirty .x { display: none; }
+.ftabs .ft button.dirty .dot { display: block; color: var(--text); }
+.ftabs .ft button.dirty:hover .dot { display: none; }
+.ftabs .ft button.dirty:hover .x { display: block; }
+.ftabs .ft:not(.on):not(:hover) button:not(.dirty) { visibility: hidden; }
+
+.crumbs { height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); }
+.crumbs .cpath { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs .cpath i { font-style: normal; opacity: .55; margin: 0 5px; }
+.crumbs .cpath .last { color: var(--text); }
+.crumbs button { flex: none; height: 20px; min-width: 20px; padding: 0 6px; border-radius: calc(4px * var(--rk, 1)); color: var(--muted); }
+.crumbs button:hover { background: var(--hover); color: var(--text); }
+.crumbs button.fsave { color: var(--accent); font-weight: 600; }
+.crumbs .seg { display: flex; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); overflow: hidden; }
+.crumbs .seg button { border-radius: 0; height: 18px; padding: 0 8px; }
+.crumbs .seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+
+.edbody { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.cmhost { flex: 1; min-height: 0; user-select: text; }
+.cmhost .cm-editor { height: 100%; }
+.fempty { margin: auto; text-align: center; color: var(--muted); font-size: calc(12.5px * var(--fk, 1)); }
+.fempty p { margin: 4px 0; }
+
+.estatus { height: 22px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 10px; font: calc(11px * var(--fk, 1)) var(--mono); color: var(--muted);
+  background: var(--panel); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.estatus .sp { flex: 1; }
+.estatus .warn { color: var(--warn); }
+.estatus .mod { color: var(--warn); }
+.estatus .elang { font: inherit; color: inherit; padding: 0 5px; height: 18px; border-radius: calc(3px * var(--rk, 1)); flex: none; }
+.estatus .elang:hover, .estatus .elang[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.estatus .elang .ehint { color: var(--accent); }
+
+/* The offer to install a grammar for the shown file (langs.ts), over the editor. */
+.gbanner {
+  flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 5px 10px; font-size: calc(12px * var(--fk, 1));
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg)); border-bottom: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+}
+.gbanner .gmsg { flex: 1 1 220px; min-width: 0; color: var(--text); }
+.gbanner .gmsg b { font-weight: 600; }
+.gbanner .gmsg.bad { color: var(--bad); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gbanner .gsrc { color: var(--muted); }
+.gbanner button { height: 22px; padding: 0 8px; border-radius: calc(4px * var(--rk, 1)); color: var(--muted); white-space: nowrap; }
+.gbanner button:hover { background: var(--hover); color: var(--text); }
+.gbanner button.gprimary { background: var(--accent); color: var(--bg); font-weight: 600; }
+.gbanner button.gprimary:hover { background: color-mix(in srgb, var(--accent) 85%, var(--text)); color: var(--bg); }
+.gbanner .gprog { flex: 1; display: flex; align-items: center; gap: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gbar { flex: 1; max-width: 260px; height: 4px; border-radius: calc(2px * var(--rk, 1)); background: var(--line); overflow: hidden; }
+.gbar i { display: block; height: 100%; background: var(--accent); transition: width .15s linear; }
+
+/* The status bar's language picker (LangPicker.tsx). */
+.lang-picker {
+  position: fixed; z-index: 60; width: 320px; max-height: min(380px, 70vh); display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line); border-radius: calc(7px * var(--rk, 1)); box-shadow: 0 10px 30px -8px var(--shadow); font-size: calc(12px * var(--fk, 1));
+}
+.lang-picker input {
+  margin: 7px; padding: 5px 8px; font: calc(12px * var(--fk, 1)) var(--ui); color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); outline: none; user-select: text;
+}
+.lang-picker input:focus { border-color: var(--accent); }
+.lang-picker .lp-list { overflow-y: auto; padding: 0 4px 5px; min-height: 0; }
+.lang-picker .lp-grp { padding: 7px 6px 3px; font-size: calc(10.5px * var(--fk, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.lang-picker .lp-row { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 4px 6px; border-radius: calc(4px * var(--rk, 1)); text-align: left; }
+.lang-picker .lp-row.sel { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+.lang-picker .lp-nm { color: var(--text); white-space: nowrap; }
+.lang-picker .lp-ty { flex: 1; min-width: 0; color: var(--muted); font: calc(10.5px * var(--fk, 1)) var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lang-picker .lp-act { flex: none; color: var(--accent); font-size: calc(11px * var(--fk, 1)); font-variant-numeric: tabular-nums; }
+.lang-picker .lp-act.cur { color: var(--ok); }
+.lang-picker .lp-note { padding: 6px 8px; color: var(--muted); }
+.lang-picker .lp-note.bad { color: var(--bad); border-top: 1px solid var(--line); white-space: pre-wrap; }
+
+/* The editor's own changes view (Source | Diff): HEAD → the live buffer, read-only. */
+.ediff { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ediff-head {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 12px;
+  background: var(--panel); border-bottom: 1px solid var(--line); font: calc(11px * var(--fk, 1)) var(--mono);
+  color: var(--muted); white-space: nowrap; overflow: hidden;
+}
+.fchip {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); font: calc(10.5px * var(--fk, 1)) var(--mono);
+  color: var(--muted); flex: none;
+}
+.fchip.on {
+  color: var(--violet); border-color: color-mix(in srgb, var(--violet) 45%, var(--line));
+  background: color-mix(in srgb, var(--violet) 8%, transparent);
+}
+.ediff-stat { display: inline-flex; gap: 4px; font: calc(10.5px * var(--fk, 1)) var(--mono); flex: none; }
+.ediff-stat .p { color: var(--git-add); }
+.ediff-stat .m { color: var(--git-del); }
+.fnote-inline { color: var(--muted); font-size: calc(11px * var(--fk, 1)); flex: none; }
+.ediff .seg { flex: none; }
+.ediff .seg button { height: 18px; padding: 0 8px; display: inline-flex; align-items: center; gap: 4px; }
+.ehunk { width: 22px; height: 18px; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); color: var(--text); font-size: calc(11px * var(--fk, 1)); flex: none; }
+.ehunk + .ehunk { margin-left: -5px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.ehunk:has(+ .ehunk) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.ehunk:disabled { opacity: .35; }
+.crumbs .seg .segn { margin-left: 5px; padding: 0 4px; border-radius: calc(6px * var(--rk, 1)); background: color-mix(in srgb, var(--warn) 22%, transparent); font: calc(9.5px * var(--fk, 1)) var(--mono); }
+.ediff { container-type: inline-size; }
+@container (max-width: 480px) {
+  .ediff-head .seg .lbl, .ediff-head .fnote-inline { display: none; }
+}
+.ediff-sp { flex: 1; min-width: 0; }
+
+/* Linked Folders (links.ts): a root row per folder once a project has one, their badges, and the
+   Link folder row. "This machine" is marigold, as in the Link folder dialog. design/linked-folders.html (A). */
+.froot { height: 26px; --here: var(--p-marigold); }
+.froot + .froot, .frow:not(.froot) + .froot { margin-top: 2px; }
+.froot .frooti { flex: none; color: var(--accent); }
+.froot.link .frooti { color: var(--violet); }
+.froot.missing .fname { color: var(--muted); font-weight: 500; }
+.froot.missing .frooti { color: var(--warn); }
+/* The name keeps its room; badges give theirs up first, clipped. */
+.froot .fname { flex: 0 0 auto; max-width: 65%; }
+.froot .fbadge { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.froot .fbadge svg { flex: none; }
+.fbadge { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 15px; padding: 0 5px; border-radius: calc(3px * var(--rk, 1)); font: 600 calc(10px * var(--fk, 1)) var(--ui); background: var(--raised); color: var(--muted); }
+.fbadge.here { background: color-mix(in srgb, var(--here) 16%, transparent); color: var(--here); }
+.fbadge.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.flinkrow { display: flex; align-items: center; gap: 6px; width: calc(100% - 16px); margin: 6px 8px 8px; padding: 4px 8px; border: 1px dashed var(--line); border-radius: calc(5px * var(--rk, 1)); color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
+.flinkrow:hover { color: var(--text); border-color: var(--muted); }
+.fthead button { display: inline-grid; place-items: center; }
+.crumbs .cpath .croot { color: var(--violet); }
+.estatus .elink { color: var(--violet); }
+.grow .glink { flex: none; font: 600 calc(10.5px * var(--fk, 1)) var(--ui); padding: 0 6px; border-radius: calc(3px * var(--rk, 1)); background: color-mix(in srgb, var(--violet) 14%, transparent); color: var(--violet); }
+.grow .glink.here { background: color-mix(in srgb, var(--p-marigold) 14%, transparent); color: var(--p-marigold); }

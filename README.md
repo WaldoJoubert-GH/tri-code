@@ -4,6 +4,9 @@
 
 tri-code is a minimal agent development environment. The left sidebar lists projects grouped by host (`local` or an ssh destination). Each project has terminal tabs that run an agent: `claude` (Claude Code), `pi`, a plain shell, or any terminal app you add. Local tabs run in a local PTY. Remote tabs run the system `ssh` client and attach to a persistent session on the remote host, so agents survive network drops and app restarts. The app is built with Tauri v2 (Rust), SolidJS, and xterm.js. Projects and tabs are saved to `state.json` in the Tauri app config directory.
 
+> [!WARNING]
+> **tri-code is in alpha.** Expect bugs and rough edges, and expect things to change between releases. Day-to-day development and testing happen on Windows; macOS and Linux are not actively tested yet, so feedback from those platforms is especially valuable. If something breaks or feels wrong, please [open an issue](https://github.com/WaldoJoubert-GH/tri-code/issues).
+
 ![claude at work in a pinned worktree, beside the git window with a split diff and a shell](docs/screenshots/hero.png)
 
 ▶ [Watch the 40-second demo](docs/screenshots/demo.mp4)
@@ -22,7 +25,7 @@ tri-code is a minimal agent development environment. The left sidebar lists proj
 
 ![Editor with the file tree, git marks and a TypeScript file open](docs/screenshots/files.png)
 
-**Database window.** Browse and edit a project's Postgres, SQLite and MongoDB databases: filter with a WHERE, sort, page, edit rows in place, run queries and read the structure. Pending edits apply in one transaction, each checking the row it expects.
+**Database window.** Browse and edit a project's Postgres, MySQL / MariaDB, SQLite and MongoDB databases: filter with a WHERE, sort, page, edit rows in place, run queries and read the structure. Pending edits apply in one transaction, each checking the row it expects.
 
 ![Database window browsing an invoices table in Postgres](docs/screenshots/database.png)
 
@@ -82,12 +85,14 @@ When ssh exits with code 255 (connection failure), the tab reconnects automatica
 - A new project is named after its folder and gets its icon from a logo file in it (`logo.svg`, `favicon.*`, `public/…`, `assets/…`, `src-tauri/icons/icon.png` and similar, with any SVG or favicon named logo/icon/brand/mark found up to four folders deep), or its first letter. Rename it by double-clicking its name, or in the Appearance panel (◐ or `Alt+P`), which also overrides the icon: another logo from the project, an uploaded image, a lucide icon or the letter.
 - Open a tab with the `+` menu at the left of the toolbar; `Issues` and `Files` open their one-per-project window instead of adding a second. `Alt+Enter` opens a shell, `Alt+B` a browser, `Alt+I` issues, `Alt+E` files. On Windows, local agent tabs run through `cmd.exe /d /c`, and shell tabs (an empty command) run `powershell.exe`.
 - A browser window holds pages, like browser tabs. Ctrl+click or middle-click a link to open it in a background page; a `target=_blank` link opens a page and shows it. With two or more pages the title bar shows them as tabs: click one to show it, middle-click or × to close it, `+` for a blank page. Ctrl+click a link in a terminal to open it as a new page of the project's last-used browser window. Sign-in and payment popups open in their own OS window so they can report back to the page.
-- Select element (the crosshair in a browser window's address row) points an agent at part of the page. Click an element, Shift+click to add more, or drag an area; describe the change and press Enter to type it into the project's agent window (Ctrl+Enter also sends it, Esc stops). The agent gets the page address and, for each element, its selector, a short HTML snippet, its main styles and text, and the component and source file when the dev build exposes them (React before 19, Vue, Svelte). Not available on Linux, where browser windows are iframes.
+- Select element (the crosshair in a browser window's address row) points an agent at part of the page. Click an element, Shift+click to add more, or drag an area; describe the change and press Enter to type it into the project's agent window (Ctrl+Enter also sends it, Esc stops). The agent gets the page address and, for each element, its selector, a short HTML snippet, its main styles and text, and the component and source file when the dev build exposes them (React before 19, Vue, Svelte). Its Screenshot switch adds a cropped image of each selection (the element and 16px around it), shown as thumbnails; Draw on it opens one in Screenshot. The switch is remembered per project.
+- Screenshot (the camera beside it) freezes the visible page as an image to draw on: pen, arrow, box, numbered pins and text (P, A, R, N, T; colours 1–4; Ctrl+Z undoes). Each pin adds a line to the composer for its note. Send saves the marked-up image where pasted images go (the temp folder, or `/tmp` on an ssh Environment) and types its path and the notes into the agent, unsent; Copy copies the same text.
+- Neither is available with `TRICODE_FRAMED_BROWSERS=1` on Linux, where browser windows are iframes.
 - The commands window (`Alt+;`, or `+` → commands) edits what the `+` menu offers: a name, a shell command (one line, or several typed into a login shell in turn), a [lucide](https://lucide.dev/icons) icon, an optional `Alt` hotkey, a scope (everywhere, one environment, or one project) and optional signal sounds each. It starts with claude, pi and shell. Rows save as you type; drag the grip to reorder the menu, and the copy button duplicates a row. A project's own command replaces a global one of the same name there. A hotkey tri-code already uses, or another command in the same menu has, is flagged and ignored. Editing a command changes new windows only, and deleting one leaves its open windows running.
 - Settings › Appearance sets the theme and the fonts. Pick one of a dozen themes (tri-code Light and Dark, Paper, Midnight OLED, Tokyo Night, Catppuccin Mocha, Nord, Solarized Light and more) or Follow system with a Day and a Night theme; hovering a card previews it. `Alt+X` › Switch theme… (or `Alt+Shift+T`) previews each theme as you arrow through the list, Enter keeps it and Esc goes back; the theme chip in the status line opens it too. **Style** sits on top of any theme: one accent for the whole app or each project's own, Density (Compact, Cozy, Roomy), Corners (Sharp, Soft, Round), Windows (Flat, Lifted, Glass), the window gap and the text size. **Customize** edits a theme's colours with a contrast check on each (editing a built-in makes your own copy), and duplicates, exports, imports and deletes themes. Your themes are JSON files in `~/.tri-code/themes/`: drop one in and it shows up, and VS Code colour themes and iTerm `.itermcolors` schemes import too. The fonts apply to every project: Interface for menus, panels and labels, and Code for terminals, the editor and diffs, chosen from the fonts installed on your machine. A project's name, icon, accent and background stay in the project's Appearance panel.
 - Every hotkey can be changed in Settings › Hotkeys (the `?` button in the toolbar, or `Alt+/`). The page picks the key every window hotkey starts with (`Alt`, or `Cmd` / `Win` / `Super`) and lists every action with its keys: click a key and press a new one, or `+` to give an action another key. A key another action or agent has offers Swap; ↺ and Reset all go back to the defaults. Agents' hotkeys are listed there too.
 - Hold that key for a moment and each icon turns into its key: on the focused window `N`, `F` and `W` replace its – ▢ ×, the windows it can jump to carry a large key, and the toolbar and sidebar do the same on their own controls. The New window menu opens with your Commands and their hotkeys, and the status line lists the rest: shell, workspace steps, gap, swap, send and split. They stay as long as you hold, and pressing a key closes the menu so you can see the result. Let go to hide them; pressing a chord quickly (`Alt+W`) runs it as always and never draws them, and the keys follow whatever the action's key is now. Settings › Appearance makes keys neutral or your project's accent colour.
-- Run any command or open any file by name with `Alt+X` or `Alt+T` (or the prompt button next to `?`, or a click on the project path in the toolbar). The Command Palette lists everything a hotkey or menu does: new windows and agents, the focused window's actions, layouts and workspaces, appearance and open project, plus every window of the project (on any workspace) and every other project to jump to. Typing fuzzy-searches commands and the project's files together, commands first; `Enter` runs the highlighted command. Each row shows its hotkey, and the commands and files you picked recently come first in the empty box.
+- Run any command or open any file by name with `Alt+X` (or the prompt button next to `?`, or a click on the project path in the toolbar). The Command Palette lists everything a hotkey or menu does: new windows and agents, the focused window's actions, layouts and workspaces, appearance and open project, plus every window of the project (on any workspace) and every other project to jump to. Typing fuzzy-searches commands and the project's files together, commands first; `Enter` runs the highlighted command. Each row shows its hotkey, and the commands and files you picked recently come first in the empty box.
 - The same box finds files: they rank under the commands as you type, searching the project's files (`git ls-files`, so new files count and ignored ones do not; a folder that is not a repo is walked, skipping `node_modules`, `target` and the like). Type `/` to browse the top folder, or a folder and `/` to browse it, `Tab` completes the highlighted row and `Backspace` after a `/` goes up. `Enter` opens the file in the project's editor, `Ctrl+Enter` in a new editor beside it, and `Shift+Enter` types `@path` into the project's agent window without sending it. Remote projects are indexed over ssh.
 - Switch tabs by clicking a window or its tab in the toolbar. Close the focused tab with its × or `Alt+W`: it disappears right away behind a 5-second Undo, and a running tab's session ends only when the undo window closes.
 - Minimise the focused window with the – in its title bar or `Alt+N`. It leaves the canvas, the others tile into its space, and its tab stays in the toolbar, dimmed, keeping its place. Click the tab (or pick it in `Alt+X`, or `Alt+Shift+N` for the last one) to bring it back where it was. The session keeps running, and an agent signal still shows on the dimmed tab.
@@ -140,50 +145,36 @@ Frontend checks: `bun run typecheck` for TypeScript and `bun run build` for a Vi
 
 Layout:
 
-`src/`
+`src/` (see `docs/blueprint.md` for the folder rules)
 
-- `index.tsx`: entry point. Mounts the app and loads the xterm and app stylesheets.
-- `App.tsx`: sidebar, tab bar, terminal host.
-- `Sidebar.tsx`: projects grouped by environment, rename in place, and each repo's worktrees under it (stacked tiles on the rail).
-- `worktrees.ts`: worktrees: `git worktree list` per repo, the branch names, create and remove; a copy for a folder that isn't a repo, and finishing it.
-- `NewWorktree.tsx`: the New worktree dialog (`Alt+Shift+W`).
-- `OpenProject.tsx`: the Open project dialog (`Alt+O`): environments and the folder picker.
-- `EnvDialog.tsx`, `envform.ts`: the New and Edit environment dialog, and its rules.
-- `icons.tsx`: project icons: logo scan, auto pick, upload, and the icon face drawn in the sidebar.
-- `Appearance.tsx`: the Appearance panel: name, icon, accent, background, dim, and the project's Signals tab.
-- `signals.ts`: agent signals: what each window signals, the sounds (synthesized, or a project's uploaded file), desktop notifications, and `Alt+U`.
-- `SignalSettings.tsx`: the signals form, shared by the status line's bell (every project) and Appearance › Signals (one project).
-- `keymap.ts`: the Keymap: every hotkey action, its default keys and its keys now, and matching a key press to one.
-- `modkey.ts`: the Hotkey Modifier (Alt or Cmd / Win / Super).
-- `hotkeys.ts`: the window keydown listener that runs Keymap actions, and the modifier's hold (`hints.ts`).
-- `hints.ts`: the Hold Hints: holding the Hotkey Modifier turns each control's icon into its key (`HoldFace` in `Keys.tsx`).
-- `Keys.tsx`: the Keycap, the one way the app draws a key.
-- `Settings.tsx`: the Settings dialog (General, Windows, Hotkeys); `HotkeySettings.tsx` is its Hotkeys page. `look.ts` applies the theme and fonts from its Appearance page; `themes.ts` holds the themes and `ThemeSettings.tsx` their cards and Switch theme.
-- `state.ts`: Solid stores for projects, tabs, and live tab status. Loads and debounced-saves the state file.
-- `terms.ts`: one xterm and one PTY per tab. Handles output, resize, reconnect backoff, bell detection, OSC 7501 agent status (answering the probe, keeping the last report), and the WebGL renderer for the visible tab only.
-- `timeline.ts`: where the Timeline puts each issue's bar, in days (pure, tested).
-- `issues.ts`: the `.dev/` store, the Plane and GitHub syncs and Local issues, plus the pure helpers (each Source's States, sort order, State Pill contrast, Slug-ID).
-- `IssuesPanel.tsx`: the issues window: the list and its Timeline, the full-width drill-down, the State Dropdown, labels, the comment thread, and the Issue Sources form.
-- `updater.ts`: the update check (periodic and on demand), background download, and "Restart to update".
-- `About.tsx`: the About dialog: the running version, "Check for updates", and `CHANGELOG.md`.
-- `Tour.tsx`: the tour: its six stops, the spotlight and card, the try-it checks, and the closing card.
-- `demo.ts`: the tour's scripted terminals (claude, pi, a dev server), played into xterm in place of a PTY, with real OSC 7501 reports.
-- `styles.css`: application styles.
-- `vite-env.d.ts`: Vite type declarations.
+- `app/`: the composition root, which may import everything and nothing imports. `index.tsx` (the entry point `index.html` loads), `App.tsx`, `Canvas.tsx`, `Sidebar.tsx`, `tabs.tsx`: the app shell, the window frames and the tab strip. With `hotkeys.ts` (the keydown listener that runs Keymap actions), `commands.ts` and `Palette.tsx` (the Command Palette), `updater.ts`, `About.tsx`, `Feedback.tsx` and `RestartDialog.tsx`. `app/settings/` holds the Settings shell, Backup (`config.ts`), Settings › Hotkeys and the theme cards, Customize and Switch theme (`ThemeSettings.tsx`); `app/cli/` the `tri` Command (`cli.ts`, `clipaths.ts`, its Settings page). `styles.css`, `canvas.css` and `files.css` sit in `app/` too, as the shared stylesheets until they are split by module, and `vite-env.d.ts` holds the Vite type declarations.
+- `shared/`: what two or more modules use. `state/state.ts` (the Solid stores, loading and saving the state file, and `dropProject`), `ui/` (dialogs, menus, toasts, project and file icons), `keys/` (the Keymap, the Hotkey Modifier, Hold Hints and the Keycap), `text/` (diff, Markdown, CSV), `codemirror/` (the editor kit and Grammar Catalog), `links.ts` (Linked Folders), `nav.ts` (the open Settings page and New window menu), and the Look (`look.ts`, with the themes in `themes.ts` and theme files in `themefile.ts`).
+- `modules/<name>/`: one folder per module, entered only through its `index.ts`. Each holds its logic, windows, dialogs, CSS, tests and Settings page:
+  - `terminal/`: one xterm and one PTY per tab (`terms.ts`): output, resize, reconnect backoff, bell detection, OSC 7501 agent status, the WebGL renderer for the visible tab only; the tour's scripted terminals (`demo.ts`).
+  - `agents/` (Commands), `signals/` (Agent Signals, the sounds, notifications and `Alt+U`), `browser/`, `editor/`, `git/`, `issues/` (the `.dev/` store, the Plane and GitHub syncs, Local issues, the issues window and its Timeline), `linked-folders/`, `environments/` (the Environment and Open Project dialogs, Environment Lock), `worktrees/` (`git worktree list` per repo, create and remove, the New Worktree dialog), `leftovers/`, `phone/` (Remote Control), `appearance/` (the Appearance panel and Backdrop).
+  - `db/`, `docker/`, `monitor/`, `news/`, `calc/`, `media/`, `sandbox/`, `usage/`, `welcome/`, `tour/` (its six stops, the spotlight and the try-it checks).
 
 `src-tauri/src/`
 
-- `main.rs`: binary entry point. Hides the console window in Windows release builds.
-- `lib.rs`: Tauri setup. Registers the commands and the shared PTY state.
-- `dirs.rs`: folder listing for the project picker (marking git repositories, listing `.code-workspace` files), local or over ssh.
-- `folders.rs`: worktrees for a folder that isn't a repo: the repos nested in it, copying it, what changed in the copy, and copying that back, local or over ssh.
-- `envs.rs`: `ssh_hosts` (the `Host` aliases in `~/.ssh/config`) and `scan_logos` (logo files in a project folder, as data URLs), local or over ssh.
-- `bg.rs`: background and icon images, stored as data URL files next to `state.json`.
-- `devfs.rs`: `dev_read` / `dev_write` for a project's `.dev/` folder, local or over ssh, with an atomic write. The first write into a `.dev/` adds a `.gitignore` of `*` there, as pi-todos does, so the folder never ends up in git.
-- `plane.rs`: the Plane.so REST calls the issues panel needs (sync, set state, set labels, set dates, create, comments, asset upload). The token is read from `~/.pi/agent/secrets/plane.json` on the project's host.
-- `github.rs`: the GitHub Issues calls, through `gh` on the project's host (sync, set state, labels, create, comments). No token: gh uses the host's login.
-- `remote.rs`: the shared non-interactive ssh command builder used by `dirs.rs`, `envs.rs` and `devfs.rs`.
-- `pty.rs`: PTY sessions (spawn, output channel, write, resize, kill) and remote session cleanup.
-- `spawn.rs`: builds the program and arguments for local and ssh tabs, including the shpool and tmux fallback. Contains the unit tests and the ignored SSH end-to-end test.
-- `store.rs`: loads and atomically saves `state.json`.
-- `tour.rs`: `tour_folder` writes the tour's sample files (from `src-tauri/tour/`) into the app config directory and makes it a git repo with one commit.
+A module with two or more files is a folder (`name/mod.rs` and its parts); a single-file module stays `name.rs`.
+
+- `main.rs`: binary entry point. Hides the console window in Windows release builds, and runs the terminal host (`terminal/ptyd.rs`) when started with `--pty-daemon`.
+- `lib.rs`: Tauri setup. The `mod` lines, the tray, and the `invoke_handler` that registers every command.
+- `shared/`: what several modules use.
+  - `spawn.rs`: builds the program and arguments for local and ssh tabs, including the shpool and tmux fallback. Contains the unit tests and the ignored SSH end-to-end test.
+  - `remote.rs`: the shared non-interactive ssh command builder.
+  - `envssh.rs`: each Environment's ssh options and the PIN lock, applied to every ssh call.
+  - `fs.rs`: the Editor's file commands (list, read, write, rename, delete), local or over ssh.
+  - `devfs.rs`: `dev_read` / `dev_write` for a project's `.dev/` folder, local or over ssh, with an atomic write. The first write into a `.dev/` adds a `.gitignore` of `*` there, as pi-todos does, so the folder never ends up in git.
+  - `store.rs`: loads and atomically saves `state.json`.
+  - `tunnel.rs`: ssh tunnels, for the Database Window, Docker and Remote Tunnels.
+- `terminal/`: `pty.rs`, PTY sessions (spawn, output channel, write, resize, kill) and remote session cleanup; `ptyd.rs`, the terminal host that owns the PTYs.
+- `agents/`: `agent_setup.rs` (installing Commands), `agent_windows.rs` (the MCP endpoint), `resume.rs` (reopening a conversation).
+- `browser/`: the browser panes (`mod.rs`), with DevTools and the console (`debug.rs`), the Browser keys (`keys.rs`), screenshots (`shot.rs`), Linux's GtkOverlay (`gtk.rs`), downloads, macOS passwords, Select element (`pick.js`) and Remote Tunnels (`forward.rs`).
+- `git/`: the git window's commands (`mod.rs`); `folders.rs`, worktrees for a folder that isn't a repo (the repos nested in it, copying it, what changed in the copy, and copying that back, local or over ssh); `ignored.rs`, the ignored files New worktree can copy.
+- `issues/`: `plane.rs`, the Plane.so REST calls the issues panel needs (sync, set state, set labels, set dates, create, comments, asset upload; the token is read from `~/.pi/agent/secrets/plane.json` on the project's host); `github.rs`, the GitHub Issues calls, through `gh` on the project's host (no token: gh uses the host's login).
+- `environments/`: `envs.rs`, `ssh_hosts` (the `Host` aliases in `~/.ssh/config`) and `scan_logos` (logo files in a project folder, as data URLs); `dirs.rs`, folder listing for the project picker (marking git repositories, listing `.code-workspace` files); `newfolder.rs`, the Open project dialog's New folder and Clone. All local or over ssh.
+- `phone/`: Remote Control's server (`mod.rs`; the page itself is in `src-tauri/phone/`) and Web Push (`push.rs`).
+- `appearance/`: `bg.rs` (background and icon images and uploaded sounds, stored as data URL files next to `state.json`), `fonts.rs`, `syssounds.rs`, `themes.rs` (your themes, JSON files in `~/.tri-code/themes/`).
+- `db/`: the Database Window's drivers.
+- Single files: `docker.rs`, `sbx.rs`, `monitor.rs`, `news.rs`, `media.rs`, `leftovers.rs`, `grammars.rs`, `usage.rs`, `cli.rs`, `mdpdf.rs` (Export PDF of a Markdown file), `altspace.rs` (Windows only), and `tour.rs`: `tour_folder` writes the tour's sample files (from `src-tauri/tour/`) into the app config directory and makes it a git repo with one commit.
