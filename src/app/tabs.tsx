@@ -20,6 +20,7 @@ import { hotkeyKeys, hotkeyProblem, launchAgent, offeredIn, openAgentsPanel } fr
 import { Icon } from "../shared/ui/lucide";
 import { SIG_TEXT, sigOf } from "../modules/signals";
 import { flash } from "../shared/ui/ui";
+import { requestClose } from "./Canvas";
 import { Popover } from "../shared/ui/Popover";
 import { groupKeys, heldKeys } from "../shared/keys/keymap";
 import { Caps, HoldFace, KeyList } from "../shared/keys/Keys";
@@ -170,8 +171,16 @@ export function TabStrip(props: { project: Project }) {
             class="tab"
             classList={{ min: !!t.min, "by-agent": t.by === "agent" }}
             aria-pressed={!t.min && space(props.project).focus === t.id}
-            title={`${tabName(t)}${hint(t) ? " · " + hint(t) : ""}${sigOf(t) ? " · " + SIG_TEXT[sigOf(t)!] : ""}${t.min ? " · minimised, click to bring back" : ""}`}
+            title={`${tabName(t)}${hint(t) ? " · " + hint(t) : ""}${sigOf(t) ? " · " + SIG_TEXT[sigOf(t)!] : ""}${t.min ? " · minimised, click to bring back" : ""} · middle-click to close`}
             onClick={() => focusTab(props.project.id, t.id)}
+            // Middle-click closes the window, as the title bar's × does (with the same undo toast).
+            // The press is stopped too, or Windows starts its autoscroll over the strip.
+            onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+            onAuxClick={(e) => {
+              if (e.button !== 1) return;
+              e.preventDefault();
+              requestClose(props.project.id, t.id);
+            }}
           >
             <HoldFace id="restore-last" when={lastMinimised(props.project)?.id === t.id}><Glyph tab={t} /></HoldFace>
             {label(t)}

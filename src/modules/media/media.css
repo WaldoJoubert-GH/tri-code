@@ -96,7 +96,5 @@
 .media-pop .pf { margin: 0 -12px -12px; padding: 7px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: calc(11px * var(--fk, 1)); display: flex; align-items: center; gap: 5px; }
 .media-pop .pf .keycaps + .keycaps { margin-left: 0; }
 
-@media (prefers-reduced-motion: reduce) {
-  .meq i, .media.playing .media-ring .mart { animation: none !important; }
-  .meq i { height: 60%; }
-}
+:where(:root[data-motion="reduce"]) .meq i, :where(:root[data-motion="reduce"]) .media.playing .media-ring .mart { animation: none !important; }
+:where(:root[data-motion="reduce"]) .meq i { height: 60%; }

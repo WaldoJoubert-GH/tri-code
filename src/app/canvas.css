@@ -2,7 +2,7 @@
 
 .viewport { position: absolute; inset: 0; overflow: hidden; background: transparent; }
 .world { position: absolute; inset: 0; }
-.world.anim .win { transition: left 160ms ease, top 160ms ease, width 160ms ease, height 160ms ease; }
+.world.anim .win { transition: left var(--dur-slow) var(--ease-out), top var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), height var(--dur-slow) var(--ease-out); }
 
 .win {
   position: absolute; display: flex; flex-direction: column;
@@ -172,7 +172,7 @@
 }
 .tfav .perr { position: absolute; top: -1px; right: -2px; box-shadow: 0 0 0 1.5px var(--panel); }
 @keyframes fav-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .tfav .spin { animation-duration: 2.4s; } }
+:where(:root[data-motion="reduce"]) .tfav .spin { animation-duration: 2.4s; }
 .nav .dlbtn.running { color: var(--accent); }
 .dlbtn .ring { position: absolute; inset: 1px; width: 22px; height: 22px; transform: rotate(-90deg); pointer-events: none; }
 .dlbtn .ring circle { fill: none; stroke-width: 2; }
@@ -209,7 +209,7 @@
 .dlbar .fold { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; transform-origin: left; background: color-mix(in srgb, var(--ok) 55%, transparent); animation: dl-fold linear forwards; }
 @keyframes dl-fold { to { transform: scaleX(0); } }
 @media (max-width: 700px) { .dlbar .acts button:not(.primary) { display: none; } }
-@media (prefers-reduced-motion: reduce) { .dlbtn.spin .ring, .dlbar .prog.spin, .dlrow .track i.spin, .dlbar .fold { animation: none; } }
+:where(:root[data-motion="reduce"]) .dlbtn.spin .ring, :where(:root[data-motion="reduce"]) .dlbar .prog.spin, :where(:root[data-motion="reduce"]) .dlrow .track i.spin, :where(:root[data-motion="reduce"]) .dlbar .fold { animation: none; }
 .url {
   flex: 1; min-width: 0; margin: 0 4px; font: calc(12px * var(--fk, 1)) var(--mono); color: var(--text); background: var(--bg);
   border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); padding: 3px 8px; outline: none; user-select: text;
@@ -231,7 +231,7 @@
 .nav .tunchip.s-failed { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--bg)); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 .nav .tunchip.here { color: var(--muted); background: var(--raised); border-color: var(--line); font-weight: 500; }
 .lucide.spin { animation: spin .9s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .lucide.spin { animation: none; } }
+:where(:root[data-motion="reduce"]) .lucide.spin { animation: none; }
 .pop.tunpop { width: 360px; gap: 10px; }
 .tunpop .tunhead { display: flex; align-items: center; gap: 8px; }
 .tunpop .tunhead svg { color: var(--accent); flex: none; }
@@ -357,10 +357,8 @@
 }
 .empty div { display: flex; gap: 6px; justify-content: center; align-items: center; }
 
-@media (prefers-reduced-motion: reduce) {
-  .world.anim .win { transition: none; }
-  .win.sig-blocked:not(.focused), .project > .sb.s-blocked, .sg.s-working, .project > .sb.s-working:empty, .wt > .sb.s-working:empty, .spaces button.att.s-working::before { animation: none; }
-}
+:where(:root[data-motion="reduce"]) .world.anim .win { transition: none; }
+:where(:root[data-motion="reduce"]) .win.sig-blocked:not(.focused), :where(:root[data-motion="reduce"]) .project > .sb.s-blocked, :where(:root[data-motion="reduce"]) .sg.s-working, :where(:root[data-motion="reduce"]) .project > .sb.s-working:empty, :where(:root[data-motion="reduce"]) .wt > .sb.s-working:empty, :where(:root[data-motion="reduce"]) .spaces button.att.s-working::before { animation: none; }
 
 /* The address field's list (src/modules/browser/address.tsx) drops over the page, whose picture stands in for its webview. */
 .page { position: relative; }
@@ -418,7 +416,7 @@
 /* Issues window: a view of the project's .dev/ (config.json, issues.json, plane-states.json),
    the same files pi-todos and dev-hub read and write. Plain HTML, not a terminal, so plain keys drive it. */
 .mark.plane { color: var(--violet); }
-@media (prefers-reduced-motion: no-preference) { .mark.plane.syncing { animation: syncp .7s ease-in-out infinite alternate; } }
+:where(:root[data-motion="full"]) .mark.plane.syncing { animation: syncp .7s ease-in-out infinite alternate; }
 @keyframes syncp { to { opacity: .2; } }
 .iss { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .itools {
@@ -833,7 +831,7 @@ textarea.finput { resize: vertical; min-height: 74px; }
 .status .timer b { color: var(--accent); font-weight: 600; }
 /* Running Entry marker. Only the <i>: Settings › Hotkeys and the commands window mark a key being recorded with .rec too. */
 i.rec { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
-@media (prefers-reduced-motion: no-preference) { i.rec { animation: syncp 1s ease-in-out infinite alternate; } }
+:where(:root[data-motion="full"]) i.rec { animation: syncp 1s ease-in-out infinite alternate; }
 
 /* Muted inline text inside the issue detail. */
 .c-m { color: var(--muted); }

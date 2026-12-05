@@ -59,10 +59,8 @@
 .wf-node.wf-r-passed { background: color-mix(in srgb, var(--ok) 8%, var(--bg)); }
 .wf-node.wf-r-failed { border-color: color-mix(in srgb, var(--bad) 60%, var(--line)); }
 .wf-ri-running { color: var(--accent); } .wf-ri-waiting { color: var(--wf-you); } .wf-ri-passed { color: var(--ok); } .wf-ri-failed { color: var(--bad); }
-@media (prefers-reduced-motion: no-preference) {
-  .wf-ri-running, .wf-spin { animation: wf-spin 1.2s linear infinite; }
-  @keyframes wf-spin { to { rotate: 1turn; } }
-}
+:where(:root[data-motion="full"]) .wf-ri-running, :where(:root[data-motion="full"]) .wf-spin { animation: wf-spin 1.2s linear infinite; }
+@keyframes wf-spin { to { rotate: 1turn; } }
 .wf-node.wf-on { outline: 2px solid var(--accent); outline-offset: 1px; }
 .wf-node.wf-bad { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); border-left-color: var(--c); }
 .wf-nt { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; font-size: calc(12px * var(--fk, 1)); }
@@ -118,10 +116,8 @@
 @supports not (position-area: block-end) {
   .wf-varmenu { position: fixed; inset: auto; margin: 0; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .wf-menu { opacity: 0; transition: opacity .12s, display .12s, overlay .12s; transition-behavior: allow-discrete; }
-  .wf-menu:popover-open { opacity: 1; transition-duration: .08s; @starting-style { opacity: 0; } }
-}
+:where(:root[data-motion="full"]) .wf-menu { opacity: 0; transition: opacity .12s, display .12s, overlay .12s; transition-behavior: allow-discrete; }
+:where(:root[data-motion="full"]) .wf-menu:popover-open { opacity: 1; transition-duration: .08s; @starting-style { opacity: 0; } }
 .wf-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 .wf-gh { display: flex; align-items: center; gap: 5px; padding: 6px 7px 2px; font-size: calc(10px * var(--fk, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .wf-menu button { display: flex; width: 100%; align-items: center; gap: 8px; padding: 4px 7px; border-radius: calc(5px * var(--rk, 1)); text-align: left; color: var(--text); }

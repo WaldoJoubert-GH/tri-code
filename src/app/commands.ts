@@ -3,7 +3,7 @@
 // hotkeys.ts run the same code and flash the same message.
 
 import {
-  GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, isRemote, live,
+  GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, spaceLabel, isRemote, live,
   lastMinimised, minimiseTab, promote, sendTo, setApp, setGap, setLayout, setMedia, setSettings, space, tabIcon, tabName, toggleMono, togglePin,
 } from "../shared/state/state";
 import { ICON_THEMES, type IconTheme, setPreviewTheme } from "../shared/ui/fileicons";
@@ -120,7 +120,7 @@ export function makeMain(p: Project, f: Tab) {
 
 export function workspace(p: Project, i: number) {
   goSpace(p.id, i);
-  flash(`workspace ${i + 1}`);
+  flash(`workspace ${spaceLabel(p, i)}`);
 }
 
 /** The workspace before or after this one, round from the last to the first. */
@@ -129,9 +129,9 @@ export function stepWorkspace(p: Project, dir: 1 | -1) {
 }
 
 export function sendWindow(p: Project, f: Tab, i: number) {
-  if (f.space === i) return flash(`already on workspace ${i + 1}`);
+  if (f.space === i) return flash(`already on workspace ${spaceLabel(p, i)}`);
   sendTo(p.id, f.id, i);
-  flash(`${tabName(f)} → workspace ${i + 1}`);
+  flash(`${tabName(f)} → workspace ${spaceLabel(p, i)}`);
 }
 
 /** What a window is called in the palette: a file window by its file. */
@@ -182,7 +182,7 @@ export function commands(): Command[] {
       }
       for (let i = 0; i < SPACES; i++) {
         if (i === f.space) continue;
-        add({ id: `send:${i}`, group: "Window", title: `Send ${windowTitle(f)} to workspace ${i + 1}`, icon: "arrow-right-to-line", keys: capsOf(`send-${i + 1}`), run: () => sendWindow(p, f, i) });
+        add({ id: `send:${i}`, group: "Window", title: `Send ${windowTitle(f)} to workspace ${spaceLabel(p, i)}`, icon: "arrow-right-to-line", keys: capsOf(`send-${i + 1}`), run: () => sendWindow(p, f, i) });
       }
     }
 
@@ -200,7 +200,7 @@ export function commands(): Command[] {
     for (let i = 0; i < SPACES; i++) {
       if (i === p.ws) continue;
       const n = p.tabs.filter((t) => t.space === i).length;
-      add({ id: `ws:${i}`, group: "Layout", title: `Workspace ${i + 1}`, hint: n ? `${n} window${n > 1 ? "s" : ""}` : "empty", icon: "square-stack", keys: capsOf(`ws-${i + 1}`), run: () => workspace(p, i) });
+      add({ id: `ws:${i}`, group: "Layout", title: `Workspace ${spaceLabel(p, i)}`, hint: n ? `${n} window${n > 1 ? "s" : ""}` : "empty", icon: "square-stack", keys: capsOf(`ws-${i + 1}`), run: () => workspace(p, i) });
     }
     add({ id: "workspace-prev", group: "Layout", title: "Previous workspace", icon: "chevron-left", keys: capsOf("workspace-prev"), run: () => stepWorkspace(p, -1) });
     add({ id: "workspace-next", group: "Layout", title: "Next workspace", icon: "chevron-right", keys: capsOf("workspace-next"), run: () => stepWorkspace(p, 1) });
@@ -279,7 +279,7 @@ export function commands(): Command[] {
       const detail = t.kind === "editor" ? t.path : t.kind === "browser" ? activePage(t)?.url : live[t.id]?.title;
       add({
         id: `tab:${t.id}`, group: "Go to window", title: windowTitle(t), icon: tabIcon(t),
-        hint: [t.space === p.ws ? "" : `workspace ${t.space + 1}`, t.min ? "minimised" : "", detail].filter(Boolean).join(" · ") || undefined,
+        hint: [t.space === p.ws ? "" : `workspace ${spaceLabel(p, t.space)}`, t.min ? "minimised" : "", detail].filter(Boolean).join(" · ") || undefined,
         run: () => focusTab(p.id, t.id),
       });
     }

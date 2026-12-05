@@ -158,6 +158,10 @@ _Avoid_: Opacity (the text stays opaque), glass.
 One JSON file (`format: "tri-code-config"`) holding the sections picked in Settings › Backup: Preferences (`settings`, `notify`, `gap`), Commands, Browser Profiles (names and colours only, never cookies or passwords), Environments (with `envSsh`) and Projects (place and appearance, with their uploaded backgrounds, icons and sounds inlined as data URLs). Made for moving to a new machine (`config.ts`). Worktrees, the Sample Project, window layouts, PIN Locks and Remote Control pairing are left out. **Import** previews each section, then merges: entries with a matching id are replaced, a project at the same host and path keeps its windows and takes the file's appearance, anything else is added, nothing is deleted. Read through the same `migrate()` as `state.json`, so older exports keep working.
 _Avoid_: Backup file, settings sync, profile (a Browser Profile is something else).
 
+**Workspace Name**:
+A name the user gives one of a project's four workspaces (`Space.name`). Clicking the workspace button you are already on turns it into a field: Enter or clicking away saves, Escape cancels, and an empty field, its × or the right-click menu's Clear name clears it. A named button reads `1 api` (number, then name, cut at ~96px); messages, the palette and the empty-workspace note say `workspace 1 · api`. It stays, across restarts and with the workspace empty, until cleared. Not yet on the phone page. Chosen from design/workspace-rename.html (variant A).
+_Avoid_: Workspace title, label, tag.
+
 **Tab Strip**:
 The leftmost toolbar group: the active workspace's Windows in tiling order, the focused one underlined, then `+`. A strip tab only focuses a Window that already exists (bringing back a Minimised one), so nothing is created or moved by clicking one; Windows on other workspaces are not listed.
 _Avoid_: Tab bar (there is no tab bar), window list, tab buttons.

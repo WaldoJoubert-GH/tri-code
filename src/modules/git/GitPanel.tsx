@@ -9,7 +9,8 @@
 // the active repo owns the commit box, commits, PR and push (design/diff.html, folder of repos).
 
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
-import { type Project, type Tab, diffModeOf, isRemote, setProjectDiffMode } from "../../shared/state/state";
+import { type Project, type Tab, diffModeOf, isRemote, setProjectDiffMode, setSidePane } from "../../shared/state/state";
+import { SideResizer, useSideWidth } from "../../shared/ui/SideSplit";
 import {
   type Change, type CtxId, type Drawer, type RepoStatus, type Sel, type Stash, closeStash, commit, copyFinding, discard, draftCommit, draftPr, fetchRemotes,
   finishOp, gitOf, ignore, isStaged, isUnstaged, linkedIssue, loadBranches, loadPr, markOf, merge, openDrawer, openPr, pull, push, refresh,
@@ -410,7 +411,7 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
     return (
       <div class="g-reposec">
         <button type="button" class="g-repohead" classList={{ on: active() }} aria-expanded={active()} title={`${rp.r.repo || p().name}${rs()?.branch ? ` · ${rs()!.branch}` : ""}`} onClick={() => selectRepo(p(), rp.r.repo)}>
-          <span class="cv"><Icon name={active() ? "chevron-down" : "chevron-right"} size={12} /></span>
+          <span class="cv" classList={{ open: active() }}><Icon name="chevron-right" size={12} /></span>
           <b>{rp.r.repo || p().name}</b>
           <span class="br">{rs()?.branch ?? "—"}</span>
           <Show when={rs()?.ahead}><span class="ab">↑{rs()!.ahead}</span></Show>
@@ -845,9 +846,18 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
     );
   };
 
+  // The changes column (commit box, files, history): hidden and sized as the Editor's file tree is.
+  const side = () => props.tab.tree !== false;
+  const setSide = (on: boolean) => setSidePane(p().id, props.tab.id, { tree: on ? undefined : false });
+  const sideW = useSideWidth(() => props.tab.side);
+  let leftEl: HTMLDivElement | undefined;
+
   return (
     <div class="gitwin" ref={(el) => (winEl = el)} onKeyDown={onKey}>
       <div class="g-head" classList={{ "g-head-open": repoMenu() }}>
+        <button class="g-icon g-side-tg" title={side() ? "Hide the changes" : "Show the changes"} aria-label={side() ? "Hide the changes" : "Show the changes"} aria-pressed={side()} onClick={() => setSide(!side())}>
+          <Icon name="panel-left" />
+        </button>
         <Show when={multiRepo()}>
           <button class="g-repo" title="Active repo: click to switch" aria-haspopup="menu" aria-expanded={repoMenu()} onClick={() => setRepoMenu(!repoMenu())}>
             <b>{repoName()}</b><span class="k">{g().repos!.length} repos</span><span class="cv"><Icon name="chevron-down" size={12} /></span>
@@ -951,8 +961,9 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
 
       <OpBanner />
       <Show when={!g().error} fallback={<div class="g-note bad">{g().error}</div>}>
-        <div class="g-main">
-          <div class="g-left">
+        <div class="g-main" classList={{ noside: !side() }} style={{ "--gside": sideW.width() ? `min(${sideW.width()}px, calc(100% - 200px))` : undefined }}>
+          <Show when={side()}>
+          <div class="g-left" ref={(el) => (leftEl = el)}>
             <div class="g-cbox">
               <Show when={nestedRepo()}>
                 <div class="g-cbox-repo">Commit to <b>{repoName()}</b><span class="k">{s()?.branch ?? g().repo}</span></div>
@@ -996,6 +1007,16 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
               </Show>
             </div>
           </div>
+          <SideResizer
+            pane={() => leftEl}
+            min={220}
+            rest={280}
+            label="Resize the changes"
+            onLive={sideW.setLive}
+            onSave={(w) => setSidePane(p().id, props.tab.id, { side: w })}
+            onHide={() => setSide(false)}
+          />
+          </Show>
           <div class="g-right" ref={(el) => (rightEl = el)}>
             <Show when={!g().stash} fallback={<StashView />}>
             <Show when={g().commit} fallback={

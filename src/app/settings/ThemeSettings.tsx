@@ -1,21 +1,25 @@
 // Settings › Appearance's three tabs: Themes (one theme or Day and Night, cards that preview on hover),
 // Style (accent, layout, text size: on top of any theme) and Customize (edit a theme's colours, copy,
 // export, import, delete). Your themes are JSON files in ~/.tri-code/themes/ (themes.rs, themefile.ts).
-// Also Switch theme (Alt+X › Switch theme…, Alt+Shift+T), a list that previews as you move, and the
-// theme chip in the status line. Everything previews through look.ts; only a pick writes a setting.
+// Also Switch theme (Alt+X › Switch theme…, Alt+Shift+T), a list that previews as you move.
+// Everything previews through look.ts; only a pick writes a setting.
 
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createSignal, createUniqueId, onCleanup, useContext, type JSX } from "solid-js";
 import { GAP_MAX, app, setApp, setGap, setSettings, setTheme, setThemeSlot } from "../../shared/state/state";
-import { THEME_EVENT, TEXT_MAX, TEXT_MIN, TEXT_SIZE, currentTheme, previewTheme, textSizeOf, themesChanged } from "../../shared/look";
+import { THEME_EVENT, TEXT_MAX, TEXT_MIN, TEXT_SIZE, currentTheme, keepPreview, previewTheme, textSizeOf, themesChanged } from "../../shared/look";
 import {
   COLOR_GROUPS, type ColorKey, DEFAULT_DAY, DEFAULT_NIGHT, THEMES, type ThemeDef, type ThemeKind, allThemes, contrast, customThemes, followsSystem, setCustomThemes, themeById,
 } from "../../shared/themes";
 import { fileNameOf, parseTheme, completeColors, themeFromFile, toFile } from "../../shared/themefile";
 import { Icon } from "../../shared/ui/lucide";
 import { flash } from "../../shared/ui/ui";
+import { FindContext, OnOff, Section, Seg, Setting } from "../../shared/ui/settings";
+import { Modal } from "../../shared/ui/Modal";
+import { copyText } from "../../shared/ui/clipboard";
+import { isEnter } from "../../shared/ui/enterkey";
 
 type Slot = "day" | "night";
 export type AppearanceTab = "themes" | "style" | "custom";
@@ -95,7 +99,7 @@ async function addTheme(name: string, kind: ThemeKind, colors: ThemeDef["colors"
 
 /** Choose a theme: the one theme, or, while following the OS, the slot it is in now (or `slot`). */
 export function chooseTheme(id: string, slot?: Slot) {
-  previewTheme(null);
+  keepPreview();
   if (followsSystem(app.settings)) setThemeSlot(slot ?? (osDark() ? "night" : "day"), id);
   else setTheme(id);
 }
@@ -135,40 +139,51 @@ function Mini(props: { t: ThemeDef }) {
   );
 }
 
-function Seg<T extends string>(props: { label: string; value: T; options: [T, string, string?][]; onPick: (v: T) => void }) {
-  return (
-    <span class="set-seg" role="radiogroup" aria-label={props.label}>
-      <For each={props.options}>
-        {([v, name, title]) => (
-          <button type="button" role="radio" aria-checked={props.value === v} title={title} onClick={() => props.onPick(v)}>{name}</button>
-        )}
-      </For>
-    </span>
-  );
-}
 
 // ── The page ──────────────────────────────────────────────────────────────────────────────
 
+const TABS = [["themes", "Themes"], ["style", "Style"], ["custom", "Customize"]] as const;
 const [tab, setTab] = createSignal<AppearanceTab>("themes");
 export const appearanceTab = tab;
 /** Settings › Appearance on one of its tabs (the palette's Customize theme and Layout and fonts). */
 export const setAppearanceTab = setTab;
 
-/** The tabs over Settings › Appearance. */
-export function AppearanceTabs() {
+/** The arrow keys, Home and End move between the tabs, and the tab shown follows the focus. */
+function tabKeys(e: KeyboardEvent) {
+  const n = TABS.length, k = TABS.findIndex(([t]) => t === tab());
+  const to = e.key === "ArrowRight" ? (k + 1) % n : e.key === "ArrowLeft" ? (k - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+  if (to < 0) return;
+  e.preventDefault();
+  setTab(TABS[to][0]);
+  document.getElementById(`th-tab-${TABS[to][0]}`)?.focus();
+}
+
+/** Settings › Appearance: Themes, Style (with `style`, the page's other sections: keys, file icons,
+ *  fonts) and Customize as tabs. Searching Settings shows all three at once, so each row can match. */
+export function AppearanceBody(props: { style: JSX.Element }) {
+  const find = useContext(FindContext);
   return (
-    <nav class="th-tabs" role="tablist" aria-label="Appearance">
-      <For each={[["themes", "Themes"], ["style", "Style"], ["custom", "Customize"]] as const}>
-        {([t, name]) => (
-          <button type="button" role="tab" aria-selected={tab() === t} onClick={() => setTab(t)}>{name}</button>
-        )}
-      </For>
-    </nav>
+    <Show when={!find.words().length} fallback={<><ThemeSection /><StyleSection />{props.style}<CustomizeSection /></>}>
+      <div class="th-tabs" role="tablist" aria-label="Appearance" onKeyDown={tabKeys}>
+        <For each={TABS}>
+          {([t, name]) => (
+            <button type="button" role="tab" id={`th-tab-${t}`} aria-selected={tab() === t} tabindex={tab() === t ? 0 : -1} onClick={() => setTab(t)}>{name}</button>
+          )}
+        </For>
+      </div>
+      <div role="tabpanel" aria-labelledby={`th-tab-${tab()}`}>
+        <Switch>
+          <Match when={tab() === "themes"}><ThemeSection /></Match>
+          <Match when={tab() === "style"}><StyleSection />{props.style}</Match>
+          <Match when={tab() === "custom"}><CustomizeSection /></Match>
+        </Switch>
+      </div>
+    </Show>
   );
 }
 
-/** Themes: one theme or follow the OS, then a card per theme that previews on hover. */
-export function ThemeSection() {
+/** Themes: one theme or follow the OS, then a card per theme that previews on hover and on focus. */
+function ThemeSection() {
   const follow = () => followsSystem(app.settings);
   const [slot, setSlot] = createSignal<Slot>(osDark() ? "night" : "day");
   const [filter, setFilter] = createSignal<"all" | ThemeKind>("all");
@@ -181,160 +196,166 @@ export function ThemeSection() {
   onCleanup(() => previewTheme(null));
 
   const setMode = (system: boolean) => {
-    previewTheme(null);
+    keepPreview();
     if (system) setTheme("system");
     else setTheme(currentTheme().id); // keep what is on screen
   };
-  const hover = (t: ThemeDef) => {
-    previewTheme(t.id);
-    flash(`previewing ${t.name} · click to keep`);
-  };
-  const unhover = () => {
-    previewTheme(null);
-    flash("");
-  };
 
   return (
-    <>
-      <h4>Mode</h4>
-      <div class="row">
+    <Section
+      title="Theme"
+      note={<>Click a theme to use it{follow() ? ` for ${slot() === "day" ? "Day" : "Night"}` : ""}. Terminals and the editor change too. Each project keeps its own background, dim, dither and transparency (the project's Appearance); they redraw in the theme's canvas colours.</>}
+    >
+      <Setting
+        label="Mode" keywords="dark light system os follow day night colour color scheme"
+        desc={follow() ? "A Day theme while your OS is light, a Night theme while it is dark." : "One theme, whatever your OS is set to."}
+      >
         <Seg
-          label="Theme mode"
-          value={follow() ? "system" : "one"}
-          options={[["one", "One theme", "One theme, whatever your OS is set to"], ["system", "Follow system", "A Day theme while your OS is light, a Night theme while it is dark"]]}
-          onPick={(v) => setMode(v === "system")}
+          label="Theme mode" value={follow() ? "system" : "one"}
+          items={[["one", "One theme", "One theme, whatever your OS is set to"], ["system", "Follow system", "A Day theme while your OS is light, a Night theme while it is dark"]]}
+          set={(v) => setMode(v === "system")}
         />
-      </div>
+      </Setting>
       <Show when={follow()}>
-        <div class="th-slots">
-          <For each={[["day", "Day", "sun"], ["night", "Night", "moon"]] as const}>
-            {([s, name, icon]) => (
+        <Setting label="Day and Night" wide keywords="light dark os slot" desc="Pick a slot, then a theme for it below. tri-code swaps when your OS switches between light and dark.">
+          <div class="th-slots">
+            <For each={[["day", "Day", "sun"], ["night", "Night", "moon"]] as const}>
+              {([s, name, icon]) => (
+                <button
+                  type="button"
+                  class="th-slot"
+                  aria-pressed={slot() === s}
+                  title={`Pick the ${name} theme below`}
+                  onClick={() => setSlot(s)}
+                >
+                  <span class="lbl"><Icon name={icon} size={11} />{name}<Show when={(s === "night") === osIsDark()}><em>showing</em></Show></span>
+                  <span class="nm"><Dots t={slotTheme(s)} />{slotTheme(s).name}</span>
+                </button>
+              )}
+            </For>
+          </div>
+        </Setting>
+      </Show>
+      <Setting label="Themes" wide keywords={`colour color scheme dark light import ${themesList().map((t) => t.name).join(" ")}`}>
+        <div class="th-filter">
+          <label class="th-search">
+            <Icon name="search" size={12} />
+            <input type="search" placeholder="Search themes" aria-label="Search themes" spellcheck={false} value={q()} onInput={(e) => setQ(e.currentTarget.value)} />
+          </label>
+          <Seg<"all" | ThemeKind> label="Show" value={filter()} items={[["all", "All"], ["dark", "Dark"], ["light", "Light"]]} set={setFilter} />
+        </div>
+        <div class="th-cards">
+          <For each={shown()}>
+            {(t) => (
               <button
                 type="button"
-                class="th-slot"
-                aria-pressed={slot() === s}
-                title={`Pick the ${name} theme below. Hover to see it now.`}
-                onClick={() => setSlot(s)}
-                onMouseEnter={() => previewTheme(slotTheme(s).id)}
-                onMouseLeave={() => previewTheme(null)}
+                class="th-card"
+                aria-pressed={picked() === t.id}
+                onClick={() => (chooseTheme(t.id, follow() ? slot() : undefined), flash(`theme: ${t.name}`))}
               >
-                <span class="lbl"><Icon name={icon} size={11} />{name}<Show when={(s === "night") === osIsDark()}><em>showing</em></Show></span>
-                <span class="nm"><Dots t={slotTheme(s)} />{slotTheme(s).name}</span>
+                <Mini t={t} />
+                <span class="meta">
+                  <span class="nm">{t.name}</span>
+                  <span class="tag">{t.by === "you" ? "yours" : t.kind}</span>
+                  <Show when={picked() === t.id}><span class="ok"><Icon name="check" size={10} /></span></Show>
+                </span>
               </button>
             )}
           </For>
+          <button type="button" class="th-card add" onClick={() => openImport()}>
+            <Icon name="plus" size={16} />
+            Import a theme
+          </button>
         </div>
-        <p class="note">Pick a slot, then a theme for it. tri-code swaps when your OS switches between light and dark.</p>
-      </Show>
-      <h4>Themes</h4>
-      <div class="th-filter">
-        <label class="th-search">
-          <Icon name="search" size={12} />
-          <input placeholder="Search themes" spellcheck={false} value={q()} onInput={(e) => setQ(e.currentTarget.value)} />
-        </label>
-        <For each={[["all", "All"], ["dark", "Dark"], ["light", "Light"]] as const}>
-          {([f, name]) => (
-            <button type="button" class="chip" aria-pressed={filter() === f} onClick={() => setFilter(f)}>{name}</button>
-          )}
-        </For>
-      </div>
-      <div class="th-cards" onMouseLeave={unhover}>
-        <For each={shown()}>
-          {(t) => (
-            <button type="button" class="th-card" aria-pressed={picked() === t.id} onMouseEnter={() => hover(t)} onClick={() => (chooseTheme(t.id, follow() ? slot() : undefined), flash(`theme: ${t.name}`))}>
-              <Mini t={t} />
-              <span class="meta">
-                <span class="nm">{t.name}</span>
-                <span class="tag">{t.by === "you" ? "yours" : t.kind}</span>
-                <Show when={picked() === t.id}><span class="ok"><Icon name="check" size={10} /></span></Show>
-              </span>
-            </button>
-          )}
-        </For>
-        <button type="button" class="th-card add" onClick={() => openImport()}>
-          <Icon name="plus" size={16} />
-          Import a theme
-        </button>
-      </div>
-      <p class="note">
-        Hover a theme to preview it, click to keep it{follow() ? ` for ${slot() === "day" ? "Day" : "Night"}` : ""}. Terminals and the editor change too. Each
-        project keeps its own background, dim, dither and transparency (the project's Appearance); they redraw in the theme's canvas colours.
-      </p>
-    </>
+      </Setting>
+    </Section>
   );
 }
 
-const ACCENTS = ["#7aa2f7", "#bb9af7", "#ff5fa2", "#f7768e", "#ff9e64", "#e0af68", "#9ece6a", "#2ac3de"];
+/** The accent swatches, by name: a swatch's colour alone tells a screen reader nothing. */
+const ACCENTS: [string, string][] = [
+  ["#7aa2f7", "Blue"], ["#bb9af7", "Violet"], ["#ff5fa2", "Pink"], ["#f7768e", "Rose"],
+  ["#ff9e64", "Orange"], ["#e0af68", "Amber"], ["#9ece6a", "Green"], ["#2ac3de", "Cyan"],
+];
 
-/** Style: what sits on top of any theme. The Type section (fonts) and Keys follow it in Settings.tsx. */
-export function StyleSection() {
+/** Style: what sits on top of any theme. Keys, file icons and fonts follow it (Settings.tsx). */
+function StyleSection() {
   const own = () => app.settings.projectColors !== false;
   const accent = () => app.settings.accent;
   const themeAccent = () => now().colors.accent;
   const size = () => textSizeOf(app.settings.textSize);
+  const named = () => ACCENTS.some(([a]) => a === accent());
   return (
     <>
-      <h4>Accent</h4>
-      <div class="row">
-        <button
-          type="button"
-          class="rc-switch"
-          role="switch"
-          aria-checked={own()}
-          title="On: the active project's accent colours the app, and each project's tile uses its own. Off: one accent for everything."
-          onClick={() => setSettings({ projectColors: own() ? false : undefined })}
+      <Section title="Accent">
+        <Setting
+          label="Project colours" keywords="accent colour color tile"
+          desc={own() ? "The active project's accent colours the app, and each project's tile uses its own." : "One accent for the whole app, project tiles included."}
         >
-          <span class="track" />
-          Projects keep their own colour
-        </button>
-      </div>
-      <div class="th-accents" classList={{ off: own() }} aria-disabled={own()}>
-        <button type="button" class="acc auto" aria-pressed={!accent()} style={{ "--c": themeAccent() }} title="The theme's accent" onClick={() => setSettings({ accent: undefined, projectColors: false })} />
-        <For each={ACCENTS}>
-          {(a) => <button type="button" class="acc" aria-pressed={accent() === a} style={{ "--c": a }} title={a} onClick={() => setSettings({ accent: a, projectColors: false })} />}
-        </For>
-        <label class="acc custom" classList={{ on: !!accent() && !ACCENTS.includes(accent()!) }} style={{ "--c": accent() ?? "#888888" }} title="Any colour">
-          <Icon name="pipette" size={11} />
-          <input type="color" value={accent() ?? themeAccent()} onInput={(e) => setSettings({ accent: e.currentTarget.value, projectColors: false })} />
-        </label>
-      </div>
-      <p class="note">{own() ? "Each project's accent colours the app while it is active. Pick an accent to use one everywhere instead." : "One accent for the whole app, project tiles included. The first swatch is the theme's own."}</p>
-      <h4>Layout</h4>
-      <div class="row">
-        Density
-        <Seg label="Density" value={app.settings.density ?? "cozy"} options={[["compact", "Compact"], ["cozy", "Cozy"], ["roomy", "Roomy"]]} onPick={(v) => setSettings({ density: v === "cozy" ? undefined : v })} />
-      </div>
-      <div class="row">
-        Corners
-        <Seg label="Corners" value={app.settings.corners ?? "soft"} options={[["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]} onPick={(v) => setSettings({ corners: v === "soft" ? undefined : v })} />
-      </div>
-      <div class="row">
-        Windows
-        <Seg
-          label="Windows"
-          value={app.settings.chrome ?? "flat"}
-          options={[["flat", "Flat", "A border, no shadow"], ["lifted", "Lifted", "A soft shadow under each window"], ["glass", "Glass", "Frosted: the project's background shows through"]]}
-          onPick={(v) => setSettings({ chrome: v === "flat" ? undefined : v })}
-        />
-      </div>
-      <div class="row">
-        Window gap
-        <input type="range" min={0} max={Math.min(GAP_MAX, 24)} step={2} value={app.gap} onInput={(e) => setGap(+e.currentTarget.value)} />
-        <span class="th-val">{app.gap}px</span>
-      </div>
-      <h4>Text size</h4>
-      <div class="row">
-        Text size
-        <input type="range" min={TEXT_MIN} max={TEXT_MAX} step={0.5} value={size()} onInput={(e) => setSettings({ textSize: +e.currentTarget.value === TEXT_SIZE ? undefined : +e.currentTarget.value })} />
-        <span class="th-val">{size()}px</span>
-      </div>
-      <p class="note">Menus, panels, tabs and the editor. Terminals keep their own size. Style sits on top of whichever theme is active, so switching themes keeps it.</p>
+          <OnOff label="Project colours" on={own()} names={["Each project's", "One accent"]} set={(on) => setSettings({ projectColors: on ? undefined : false })} />
+        </Setting>
+        <Setting
+          label="Accent" wide keywords="colour color"
+          desc={own() ? "Picking one turns Project colours off and uses it everywhere." : "The first swatch is the theme's own."}
+        >
+          <div class="th-accents" role="group" aria-label="Accent" classList={{ off: own() }}>
+            <button
+              type="button" class="acc auto" aria-label="The theme's accent" title="The theme's accent" aria-pressed={!own() && !accent()} style={{ "--c": themeAccent() }}
+              onClick={() => setSettings({ accent: undefined, projectColors: false })}
+            />
+            <For each={ACCENTS}>
+              {([a, name]) => (
+                <button
+                  type="button" class="acc" aria-label={`${name} (${a})`} title={name} aria-pressed={!own() && accent() === a} style={{ "--c": a }}
+                  onClick={() => setSettings({ accent: a, projectColors: false })}
+                />
+              )}
+            </For>
+            <label class="acc custom" classList={{ on: !own() && !!accent() && !named() }} style={{ "--c": accent() ?? "#888888" }} title="Any colour">
+              <Icon name="pipette" size={11} />
+              <input type="color" aria-label="Any accent colour" value={accent() ?? themeAccent()} onInput={(e) => setSettings({ accent: e.currentTarget.value, projectColors: false })} />
+            </label>
+          </div>
+        </Setting>
+      </Section>
+      <Section title="Layout">
+        <Setting label="Density" keywords="compact cozy roomy spacing" desc="How tall bars and rows are.">
+          <Seg<"compact" | "cozy" | "roomy"> label="Density" value={app.settings.density ?? "cozy"} items={[["compact", "Compact"], ["cozy", "Cozy"], ["roomy", "Roomy"]]} set={(v) => setSettings({ density: v === "cozy" ? undefined : v })} />
+        </Setting>
+        <Setting label="Corners" keywords="radius rounded sharp">
+          <Seg<"sharp" | "soft" | "round"> label="Corners" value={app.settings.corners ?? "soft"} items={[["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]} set={(v) => setSettings({ corners: v === "soft" ? undefined : v })} />
+        </Setting>
+        <Setting label="Windows" keywords="shadow glass frosted flat lifted chrome">
+          <Seg<"flat" | "lifted" | "glass">
+            label="Windows" value={app.settings.chrome ?? "flat"}
+            items={[["flat", "Flat", "A border, no shadow"], ["lifted", "Lifted", "A soft shadow under each window"], ["glass", "Glass", "Frosted: the project's background shows through"]]}
+            set={(v) => setSettings({ chrome: v === "flat" ? undefined : v })}
+          />
+        </Setting>
+        <Setting label="Motion" keywords="animation reduce reduced motion accessibility transitions" desc="Full lets things slide and scale; Reduced keeps only fades. System follows your OS accessibility setting.">
+          <Seg<"system" | "reduce" | "full">
+            label="Motion" value={app.settings.motion ?? "system"}
+            items={[["system", "System", "Follow the OS's reduced-motion setting"], ["reduce", "Reduced", "Fades only: nothing slides, scales or spins"], ["full", "Full", "Every animation, whatever the OS says"]]}
+            set={(v) => setSettings({ motion: v === "system" ? undefined : v })}
+          />
+        </Setting>
+        <Setting label="Window gap" keywords="spacing margin">
+          <input type="range" aria-label="Window gap" min={0} max={Math.min(GAP_MAX, 24)} step={2} value={app.gap} onInput={(e) => setGap(+e.currentTarget.value)} />
+          <span class="th-val">{app.gap}px</span>
+        </Setting>
+      </Section>
+      <Section title="Text size" note="Style sits on top of whichever theme is active, so switching themes keeps it.">
+        <Setting label="Text size" keywords="font zoom scale" desc="Menus, panels, tabs and the editor. Terminals keep their own size.">
+          <input type="range" aria-label="Text size" min={TEXT_MIN} max={TEXT_MAX} step={0.5} value={size()} onInput={(e) => setSettings({ textSize: +e.currentTarget.value === TEXT_SIZE ? undefined : +e.currentTarget.value })} />
+          <span class="th-val">{size()}px</span>
+        </Setting>
+      </Section>
     </>
   );
 }
 
 /** Customize: the theme in use, its colours editable. Editing a built-in makes an editable copy of it first. */
-export function CustomizeSection() {
+function CustomizeSection() {
   const t = chosenTheme;
   const mine = () => t().by === "you";
   let timer = 0;
@@ -397,59 +418,59 @@ export function CustomizeSection() {
     }
   };
   const READABLE: ColorKey[] = ["text", "muted", "accent", "ok", "warn", "bad", "violet", "blue", "cyan"];
+  const bad = () => badFiles().map((b) => { const i = b.indexOf(": "); return [b.slice(0, i), b.slice(i + 2)] as const; });
 
   return (
     <>
-      <div class="th-edit-head">
-        <Dots t={t()} />
-        <div class="nm">
-          <input value={t().name} readOnly={!mine()} spellcheck={false} aria-label="Theme name" onChange={(e) => rename(e.currentTarget.value)} />
-          <small>{mine() ? `yours · ${t().kind}${t().base ? ` · based on ${t().base}` : ""} · ${t().file}` : `built in · ${t().kind} · by ${t().by}`}</small>
-        </div>
-      </div>
-      <div class="th-btns">
-        <button type="button" class="set-btn" onClick={duplicate}><Icon name="copy" size={12} />Duplicate</button>
-        <button type="button" class="set-btn" onClick={() => openExport(t())}><Icon name="download" size={12} />Export</button>
-        <button type="button" class="set-btn" onClick={() => openImport()}><Icon name="upload" size={12} />Import</button>
-        <Show when={mine()}><button type="button" class="set-btn" onClick={() => void remove()}><Icon name="trash-2" size={12} />Delete</button></Show>
-        <button type="button" class="set-btn" onClick={() => void showFolder()}><Icon name="folder-open" size={12} />Themes folder</button>
-      </div>
-      <p class="note">{mine() ? "Changes show everywhere as you drag, and save to the theme's file." : "Editing a built-in theme makes an editable copy of it, chosen in its place."}</p>
+      <Section title="Theme in use" note={mine() ? "Changes show everywhere as you drag, and save to the theme's file." : "Editing a built-in theme makes an editable copy of it, chosen in its place."}>
+        <Setting
+          label="Name" keywords="theme rename customize"
+          desc={mine() ? `Yours · ${t().kind}${t().base ? ` · based on ${t().base}` : ""} · ${t().file}` : `Built in · ${t().kind} · by ${t().by}`}
+        >
+          <Dots t={t()} />
+          <input class="set-input" value={t().name} readOnly={!mine()} spellcheck={false} aria-label="Theme name" onChange={(e) => rename(e.currentTarget.value)} />
+        </Setting>
+        <Setting
+          label="Theme files" wide keywords="duplicate copy export import delete folder json vs code iterm"
+          desc={<>Themes are JSON in <code>~/.tri-code/themes/</code>. Drop a file in and it shows up here; VS Code colour themes (<code>.json</code>) and iTerm schemes (<code>.itermcolors</code>) import too.</>}
+        >
+          <div class="th-btns">
+            <button type="button" class="set-btn" onClick={duplicate}><Icon name="copy" size={12} />Duplicate</button>
+            <button type="button" class="set-btn" onClick={() => openExport(t())}><Icon name="download" size={12} />Export</button>
+            <button type="button" class="set-btn" onClick={() => openImport()}><Icon name="upload" size={12} />Import</button>
+            <Show when={mine()}><button type="button" class="set-btn" onClick={() => void remove()}><Icon name="trash-2" size={12} />Delete</button></Show>
+            <button type="button" class="set-btn" onClick={() => void showFolder()}><Icon name="folder-open" size={12} />Themes folder</button>
+          </div>
+        </Setting>
+      </Section>
       <For each={COLOR_GROUPS}>
         {([group, keys]) => (
-          <>
-            <h4>{group}</h4>
-            <div class="th-tokens">
-              <For each={keys}>
-                {([k, label]) => {
-                  const v = () => t().colors[k];
-                  const ratio = () => (READABLE.includes(k) ? contrast(v(), t().colors.bg) : null);
-                  return (
-                    <label class="th-tok">
-                      <span class="sw" style={{ "--c": v() }}>
-                        <input type="color" value={v()} onInput={(e) => void setColor(k, e.currentTarget.value, false)} onChange={(e) => void setColor(k, e.currentTarget.value, true)} />
-                      </span>
-                      <span class="tn">{label}</span>
-                      <Show when={ratio()}>
-                        {(r) => <span class={`contrast ${r() >= 4.5 ? "good" : r() >= 3 ? "meh" : "bad"}`} title="Contrast against Window: 4.5 reads well, under 3 is hard to read">{r().toFixed(1)}</span>}
-                      </Show>
-                      <span class="var">--{k}</span>
-                      <span class="tv">{v()}</span>
+          <Section title={group}>
+            <For each={keys}>
+              {([k, label]) => {
+                const v = () => t().colors[k];
+                const ratio = () => (READABLE.includes(k) ? contrast(v(), t().colors.bg) : null);
+                return (
+                  <Setting label={label} desc={<code>--{k}</code>} keywords={`colour color ${k}`} class="th-tok">
+                    <Show when={ratio()}>
+                      {(r) => <span class={`contrast ${r() >= 4.5 ? "good" : r() >= 3 ? "meh" : "bad"}`} title="Contrast against Window: 4.5 reads well, under 3 is hard to read">{r().toFixed(1)}</span>}
+                    </Show>
+                    <span class="tv">{v()}</span>
+                    <label class="sw" style={{ "--c": v() }}>
+                      <input type="color" aria-label={`${label} colour`} value={v()} onInput={(e) => void setColor(k, e.currentTarget.value, false)} onChange={(e) => void setColor(k, e.currentTarget.value, true)} />
                     </label>
-                  );
-                }}
-              </For>
-            </div>
-          </>
+                  </Setting>
+                );
+              }}
+            </For>
+          </Section>
         )}
       </For>
       <Show when={badFiles().length}>
-        <h4>Files that aren't themes</h4>
-        <For each={badFiles()}>{(b) => <p class="note warn">{b}</p>}</For>
+        <Section title="Files that aren't themes">
+          <For each={bad()}>{([file, why]) => <Setting label={file} desc={why} keywords="theme error invalid" class="warn" />}</For>
+        </Section>
       </Show>
-      <p class="note">
-        Themes are JSON in <code>~/.tri-code/themes/</code>. Drop a file in and it shows up here; VS Code colour themes (<code>.json</code>) and iTerm schemes (<code>.itermcolors</code>) import too.
-      </p>
     </>
   );
 }
@@ -458,6 +479,8 @@ export function CustomizeSection() {
 
 type Dlg = { kind: "export" | "import"; title: string; hint: string; text: string; err: string };
 const [dlg, setDlg] = createSignal<Dlg | null>(null);
+export const themeDialogOpen = () => !!dlg();
+export const closeThemeDialog = () => setDlg(null);
 
 function openExport(t: ThemeDef) {
   setDlg({ kind: "export", title: `Export “${t.name}”`, hint: `Its file is ${t.file ? `~/.tri-code/themes/${t.file}` : fileNameOf(t.name)}. Share the JSON; any tri-code can import it.`, text: toFile(t), err: "" });
@@ -473,7 +496,7 @@ export function openImport() {
   setDlg({ kind: "import", title: "Import a theme", hint: "Paste a tri-code theme, a VS Code colour theme or an iTerm scheme, or choose a file. Colours it leaves out come from tri-code's own.", text: SAMPLE, err: "" });
 }
 
-/** Mount inside Settings › Appearance. */
+/** Mount once (in App). A Modal, so it stacks over Settings and keeps focus until it closes. */
 export function ThemeDialog() {
   const chooseFile = async () => {
     const path = await openDialog({ title: "Import a theme", multiple: false, directory: false, filters: [{ name: "Themes", extensions: ["json", "itermcolors", "jsonc"] }] });
@@ -498,40 +521,30 @@ export function ThemeDialog() {
   const copy = () => {
     const d = dlg();
     if (!d) return;
-    navigator.clipboard.writeText(d.text).then(() => flash("theme JSON copied"), (e) => setDlg({ ...d, err: String(e) }));
+    copyText(d.text);
+    flash("theme JSON copied");
   };
   return (
     <Show when={dlg()}>
       {(d) => (
-        <div class="th-dlg" role="dialog" aria-label={d().title} onPointerDown={(e) => e.target === e.currentTarget && setDlg(null)}>
-          <div class="box">
+        <Modal label={d().title} onClose={closeThemeDialog}>
+          <div class="th-dlg">
             <h3>{d().title}</h3>
             <p class="note">{d().hint}</p>
-            <textarea spellcheck={false} value={d().text} readOnly={d().kind === "export"} onInput={(e) => setDlg({ ...d(), text: e.currentTarget.value, err: "" })} />
-            <div class="err">{d().err}</div>
+            <textarea aria-label="Theme JSON" spellcheck={false} value={d().text} readOnly={d().kind === "export"} onInput={(e) => setDlg({ ...d(), text: e.currentTarget.value, err: "" })} />
+            <div class="err" role="alert">{d().err}</div>
             <div class="th-btns end">
               <Show when={d().kind === "import"}><button type="button" class="set-btn" onClick={() => void chooseFile()}><Icon name="folder-open" size={12} />Choose file…</button></Show>
               <span class="grow" />
-              <button type="button" class="set-btn" onClick={() => setDlg(null)}>Close</button>
+              <button type="button" class="set-btn" onClick={closeThemeDialog}>Close</button>
               <Show when={d().kind === "import"} fallback={<button type="button" class="set-btn primary" onClick={copy}><Icon name="copy" size={12} />Copy JSON</button>}>
                 <button type="button" class="set-btn primary" onClick={() => void doImport()}>Import</button>
               </Show>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </Show>
-  );
-}
-
-// ── The status line's theme chip ──────────────────────────────────────────────────────────
-
-export function ThemeChip() {
-  return (
-    <button type="button" class="themechip" title="Switch theme (Alt+Shift+T)" onClick={() => openThemeSwitch()}>
-      <Dots t={now()} />
-      <span>{now().name}</span>
-    </button>
   );
 }
 
@@ -546,25 +559,31 @@ export const closeThemeSwitch = () => {
 };
 export const toggleThemeSwitch = () => (open() ? closeThemeSwitch() : openThemeSwitch());
 
-/** Mount once (in App). */
+/** Mount once (in App). A Modal with a clear scrim, as the Command Palette is, so it opens over
+ *  Settings too; a press outside closes it. */
 export function ThemeSwitch() {
   return (
     <Show when={open()}>
-      <SwitchBox />
+      <Modal class="clear" label="Switch theme" onClose={closeThemeSwitch}>
+        <SwitchBox />
+      </Modal>
     </Show>
   );
 }
 
+/** The search box is a combobox over the list: focus stays in it, and aria-activedescendant says
+ *  which theme the arrows are on, so a screen reader reads each as it is previewed. */
 function SwitchBox() {
   const [q, setQ] = createSignal("");
   const start = currentTheme().id;
+  const list = createUniqueId();
   const rows = createMemo(() => {
     const s = q().trim().toLowerCase();
     const hit = themesList().filter((t) => t.name.toLowerCase().includes(s));
     return [...hit.filter((t) => t.kind === "dark"), ...hit.filter((t) => t.kind === "light")];
   });
   const [hi, setHi] = createSignal(Math.max(0, rows().findIndex((t) => t.id === start)));
-  let listEl!: HTMLDivElement;
+  const optId = (k: number) => `${list}-${k}`;
 
   const show = (k: number) => {
     const n = rows().length;
@@ -572,7 +591,7 @@ function SwitchBox() {
     k = Math.max(0, Math.min(n - 1, k));
     setHi(k);
     previewTheme(rows()[k].id);
-    listEl?.querySelector(`[data-k="${k}"]`)?.scrollIntoView({ block: "nearest" });
+    document.getElementById(optId(k))?.scrollIntoView({ block: "nearest" });
   };
   const keep = (k = hi()) => {
     const t = rows()[k];
@@ -586,17 +605,12 @@ function SwitchBox() {
     else if (e.key === "ArrowUp") show(hi() - 1);
     else if (e.key === "PageDown") show(hi() + 6);
     else if (e.key === "PageUp") show(hi() - 6);
-    else if (e.key === "Enter") keep();
+    else if (isEnter(e)) keep();
     else if (e.key === "Escape") closeThemeSwitch();
     else return;
     e.preventDefault();
     e.stopPropagation();
   };
-  const onDown = (e: PointerEvent) => {
-    if (!(e.target as Element).closest(".theme-pal, .themechip")) closeThemeSwitch();
-  };
-  onMount(() => document.addEventListener("pointerdown", onDown));
-  onCleanup(() => document.removeEventListener("pointerdown", onDown));
 
   const group = (k: number) => {
     const t = rows()[k], prev = rows()[k - 1];
@@ -604,11 +618,16 @@ function SwitchBox() {
   };
 
   return (
-    <div class="gtf pal theme-pal" role="dialog" aria-label="Switch theme">
+    <div class="gtf pal theme-pal">
       <div class="gin">
         <Icon name="palette" size={14} />
         <input
           ref={(el) => requestAnimationFrame(() => el.focus())}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={list}
+          aria-autocomplete="list"
+          aria-activedescendant={rows().length ? optId(hi()) : undefined}
           spellcheck={false}
           autocomplete="off"
           placeholder="Switch theme"
@@ -620,17 +639,18 @@ function SwitchBox() {
           onKeyDown={onKey}
         />
       </div>
-      <div class="glist" role="listbox" ref={listEl}>
+      <div class="glist" role="listbox" id={list} aria-label="Themes">
         <Show when={rows().length} fallback={<div class="gnone">No theme matches “{q().trim()}”</div>}>
           <For each={rows()}>
             {(t, k) => (
               <>
-                <Show when={group(k())}>{(g) => <h5>{g()}</h5>}</Show>
+                <Show when={group(k())}>{(g) => <h5 aria-hidden="true">{g()}</h5>}</Show>
                 <button
                   type="button"
                   class="grow prow"
                   classList={{ hi: k() === hi() }}
-                  data-k={k()}
+                  id={optId(k())}
+                  tabindex={-1}
                   role="option"
                   aria-selected={k() === hi()}
                   onMouseMove={() => hi() !== k() && show(k())}
@@ -638,14 +658,14 @@ function SwitchBox() {
                 >
                   <Dots t={t} />
                   <span class="gn">{t.name}</span>
-                  <span class="ph">{t.id === start ? "current" : t.by === "you" ? "yours" : t.by === "community" ? "community" : ""}</span>
+                  <span class="ph">{t.id === start ? "current" : t.by === "you" ? "yours" : t.by === "community" ? "community" : t.kind}</span>
                 </button>
               </>
             )}
           </For>
         </Show>
       </div>
-      <div class="gfoot">
+      <div class="gfoot" aria-hidden="true">
         <span>↑↓ preview</span>
         <span>↵ keep</span>
         <span>Esc go back</span>

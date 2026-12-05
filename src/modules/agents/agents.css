@@ -77,7 +77,8 @@
   padding: 5px 8px; border: 1px solid transparent; border-radius: calc(5px * var(--rk, 1)); background: transparent; color: var(--text);
   font: calc(12px * var(--fk, 1))/calc(16px * var(--fk, 1)) var(--mono); outline: none;
 }
-.ag-code.folded { height: 28px; }
+/* Folded, a long line is cut at the edge with no scrollbar over it; clicked in, it scrolls sideways. */
+.ag-code.folded { height: 28px; overflow-x: hidden; }
 /* Grows to fit every line while focused; AgentsPanel's fit() does it where field-sizing is missing. */
 .ag-code:not(.folded) { field-sizing: content; }
 .ag-code:hover { border-color: var(--line); }

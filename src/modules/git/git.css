@@ -29,7 +29,10 @@
 .g-icon.spin { animation: g-spin 1s linear infinite; }
 @keyframes g-spin { to { transform: rotate(360deg); } }
 
-.g-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 38%) minmax(0, 1fr); }
+.g-main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--gside, minmax(220px, 38%)) 0 minmax(0, 1fr); }
+/* Changes hidden: the diff takes the window. */
+.g-main.noside { grid-template-columns: minmax(0, 1fr); }
+.g-side-tg[aria-pressed="true"] { color: var(--text); }
 .g-left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
 .g-right { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 
@@ -387,7 +390,7 @@ button.g-commit:focus-visible { outline-offset: -1px; }
 .g-hunks .g-icon { width: 24px; height: 20px; }
 .g-icon.spin .lucide, .lucide.spin { animation: g-spin 1s linear infinite; }
 .g-icon.spin { animation: none; }
-@media (prefers-reduced-motion: reduce) { .g-icon.spin .lucide, .lucide.spin { animation: none; } }
+:where(:root[data-motion="reduce"]) .g-icon.spin .lucide, :where(:root[data-motion="reduce"]) .lucide.spin { animation: none; }
 
 /* A narrow window: the header steps and Remove worktree keep their icons and counts, not their words. */
 .gitwin { container: gitwin / inline-size; }

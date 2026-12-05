@@ -13,6 +13,7 @@ import { createStore } from "solid-js/store";
 import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type Project, type Tab, diffModeOf, focusTab, isRemote, setEditorTab, setProjectDiffMode } from "../../shared/state/state";
+import { SideResizer, useSideWidth } from "../../shared/ui/SideSplit";
 import { fileUrlOf, openExternal, openUrlInProject } from "../browser";
 import {
   CHANGED, type Doc, type Media, type FsText, type OpenHow, closeFileInTab, dirty, docsOf, filesOf, keepPreview, loadImage, loadMedia, loadText,
@@ -726,13 +727,24 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
     setEditorTab(props.project.id, tabId, { tree: on ? undefined : false });
     if (on) requestAnimationFrame(() => treeEl?.focus());
   };
+  let treeBox: HTMLDivElement | undefined;
+  const treeW = useSideWidth(() => props.tab.side);
 
   return (
     <div class="edwin" classList={{ notree: !tree() }}>
       <Show when={tree()}>
-        <div class="edtree">
+        <div class="edtree" ref={(el) => (treeBox = el)} style={{ width: treeW.width() ? `${treeW.width()}px` : undefined }}>
           <FileTree project={props.project} shown={path() || undefined} open={open} ref={(el) => (treeEl = el)} />
         </div>
+        <SideResizer
+          pane={() => treeBox}
+          min={140}
+          rest={260}
+          label="Resize the file tree"
+          onLive={treeW.setLive}
+          onSave={(w) => setEditorTab(props.project.id, tabId, { side: w })}
+          onHide={() => setTree(false)}
+        />
       </Show>
       <div class="edmain" ref={(el) => (mainEl = el)}>
         <div class="ftabs" role="tablist">

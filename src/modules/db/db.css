@@ -193,17 +193,15 @@ button.db-grp:focus-visible { outline-offset: -1px; }
 .db-menu .d { display: block; font-size: calc(11px * var(--fk, 1)); color: var(--muted); }
 .db-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 .db-btn[aria-expanded="true"] { background: var(--hover); }
-@media (prefers-reduced-motion: no-preference) {
-  .db-menu[popover] {
-    opacity: 0;
-    transition: opacity .15s, display .15s, overlay .15s;
-    transition-behavior: allow-discrete;
-  }
-  .db-menu[popover]:popover-open {
-    opacity: 1;
-    transition-duration: .1s;
-    @starting-style { opacity: 0; }
-  }
+:where(:root[data-motion="full"]) .db-menu[popover] {
+  opacity: 0;
+  transition: opacity .15s, display .15s, overlay .15s;
+  transition-behavior: allow-discrete;
+}
+:where(:root[data-motion="full"]) .db-menu[popover]:popover-open {
+  opacity: 1;
+  transition-duration: .1s;
+  @starting-style { opacity: 0; }
 }
 .db-msg { padding: 10px 12px; }
 .db-msg.ok { color: var(--ok); }

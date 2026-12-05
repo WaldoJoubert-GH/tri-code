@@ -32,7 +32,7 @@ import { diffKeys } from "../shared/text/DiffView";
 import { agentForKey, launchAgent, newShell, openAgentsPanel, recording } from "../modules/agents";
 import { closeIconPicker, iconPickerOpen } from "../shared/ui/lucide";
 import { closePalette, paletteOpen, togglePalette } from "./Palette";
-import { closeThemeSwitch, themeSwitchOpen, toggleThemeSwitch } from "./settings/ThemeSettings";
+import { closeThemeDialog, closeThemeSwitch, themeDialogOpen, themeSwitchOpen, toggleThemeSwitch } from "./settings/ThemeSettings";
 import { cycleLayout, makeMain, maximize, minimise, restoreLast, sendWindow, stepGap, stepProject, stepWorkspace, workspace } from "./commands";
 import { nextSignal, closeSignals, signalsOpen } from "../modules/signals";
 import { closeFeedback, feedbackOpen } from "./Feedback";
@@ -235,6 +235,7 @@ function onKey(e: KeyboardEvent) {
     else if (iconPickerOpen()) closeIconPicker();
     else if (paletteOpen()) closePalette();
     else if (themeSwitchOpen()) closeThemeSwitch();
+    else if (themeDialogOpen()) closeThemeDialog();
     else if (aboutOpen()) setAboutOpen(false);
     else if (envDialogOpen()) closeEnvDialog();
     else if (openProjectOpen()) closeOpenProject();

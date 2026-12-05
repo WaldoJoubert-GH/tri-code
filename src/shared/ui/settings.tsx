@@ -106,13 +106,29 @@ export function Setting(props: {
   );
 }
 
-/** A two-or-more-way choice as a segmented control: [value, name, title?, lucide icon?] each. */
+/** A two-or-more-way choice as a segmented control: [value, name, title?, lucide icon?] each.
+ *  It keys as native radios do: one Tab stop (the checked one), and the arrow keys, Home and End
+ *  move the choice and the focus together. */
 export function Seg<T>(props: { label: string; value: T; items: readonly (readonly [T, string, string?, string?])[]; set: (v: T) => void; disabled?: boolean }) {
+  const at = () => props.items.findIndex(([v]) => v === props.value);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const n = props.items.length, k = at();
+    const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (k + 1) % n
+      : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (k - 1 + n) % n
+      : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (to < 0 || props.disabled) return;
+    e.preventDefault();
+    props.set(props.items[to][0]);
+    ((e.currentTarget as HTMLElement).children[to] as HTMLElement | undefined)?.focus();
+  };
   return (
-    <span class="set-seg" role="radiogroup" aria-label={props.label}>
+    <span class="set-seg" role="radiogroup" aria-label={props.label} onKeyDown={onKeyDown}>
       <For each={props.items}>
-        {([v, name, title, icon]) => (
-          <button type="button" role="radio" aria-checked={props.value === v} title={title} disabled={props.disabled} onClick={() => props.set(v)}>
+        {([v, name, title, icon], i) => (
+          <button
+            type="button" role="radio" aria-checked={props.value === v} tabindex={i() === Math.max(0, at()) ? 0 : -1}
+            title={title} disabled={props.disabled} onClick={() => props.set(v)}
+          >
             <Show when={icon}><Icon name={icon!} size={12} /></Show>
             {name}
           </button>

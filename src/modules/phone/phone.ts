@@ -203,7 +203,7 @@ function snapshot() {
   });
   return {
     // The desktop's look, so the phone follows it: its theme and keycap colour.
-    look: { theme: app.settings.theme ?? "", accentKeys: !!app.settings.accentKeys },
+    look: { theme: app.settings.theme ?? "", accentKeys: app.settings.accentKeys !== false },
     // The sidebar's and toolbar's icons, drawn by the phone as the desktop draws them.
     icons: Object.fromEntries(PHONE_ICONS.map((n) => [n, iconSvg(n)])),
     envs: app.environments.map((host) => ({ host, name: envName(host), icon: iconSvg(envIcon(host)), remote: !isLocalHost(host), locked: !open(host) })),
