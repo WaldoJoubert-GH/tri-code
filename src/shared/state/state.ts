@@ -3,6 +3,7 @@ import { createStore, produce } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
 import type { DiffMode } from "../text/diff";
 import type { Clear, Fx } from "../backdrop";
+import { AGENT_NAMES, WINDOW_NAME_MAX, namesWindows, pickName } from "../agentnames";
 
 export type TabKind = "term" | "browser" | "issues" | "editor" | "git" | "agents" | "db" | "docker" | "monitor" | "news" | "calc" | "workflow";
 
@@ -123,6 +124,9 @@ export type Tab = {
   agent?: string;
   /** `term` and browser tabs: the agent's name at launch, shown once the agent is deleted. */
   name?: string;
+  /** `term` tabs only: the window's own name (Ada), from the name list at launch or typed in its
+   *  title bar. Shown wherever the window is named; unset is its Command's name. A label only. */
+  label?: string;
   /** `term` tabs an agent opened (agent windows, agentwin.ts): it can close them, and they are marked in the Tab Strip. */
   by?: "agent";
   /** `term` tabs only: the command it runs ("" = login shell). Kept from launch, so editing an agent only changes new windows. */
@@ -177,7 +181,8 @@ export const isWebApp = (a: Agent) => a.url !== undefined;
 /** What a window is called in the tab strip, title bar and messages: its agent for terminals and
  *  web apps, else its kind. */
 export const tabName = (t: Tab) =>
-  t.kind === "term" ? agentOf(t)?.name || t.name || "terminal"
+  t.label ? t.label
+  : t.kind === "term" ? agentOf(t)?.name || t.name || "terminal"
   : t.agent ? agentOf(t)?.name || t.name || t.kind
   : t.kind === "agents" ? "commands"
   : t.kind === "db" ? "database"
@@ -412,6 +417,10 @@ export type Settings = {
   gitTint?: number;
   /** Agent signal colours that were changed (Settings › Signals); the rest follow the theme (--state-* in styles.css). */
   signalColors?: Partial<Record<AgentState, string>>;
+  /** The names new terminal windows take, in order (Settings › Agents). Unset is AGENT_NAMES. */
+  agentNames?: string[];
+  /** Whether a Command's new windows take a name, by agent id. A missing one is namesWindows' default. */
+  nameCommands?: Record<string, boolean>;
   /** The agent New worktree opens in the new checkout, by id; "" opens nothing. Unset is worktreeAgent's default. */
   worktreeAgent?: string;
   /** The shell command each ✦ Draft runs, by kind (Settings › Git): it reads the prompt on stdin and
@@ -803,7 +812,7 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
       ...(kind === "browser" ? { ...newPages(opts.url ?? ""), ...(a ? { agent: a.id, name: a.name } : {}), ...(a?.profile ? { profile: a.profile } : {}), ...(app.settings.pageProfiles ? { profileScope: "page" as const } : {}) } : {}),
       ...(kind === "editor" && opts.path ? { path: opts.path, files: [opts.path] } : {}),
       ...(kind === "db" && opts.db ? { db: opts.db } : {}),
-      ...(kind === "term" ? { agent: a?.id, name: a?.name ?? "shell", cmd: a?.command ?? "", ...(opts.by ? { by: opts.by } : {}), ...(opts.once ? { once: true as const } : {}) } : {}),
+      ...(kind === "term" ? { agent: a?.id, name: a?.name ?? "shell", ...(a && namesWindows(a, app.settings.nameCommands) ? { label: nextLabel(p, a) } : {}), cmd: a?.command ?? "", ...(opts.by ? { by: opts.by } : {}), ...(opts.once ? { once: true as const } : {}) } : {}),
     };
     const i = opts.after ? p.tabs.findIndex((t) => t.id === opts.after) : -1;
     if (i >= 0) p.tabs.splice(i + 1, 0, tab);
@@ -812,6 +821,36 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
     endMono(p, at);
   });
   return id;
+}
+
+/** The list's first name no terminal of `p` has, else `claude 4`. */
+function nextLabel(p: Project, a: Agent): string {
+  const terms = p.tabs.filter((t) => t.kind === "term");
+  return pickName(agentNames(), terms.map(tabName), a.name, terms.filter((t) => t.agent === a.id).length);
+}
+
+/** The names new terminal windows take. */
+export const agentNames = () => app.settings.agentNames ?? AGENT_NAMES;
+
+/** Name a window; blank goes back to its Command's name. */
+export function setTabLabel(projectId: string, tabId: string, name: string) {
+  const v = name.trim().slice(0, WINDOW_NAME_MAX);
+  edit(projectId, (p) => {
+    const t = p.tabs.find((x) => x.id === tabId);
+    if (t) { if (v) t.label = v; else delete t.label; }
+  });
+}
+
+/** The name list (undefined: the default) and which Commands take names (undefined: the defaults). */
+export function setAgentNames(names: string[] | undefined) {
+  setApp("settings", "agentNames", names);
+}
+export function setNameCommand(id: string, on: boolean | undefined) {
+  setApp(produce((s) => {
+    const m = { ...s.settings.nameCommands };
+    if (on === undefined) delete m[id]; else m[id] = on;
+    s.settings.nameCommands = Object.keys(m).length ? m : undefined;
+  }));
 }
 
 export function removeTab(projectId: string, tabId: string) {

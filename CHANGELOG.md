@@ -4,6 +4,7 @@ Each release's section becomes its GitHub Release notes, and tri-code shows this
 
 ## Unreleased
 
+- Terminal windows can have names of their own. Click a window's name in its title bar, or its Tab Strip tab while it is focused, to rename it. New claude and pi windows take the first free name from a list (Ada, Grace, Linus…) that Settings › Agents › Window names edits, with a switch per Command. The name shows wherever the window is named: the Tab Strip, the palette, notifications and the phone.
 - The New Issue and Edit forms fit their window however many labels Plane or GitHub has: the body scrolls and the buttons stay in sight. Tags are now picked through a search, and an issue's Labels dropdown has the same search. ([#53](https://github.com/WaldoJoubert-GH/tri-code/issues/53))
 
 ## 0.2.1 — 2026-12-02

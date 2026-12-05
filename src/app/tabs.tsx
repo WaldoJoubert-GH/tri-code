@@ -21,6 +21,7 @@ import { Icon } from "../shared/ui/lucide";
 import { SIG_TEXT, sigOf } from "../modules/signals";
 import { flash } from "../shared/ui/ui";
 import { requestClose } from "./Canvas";
+import { setRenaming } from "./winname";
 import { Popover } from "../shared/ui/Popover";
 import { groupKeys, heldKeys } from "../shared/keys/keymap";
 import { Caps, HoldFace, KeyList } from "../shared/keys/Keys";
@@ -171,8 +172,9 @@ export function TabStrip(props: { project: Project }) {
             class="tab"
             classList={{ min: !!t.min, "by-agent": t.by === "agent" }}
             aria-pressed={!t.min && space(props.project).focus === t.id}
-            title={`${tabName(t)}${hint(t) ? " · " + hint(t) : ""}${sigOf(t) ? " · " + SIG_TEXT[sigOf(t)!] : ""}${t.min ? " · minimised, click to bring back" : ""} · middle-click to close`}
-            onClick={() => focusTab(props.project.id, t.id)}
+            title={`${tabName(t)}${hint(t) ? " · " + hint(t) : ""}${sigOf(t) ? " · " + SIG_TEXT[sigOf(t)!] : ""}${t.min ? " · minimised, click to bring back" : ""} · ${t.kind === "term" && !t.min && space(props.project).focus === t.id ? " · click to rename" : ""} · middle-click to close`}
+            // A click on the focused terminal's tab renames it, as its title bar's name does.
+            onClick={() => (t.kind === "term" && !t.min && space(props.project).focus === t.id ? setRenaming(t.id) : focusTab(props.project.id, t.id))}
             // Middle-click closes the window, as the title bar's × does (with the same undo toast).
             // The press is stopped too, or Windows starts its autoscroll over the strip.
             onMouseDown={(e) => e.button === 1 && e.preventDefault()}

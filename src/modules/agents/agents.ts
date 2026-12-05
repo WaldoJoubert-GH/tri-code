@@ -4,7 +4,7 @@
 // Window (AgentsPanel.tsx); the list lives in state.json as `agents`, in + menu order.
 
 import { createSignal } from "solid-js";
-import { Agent, Hotkey, Project, addAgent, addTab, app, focusTab, isWebApp, newId } from "../../shared/state/state";
+import { Agent, Hotkey, Project, addAgent, addTab, app, focusTab, isWebApp, newId, projectById } from "../../shared/state/state";
 import { normalizeUrl } from "../../shared/urls";
 import { flash } from "../../shared/ui/ui";
 import { modDown } from "../../shared/keys/modkey";
@@ -74,7 +74,11 @@ export const looksLikeUrl = (s: string) =>
 /** Open a new window for `a`: a terminal running its command, or a browser at a web app's URL. */
 export function launchAgent(p: Project, a: Agent) {
   if (isWebApp(a)) addTab(p.id, "browser", { agent: a, url: normalizeUrl(a.url ?? "") });
-  else addTab(p.id, "term", { agent: a });
+  else {
+    const id = addTab(p.id, "term", { agent: a });
+    const label = projectById(p.id)?.tabs.find((t) => t.id === id)?.label;
+    if (label && label !== a.name) return flash(`new ${a.name || "terminal"} · ${label}`);
+  }
   flash(`new ${a.name || (isWebApp(a) ? "browser" : "terminal")}`);
 }
 

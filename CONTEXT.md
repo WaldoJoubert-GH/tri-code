@@ -162,6 +162,10 @@ _Avoid_: Backup file, settings sync, profile (a Browser Profile is something els
 A name the user gives one of a project's four workspaces (`Space.name`). Clicking the workspace button you are already on turns it into a field: Enter or clicking away saves, Escape cancels, and an empty field, its × or the right-click menu's Clear name clears it. A named button reads `1 api` (number, then name, cut at ~96px); messages, the palette and the empty-workspace note say `workspace 1 · api`. It stays, across restarts and with the workspace empty, until cleared. Not yet on the phone page. Chosen from design/workspace-rename.html (variant A).
 _Avoid_: Workspace title, label, tag.
 
+**Window Name**:
+A terminal window's own name (`Tab.label`), shown wherever the window is named (`tabName`) instead of its Command's. A click on the name in its title bar, or on its Tab Strip tab while it is focused, turns it into a field: Enter or clicking away saves, Escape cancels, an empty field goes back to the Command's name. A new window of a Command whose switch is on in Settings › Agents › Window names (on for claude and pi unless changed, `settings.nameCommands`) takes the first name of one shared list (`settings.agentNames`, unset is Ada, Grace, Linus…) that no terminal of the project has; with all taken it is numbered, `claude 4` (agentnames.ts). A label only: the window's Command and command stay. The title bar shows the name alone, the Command in its tooltip. Chosen from design/agent-names.html (title B, list A).
+_Avoid_: Agent name (an Agent's `name` is its Command's), tab title, nickname.
+
 **Tab Strip**:
 The leftmost toolbar group: the active workspace's Windows in tiling order, the focused one underlined, then `+`. A strip tab only focuses a Window that already exists (bringing back a Minimised one), so nothing is created or moved by clicking one; Windows on other workspaces are not listed.
 _Avoid_: Tab bar (there is no tab bar), window list, tab buttons.
