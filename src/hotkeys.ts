@@ -29,6 +29,7 @@ import { diffKeys } from "./DiffView";
 import { agentForKey, launchAgent, newShell, openAgentsPanel, recording } from "./agents";
 import { closeIconPicker, iconPickerOpen } from "./lucide";
 import { closePalette, paletteOpen, togglePalette } from "./Palette";
+import { closeThemeSwitch, themeSwitchOpen, toggleThemeSwitch } from "./ThemeSettings";
 import { cycleLayout, makeMain, maximize, minimise, restoreLast, sendWindow, stepGap, stepProject, stepWorkspace, workspace } from "./commands";
 import { nextSignal } from "./signals";
 import { closeSignals, signalsOpen } from "./SignalSettings";
@@ -174,6 +175,7 @@ function run(id: string, p: Project, f: Tab | undefined): boolean {
 /** Actions that work with no project yet: they are how the first one is opened. */
 function runAnywhere(id: string): boolean {
   if (id === "palette") togglePalette();
+  else if (id === "theme-switch") toggleThemeSwitch();
   else if (id === "open-project") openProjectOpen() ? closeOpenProject() : openProjectDialog();
   else if (id === "help") toggleHotkeys();
   else return false;
@@ -197,6 +199,7 @@ function onKey(e: KeyboardEvent) {
     if (ctxMenuOpen()) closeCtxMenu();
     else if (iconPickerOpen()) closeIconPicker();
     else if (paletteOpen()) closePalette();
+    else if (themeSwitchOpen()) closeThemeSwitch();
     else if (aboutOpen()) setAboutOpen(false);
     else if (envDialogOpen()) closeEnvDialog();
     else if (openProjectOpen()) closeOpenProject();

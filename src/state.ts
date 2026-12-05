@@ -356,8 +356,22 @@ export type Settings = {
   remote?: { push?: Partial<Record<SoundEvent, boolean>> };
   /** The Browser Profile of projects that haven't picked one. Unset is DEFAULT_PROFILE. */
   profile?: string;
-  /** Light or dark whatever the OS says (look.ts). Unset follows the OS. */
-  theme?: "light" | "dark";
+  /** The theme by id (themes.ts), whatever the OS says; "light" and "dark" are the tri-code ones.
+   *  Unset follows the OS with themeDay and themeNight. */
+  theme?: string;
+  /** Following the OS: the theme while it is light, and while it is dark. Unset are tri-code Light and Dark. */
+  themeDay?: string;
+  themeNight?: string;
+  /** Style on top of any theme (look.ts). Unset: Cozy, Soft, Flat, 13px. */
+  density?: "compact" | "roomy";
+  corners?: "sharp" | "round";
+  chrome?: "lifted" | "glass";
+  textSize?: number;
+  /** false: one accent for the whole app (`accent`, else the theme's), project tiles included.
+   *  Unset: each project's own accent colours the app while it is active, as it always has. */
+  projectColors?: false;
+  /** The one accent while projectColors is false, as #rrggbb. Unset is the theme's accent. */
+  accent?: string;
   /** The font of menus, panels and labels, by family (look.ts). Unset is the default. */
   fontUi?: string;
   /** The font of terminals, the editor and diffs, by family (look.ts). Unset is the default. */
@@ -816,9 +830,14 @@ export function setSignalColor(key: AgentState, color: string | undefined) {
   }));
 }
 
-/** The app's theme: "system" follows the OS. */
-export function setTheme(theme: "system" | "light" | "dark") {
+/** The app's theme by id: "system" follows the OS, with the Day and Night themes. */
+export function setTheme(theme: string) {
   setApp("settings", "theme", theme === "system" ? undefined : theme);
+}
+
+/** The theme used while the OS is light ("day") or dark ("night"), when following it. */
+export function setThemeSlot(slot: "day" | "night", id: string) {
+  setApp("settings", slot === "day" ? "themeDay" : "themeNight", id);
 }
 
 /** The interface or code font by family, or undefined for the default. */

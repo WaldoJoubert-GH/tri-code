@@ -46,6 +46,7 @@ import { Tour, startTour, tourOpen } from "./Tour";
 import { Welcome, openWelcome } from "./Welcome";
 import { applyTerminalClear, applyTerminalLook, ensureSession, setLinkHandler } from "./terms";
 import { applyLook, themeOf } from "./look";
+import { ThemeChip, ThemeSwitch, loadThemes, themeNow, themeSwitchOpen } from "./ThemeSettings";
 import { PinPad, envLocked, syncEnvs } from "./envlock";
 import { flash, flashMsg, toast, undoToast } from "./ui";
 import { keyOf, withKey } from "./keymap";
@@ -124,9 +125,12 @@ export default function App() {
     }
   });
 
-  // The accent of the active project drives --accent (see styles.css).
+  // The accent of the active project drives --accent (see styles.css), unless Settings › Appearance ›
+  // Style says one accent for everything: the chosen one, else the theme's.
   createEffect(() => {
-    document.documentElement.style.setProperty("--accent-raw", activeProject()?.accent ?? "#7aa2f7");
+    const s = app.settings;
+    const accent = s.projectColors === false ? s.accent ?? themeNow().colors.accent : activeProject()?.accent ?? "#7aa2f7";
+    document.documentElement.style.setProperty("--accent-raw", accent);
   });
 
   // Signal colours changed in Settings → Signals override the theme's --state-* tokens.
@@ -147,13 +151,21 @@ export default function App() {
   // store holds the defaults and would undo the look restored from the last launch.
   createEffect(() => {
     if (!ready()) return;
-    const { theme, fontUi, fontMono, accentKeys } = app.settings;
-    applyLook({ theme, fontUi, fontMono, accentKeys });
+    const { theme, themeDay, themeNight, fontUi, fontMono, accentKeys, density, corners, chrome, textSize, projectColors } = app.settings;
+    applyLook({ theme, themeDay, themeNight, fontUi, fontMono, accentKeys, density, corners, chrome, textSize, projectColors });
     // The title bar, and the system theme web pages see in browser windows.
     const forced = themeOf({ theme });
     getCurrentWindow().setTheme(forced === "system" ? null : forced).catch((e) => console.warn("setTheme failed:", e));
     applyTerminalLook();
   });
+
+  // Your themes from ~/.tri-code/themes/: once state.json is in, then each time the app comes back to
+  // the front, so a file dropped into the folder shows up.
+  createEffect(() => {
+    if (!ready()) return;
+    void loadThemes();
+  });
+  window.addEventListener("focus", () => ready() && void loadThemes());
 
   // Warm the active project's `.dev/` so the toolbar chips and sidebar bar have data.
   createEffect(() => {
@@ -165,7 +177,7 @@ export default function App() {
 
   // Native browser windows draw above HTML, so hide them while an overlay is open.
   // Only the ones under an overlay hide; the tour spotlights anything, so it hides them all.
-  createEffect(() => setBrowsersOverlaid(holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || downloadMenuOpen() || openProjectOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen()));
+  createEffect(() => setBrowsersOverlaid(holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || downloadMenuOpen() || openProjectOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen()));
   createEffect(() => setBrowsersSuspended(tourOpen()));
 
   // The backdrop and Transparency are the active project's repo's.
@@ -202,6 +214,7 @@ export default function App() {
       <CtxMenu />
       <AppearancePopover />
       <SettingsDialog />
+      <ThemeSwitch />
       <FavPopover />
       <TunnelPopover />
       <ProfileMenu />
@@ -334,6 +347,7 @@ function StatusBar() {
         </button>
       </Show>
       <LeftoversChip />
+      <ThemeChip />
       <button
         class="bellbtn"
         id="feedbackBtn"

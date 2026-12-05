@@ -5,8 +5,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { For, Show, batch, createResource, createSignal } from "solid-js";
-import { AgentState, DRAFT_COMMAND, envIcon, envName, isLocalHost, GAP_MAX, GIT_TINT, GitColor, app, setSettings, setDraftCommand, setDiffDefault, setFont, setGap, setGitColor, setGitTint, setMonoGutter, setPreview, setClaudeUsage, setClaudeDailyTarget, setEnvHeaders, setClaudePace, setCommandCodeUsage, setSignalColor, setSkipFolders, setTheme, setWorktreeAgent, skipFolders, worktreeAgent } from "./state";
-import { type FontKind, type Theme, fontMissing, themeOf } from "./look";
+import { AgentState, DRAFT_COMMAND, envIcon, envName, isLocalHost, GAP_MAX, GIT_TINT, GitColor, app, setSettings, setDraftCommand, setDiffDefault, setFont, setGap, setGitColor, setGitTint, setMonoGutter, setPreview, setClaudeUsage, setClaudeDailyTarget, setEnvHeaders, setClaudePace, setCommandCodeUsage, setSignalColor, setSkipFolders, setWorktreeAgent, skipFolders, worktreeAgent } from "./state";
+import { type FontKind, fontMissing } from "./look";
+import { AppearanceTabs, CustomizeSection, StyleSection, ThemeDialog, ThemeSection, appearanceTab } from "./ThemeSettings";
 import { applySignalColors } from "./signals";
 import { keyOf } from "./keymap";
 import { Icon } from "./lucide";
@@ -105,12 +106,6 @@ export function toggleHotkeys() {
   else openSettings("hotkeys");
 }
 
-const THEMES: { theme: Theme; name: string; icon: string; title: string }[] = [
-  { theme: "system", name: "System", icon: "monitor", title: "Follow your OS, and change when it does" },
-  { theme: "light", name: "Light", icon: "sun", title: "Light, whatever your OS is set to" },
-  { theme: "dark", name: "Dark", icon: "moon", title: "Dark, whatever your OS is set to" },
-];
-
 /** One font's row: a dropdown of what's installed, with a warning if the saved font isn't. */
 function FontRow(props: { kind: FontKind; name: string; fonts: string[] | null; installed: string[] | null }) {
   const saved = () => (props.kind === "ui" ? app.settings.fontUi : app.settings.fontMono);
@@ -141,23 +136,14 @@ function AppearancePage() {
     console.warn("font_list failed:", e);
     return null;
   }));
-  const theme = () => themeOf(app.settings);
   return (
     <>
-      <h4>Theme</h4>
-      <div class="row">
-        <span class="set-seg theme-seg" role="radiogroup" aria-label="Theme">
-          <For each={THEMES}>
-            {(t) => (
-              <button type="button" role="radio" aria-checked={theme() === t.theme} title={t.title} onClick={() => setTheme(t.theme)}>
-                <Icon name={t.icon} size={12} />
-                {t.name}
-              </button>
-            )}
-          </For>
-        </span>
-      </div>
-      <p class="note">{theme() === "system" ? "Follows your OS, and changes when it does." : `Stays ${theme()} whatever your OS is set to.`} Terminals and the editor change too. Colours you picked under Git and Signals are kept.</p>
+      <AppearanceTabs />
+      <ThemeDialog />
+      <Show when={appearanceTab() === "themes"}><ThemeSection /></Show>
+      <Show when={appearanceTab() === "custom"}><CustomizeSection /></Show>
+      <Show when={appearanceTab() === "style"}>
+      <StyleSection />
       <h4>Keys</h4>
       <div class="row">
         Key colour
@@ -173,7 +159,7 @@ function AppearancePage() {
         <KeyList keys={["Shift", "W"]} class="key-sample" />
       </div>
       <p class="note">Every key the app draws, in hints, panels, dialogs and Settings.</p>
-      <h4>Fonts</h4>
+      <h4>Type</h4>
       <FontRow kind="ui" name="Interface" fonts={fonts()?.all ?? null} installed={fonts()?.all ?? null} />
       <FontRow kind="mono" name="Code" fonts={fonts()?.mono ?? null} installed={fonts()?.all ?? null} />
       <div class="font-sample" aria-hidden="true">
@@ -185,6 +171,7 @@ function AppearancePage() {
         </pre>
       </div>
       <p class="note">Interface is for menus, panels and labels. Code is for terminals, the editor and diffs, so it only lists monospaced fonts.</p>
+      </Show>
     </>
   );
 }

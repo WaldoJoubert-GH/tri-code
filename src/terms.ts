@@ -11,7 +11,8 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { AgentState, Live, Project, Tab, TabStatus, app, becomeShell, isRemote, isTerminal, live, markTyped, removeTab, repoOf, sessionName, setLive, setTabResume } from "./state";
 import { onSandboxStep, readySandbox, runsInSandbox, sandboxOf } from "./sandbox";
-import { terminalFont } from "./look";
+import { THEME_EVENT, currentTheme, terminalFont } from "./look";
+import { termColorsOf } from "./themes";
 import { onSignal } from "./signals";
 import { copyText, readImagePng, readText } from "./clipboard";
 import { Demo, playDemo } from "./demo";
@@ -23,46 +24,9 @@ const MAX_BACKOFF_MS = 10_000;
 /** How long pi gets to end its turn before it follows its tab to a Worktree anyway. */
 const FOLLOW_TIMEOUT_MS = 30_000;
 
-const DARK = {
-  background: "#0e0f12",
-  foreground: "#d6d8de",
-  cursor: "#d6d8de",
-  selectionBackground: "#3a3f4b",
-  black: "#15171c",
-  red: "#f7768e",
-  green: "#9ece6a",
-  yellow: "#e0af68",
-  blue: "#7aa2f7",
-  magenta: "#bb9af7",
-  cyan: "#7dcfff",
-  white: "#d6d8de",
-  brightBlack: "#7d828f",
-  brightWhite: "#d6d8de",
-};
+/** The colours of the theme in force (look.ts, themes.ts), previews included. */
+const themeNow = () => termColorsOf(currentTheme());
 
-const LIGHT = {
-  background: "#fbfbfc",
-  foreground: "#23262d",
-  cursor: "#23262d",
-  selectionBackground: "#cfd6e6",
-  black: "#23262d",
-  red: "#c4314b",
-  green: "#3d7a1c",
-  yellow: "#9a6400",
-  blue: "#2f5fc4",
-  magenta: "#7c4dbd",
-  cyan: "#0f7a8a",
-  white: "#6b7080",
-  brightBlack: "#6b7080",
-  brightWhite: "#6b7080",
-};
-
-const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-/** The colours for the theme on <html> (look.ts), which only follows the OS when none is forced. */
-const themeNow = () => {
-  const forced = document.documentElement.dataset.theme;
-  return (forced ? forced === "dark" : darkQuery.matches) ? DARK : LIGHT;
-};
 
 /** Receives Ctrl+click links: the URL, the tab it was clicked in, and whether to use the system browser. */
 let linkHandler: ((url: string, tabId: string, external: boolean) => void) | undefined;
@@ -735,8 +699,8 @@ window.addEventListener("focus", () => {
   for (const s of sessions.values()) s.see();
 });
 
-// One listener for the whole app: follow the OS light/dark setting live.
-darkQuery.addEventListener("change", () => {
+// One listener for the whole app: follow the theme live, as the OS switches or a theme is previewed.
+window.addEventListener(THEME_EVENT, () => {
   for (const s of sessions.values()) s.applyTheme();
 });
 

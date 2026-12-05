@@ -132,14 +132,14 @@ The path field that is also the folder list: typing filters, `Enter` goes in or 
 What the sidebar draws for a project: a logo file from the project, an uploaded image, a lucide icon or the first letter. **Auto** is tri-code's pick (the first logo found, else the letter); any other choice in the Appearance panel is an override until "reset to auto".
 
 **Look**:
-The theme (System, Light or Dark) and the two fonts, Interface and Code, set in Settings › Appearance for the whole app (`look.ts`). A project's name, icon, accent, Backdrop, Backdrop Effect and Transparency are not part of it; they are in the project's Appearance panel. A saved font that isn't installed stays saved and the default shows until it is.
+The Theme and the two fonts, Interface and Code, set in Settings › Appearance for the whole app (`look.ts`). A Theme is a named set of the colours styles.css reads plus the terminals' (`themes.ts`); tri-code Light and Dark are styles.css's own. Either one Theme whatever the OS says, or Follow system with a Day Theme and a Night Theme. Switch theme (`Alt+X`, `Alt+Shift+T`) previews each as you move through the list. Style (density, corners, window look, gap, text size, and one accent or each project's own) sits on top of any Theme. Your own Themes are files in `~/.tri-code/themes/` (`themefile.ts`, `themes.rs`); Customize edits them, and editing a built-in Theme makes a copy. A project's name, icon, accent, Backdrop, Backdrop Effect and Transparency are not part of it; they are in the project's Appearance panel. A saved font that isn't installed stays saved and the default shows until it is.
 
 **Backdrop**:
 What a project's windows sit on: its background (a preset drawn from the accent, or an uploaded image) with its Dim. A Worktree shows its repo's. It fills the canvas, or the whole window when Transparency takes in the sidebar and bars.
 _Avoid_: Wallpaper.
 
 **Backdrop Effect**:
-The Backdrop redrawn through Zeron's Dither or Halftone (`backdrop.ts`, ported under its MIT notice), laid over the picture at a Strength from 0 (off) to 100; in the picture's colours or the accent's alone. Drawn on a canvas, with the Dim in its pixels, so it runs again on a resize or a theme change.
+The Backdrop redrawn through Zeron's Dither or Halftone (`backdrop.ts`, ported under its MIT notice), laid over the picture at a Strength from 0 (off) to 100; in the picture's colours or the accent's alone. Drawn on a canvas, with the Dim in its pixels, so it runs again on a resize or a theme change, previews included. Presets draw on the Theme's canvas and dusk colours; a Theme that names no dusk gets one mixed from its own colours.
 _Avoid_: Filter, shader.
 
 **Transparency**:

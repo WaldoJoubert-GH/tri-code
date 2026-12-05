@@ -33,6 +33,7 @@ mod sbx;
 mod spawn;
 mod store;
 mod syssounds;
+mod themes;
 mod tour;
 mod usage;
 
@@ -344,6 +345,10 @@ pub fn run() {
             store::state_save,
             store::config_write,
             store::config_read,
+            themes::themes_folder,
+            themes::themes_list,
+            themes::theme_write,
+            themes::theme_remove,
             tour::tour_folder,
             browser::browser_open,
             browser::browser_bounds,

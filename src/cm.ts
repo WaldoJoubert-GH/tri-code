@@ -27,9 +27,9 @@ import { isInstalled, loadInstalled, overrideOf } from "./langs";
 
 /** The look: plain CSS with tri-code's variables, so every editor follows the theme and accent. */
 export const theme = EditorView.theme({
-  "&": { height: "100%", color: "var(--text)", backgroundColor: "var(--bg)", fontSize: "12px" },
+  "&": { height: "100%", color: "var(--text)", backgroundColor: "var(--bg)", fontSize: "calc(12px * var(--fk, 1))" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "17px" },
+  ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "calc(17px * var(--fk, 1))" },
   ".cm-content": { caretColor: "var(--accent)", padding: "6px 0 14px" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)", borderLeftWidth: "2px" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
