@@ -3,6 +3,7 @@
 // headlines show the item's picture, and the reading pane shows it over the text. Articles open in
 // the project's browser window. Fetching runs while a News Window is mounted (news.ts).
 
+import { motionReduced } from "../../shared/look";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import DOMPurify from "dompurify";
@@ -340,7 +341,7 @@ export default function NewsPanel(props: { project: Project; tab: Tab; focused: 
       u: () => setV("unreadOnly", (x) => !x),
       r: () => void refresh(),
       a: () => setAdding(true),
-      " ": () => readEl?.scrollBy({ top: (readEl.clientHeight * 0.8) * (e.shiftKey ? -1 : 1), behavior: "smooth" }),
+      " ": () => readEl?.scrollBy({ top: (readEl.clientHeight * 0.8) * (e.shiftKey ? -1 : 1), behavior: motionReduced() ? "auto" : "smooth" }),
     };
     if (act[e.key]) {
       act[e.key]();

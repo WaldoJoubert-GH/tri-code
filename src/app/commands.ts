@@ -3,7 +3,7 @@
 // hotkeys.ts run the same code and flash the same message.
 
 import {
-  GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, isRemote, live,
+  GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, spaceLabel, isRemote, live,
   lastMinimised, minimiseTab, promote, sendTo, setApp, setGap, setLayout, setMedia, setSettings, space, tabIcon, tabName, toggleMono, togglePin,
 } from "../shared/state/state";
 import { ICON_THEMES, type IconTheme, setPreviewTheme } from "../shared/ui/fileicons";
@@ -13,6 +13,7 @@ import { isMac } from "../shared/keys/modkey";
 import { openAppearance, toggleAppearance } from "../modules/appearance";
 import { nextSignal, toggleDnd, toggleSignals } from "../modules/signals";
 import { openSettings, toggleSettings } from "../shared/nav";
+import { openThemeSwitch, setAppearanceTab } from "./settings/ThemeSettings";
 import { chooseImport, exportConfig } from "./settings/Backup";
 import { SECTIONS } from "./settings/config";
 import { capsOf } from "../shared/keys/keymap";
@@ -119,7 +120,7 @@ export function makeMain(p: Project, f: Tab) {
 
 export function workspace(p: Project, i: number) {
   goSpace(p.id, i);
-  flash(`workspace ${i + 1}`);
+  flash(`workspace ${spaceLabel(p, i)}`);
 }
 
 /** The workspace before or after this one, round from the last to the first. */
@@ -128,9 +129,9 @@ export function stepWorkspace(p: Project, dir: 1 | -1) {
 }
 
 export function sendWindow(p: Project, f: Tab, i: number) {
-  if (f.space === i) return flash(`already on workspace ${i + 1}`);
+  if (f.space === i) return flash(`already on workspace ${spaceLabel(p, i)}`);
   sendTo(p.id, f.id, i);
-  flash(`${tabName(f)} → workspace ${i + 1}`);
+  flash(`${tabName(f)} → workspace ${spaceLabel(p, i)}`);
 }
 
 /** What a window is called in the palette: a file window by its file. */
@@ -181,7 +182,7 @@ export function commands(): Command[] {
       }
       for (let i = 0; i < SPACES; i++) {
         if (i === f.space) continue;
-        add({ id: `send:${i}`, group: "Window", title: `Send ${windowTitle(f)} to workspace ${i + 1}`, icon: "arrow-right-to-line", keys: capsOf(`send-${i + 1}`), run: () => sendWindow(p, f, i) });
+        add({ id: `send:${i}`, group: "Window", title: `Send ${windowTitle(f)} to workspace ${spaceLabel(p, i)}`, icon: "arrow-right-to-line", keys: capsOf(`send-${i + 1}`), run: () => sendWindow(p, f, i) });
       }
     }
 
@@ -199,7 +200,7 @@ export function commands(): Command[] {
     for (let i = 0; i < SPACES; i++) {
       if (i === p.ws) continue;
       const n = p.tabs.filter((t) => t.space === i).length;
-      add({ id: `ws:${i}`, group: "Layout", title: `Workspace ${i + 1}`, hint: n ? `${n} window${n > 1 ? "s" : ""}` : "empty", icon: "square-stack", keys: capsOf(`ws-${i + 1}`), run: () => workspace(p, i) });
+      add({ id: `ws:${i}`, group: "Layout", title: `Workspace ${spaceLabel(p, i)}`, hint: n ? `${n} window${n > 1 ? "s" : ""}` : "empty", icon: "square-stack", keys: capsOf(`ws-${i + 1}`), run: () => workspace(p, i) });
     }
     add({ id: "workspace-prev", group: "Layout", title: "Previous workspace", icon: "chevron-left", keys: capsOf("workspace-prev"), run: () => stepWorkspace(p, -1) });
     add({ id: "workspace-next", group: "Layout", title: "Next workspace", icon: "chevron-right", keys: capsOf("workspace-next"), run: () => stepWorkspace(p, 1) });
@@ -247,10 +248,13 @@ export function commands(): Command[] {
   add({ id: "help", group: "App", title: "Hotkeys", icon: "keyboard", keys: capsOf("help"), run: () => openSettings("hotkeys") });
   add({ id: "config-export", group: "App", title: "Export configuration…", hint: "preferences, commands, environments, projects", icon: "archive", run: () => void exportConfig(SECTIONS.map((s) => s.id)) });
   add({ id: "config-import", group: "App", title: "Import configuration…", hint: "from an exported file, with a preview", icon: "archive-restore", run: () => { openSettings("backup"); void chooseImport(); } });
-  add({ id: "theme-fonts", group: "App", title: "Theme and fonts", hint: "system, light or dark, interface and code fonts", icon: "palette", run: () => openSettings("appearance") });
+  add({ id: "theme-switch", group: "App", title: "Switch theme…", hint: "preview as you move, Enter keeps", icon: "palette", keys: capsOf("theme-switch"), run: openThemeSwitch });
+  add({ id: "theme-fonts", group: "App", title: "Theme and fonts", hint: "themes, Day and Night", icon: "palette", run: () => (setAppearanceTab("themes"), openSettings("appearance")) });
+  add({ id: "theme-custom", group: "App", title: "Customize theme", hint: "edit colours, duplicate, import, export", icon: "pipette", run: () => (setAppearanceTab("custom"), openSettings("appearance")) });
+  add({ id: "theme-style", group: "App", title: "Layout and fonts", hint: "accent, density, corners, windows, text size, fonts", icon: "layout-panel-left", run: () => (setAppearanceTab("style"), openSettings("appearance")) });
   add({
     id: "file-icon-theme", group: "App", title: "File Icon Theme…", hint: "classic, atom, material or none", icon: "folder-tree",
-    run: () => openSettings("appearance"),
+    run: () => (setAppearanceTab("style"), openSettings("appearance")),
     choices: () => ICON_THEMES.map((t) => ({
       id: t.id, title: t.name, hint: t.blurb, iconTheme: t.id,
       current: (app.settings.fileIcons ?? "classic") === t.id,
@@ -275,7 +279,7 @@ export function commands(): Command[] {
       const detail = t.kind === "editor" ? t.path : t.kind === "browser" ? activePage(t)?.url : live[t.id]?.title;
       add({
         id: `tab:${t.id}`, group: "Go to window", title: windowTitle(t), icon: tabIcon(t),
-        hint: [t.space === p.ws ? "" : `workspace ${t.space + 1}`, t.min ? "minimised" : "", detail].filter(Boolean).join(" · ") || undefined,
+        hint: [t.space === p.ws ? "" : `workspace ${spaceLabel(p, t.space)}`, t.min ? "minimised" : "", detail].filter(Boolean).join(" · ") || undefined,
         run: () => focusTab(p.id, t.id),
       });
     }

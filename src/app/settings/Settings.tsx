@@ -9,8 +9,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { For, Show, batch, createMemo, createResource, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
-import { AgentState, DRAFT_COMMAND, envIcon, envName, isLocalHost, GAP_MAX, GIT_TINT, GitColor, app, setSettings, setDraftCommand, setDiffDefault, setFont, setGap, setGitColor, setGitTint, setMonoGutter, setPreview, setClaudeUsage, setClaudeDailyTarget, setMedia, setLinkedFolders, setEnvHeaders, setClaudePace, setCommandCodeUsage, setSignalColor, setSkipFolders, setTheme, setWorktreeAgent, skipFolders, worktreeAgent } from "../../shared/state/state";
-import { type FontKind, type Theme, fontMissing, themeOf } from "../../shared/look";
+import { AgentState, DRAFT_COMMAND, envIcon, envName, isLocalHost, GAP_MAX, GIT_TINT, GitColor, app, setSettings, setDraftCommand, setDiffDefault, setFont, setGap, setGitColor, setGitTint, setMonoGutter, setPreview, setClaudeUsage, setClaudeDailyTarget, setMedia, setLinkedFolders, setEnvHeaders, setClaudePace, setCommandCodeUsage, setSignalColor, setSkipFolders, setWorktreeAgent, skipFolders, worktreeAgent } from "../../shared/state/state";
+import { type FontKind, fontMissing } from "../../shared/look";
+import { AppearanceBody } from "./ThemeSettings";
 import { applySignalColors, SignalsForm } from "../../modules/signals";
 import { keyOf } from "../../shared/keys/keymap";
 import { Icon } from "../../shared/ui/lucide";
@@ -50,11 +51,6 @@ function PreviewPage() {
   );
 }
 
-const THEMES: { theme: Theme; name: string; icon: string; title: string }[] = [
-  { theme: "system", name: "System", icon: "monitor", title: "Follow your OS, and change when it does" },
-  { theme: "light", name: "Light", icon: "sun", title: "Light, whatever your OS is set to" },
-  { theme: "dark", name: "Dark", icon: "moon", title: "Dark, whatever your OS is set to" },
-];
 
 /** One font's row: a dropdown of what's installed, with a warning if the saved font isn't. */
 function FontRow(props: { kind: FontKind; name: string; desc: string; fonts: string[] | null; installed: string[] | null }) {
@@ -114,7 +110,7 @@ function FileIconsSection() {
         <For each={ICON_SAMPLE}>
           {([name, dir, open, depth]) => (
             <div class="frow" classList={{ dir }} style={{ "padding-left": `${6 + depth * 12}px` }}>
-              <span class="fchev">{dir ? <Icon name={open ? "chevron-down" : "chevron-right"} size={12} /> : ""}</span>
+              <span class="fchev" classList={{ open }}>{dir ? <Icon name="chevron-right" size={12} /> : ""}</span>
               <FileIcon name={name} dir={dir} open={open} />
               <span class="fname">{name}</span>
             </div>
@@ -130,39 +126,34 @@ function AppearancePage() {
     console.warn("font_list failed:", e);
     return null;
   }));
-  const theme = () => themeOf(app.settings);
   return (
-    <>
-      <Section title="Theme">
-        <Setting
-          label="Theme" keywords="dark light mode colour color scheme"
-          desc={`${theme() === "system" ? "Follows your OS, and changes when it does." : `Stays ${theme()} whatever your OS is set to.`} Terminals and the editor change too; colours picked under Git and Signals are kept.`}
-        >
-          <Seg<Theme> label="Theme" value={theme()} items={THEMES.map((t) => [t.theme, t.name, t.title, t.icon] as const)} set={setTheme} />
-        </Setting>
-      </Section>
-      <Section title="Keys">
-        <Setting label="Key colour" desc="Every key the app draws, in hints, panels, dialogs and Settings." keywords="keycap hotkey colour">
-          <KeyList keys={["Shift", "W"]} class="key-sample" />
-          <Seg label="Key colour" value={!!app.settings.accentKeys}
-            items={[[false, "Neutral", "Plain keys, like a keyboard's"], [true, "Accent", "Keys in the project's accent colour"]]}
-            set={(accent) => setSettings({ accentKeys: accent || undefined })} />
-        </Setting>
-      </Section>
-      <FileIconsSection />
-      <Section title="Fonts">
-        <FontRow kind="ui" name="Interface" desc="Menus, panels and labels." fonts={fonts()?.all ?? null} installed={fonts()?.all ?? null} />
-        <FontRow kind="mono" name="Code" desc="Terminals, the editor and diffs, so only monospaced fonts are listed." fonts={fonts()?.mono ?? null} installed={fonts()?.all ?? null} />
-        <div class="font-sample" aria-hidden="true">
-          <div class="ui"><b>Open project</b><span>Worktrees and agents</span></div>
-          <pre>
-            <span class="fs-dir">~/tri-code</span> $ git status{"\n"}
-            <span class="fs-add">A</span> src/Settings.tsx  <span class="fs-mod">M</span> src/styles.css{"\n"}
-            0O 1lI {"{}[]"} =&gt; != &lt;= ===
-          </pre>
-        </div>
-      </Section>
-    </>
+    <AppearanceBody
+      style={
+        <>
+          <Section title="Keys">
+            <Setting label="Key colour" desc="Every key the app draws, in hints, panels, dialogs and Settings." keywords="keycap hotkey colour">
+              <KeyList keys={["Shift", "W"]} class="key-sample" />
+              <Seg label="Key colour" value={app.settings.accentKeys !== false}
+                items={[[false, "Neutral", "Plain keys, like a keyboard's"], [true, "Accent", "Keys in the project's accent colour"]]}
+                set={(accent) => setSettings({ accentKeys: accent ? undefined : false })} />
+            </Setting>
+          </Section>
+          <FileIconsSection />
+          <Section title="Fonts">
+            <FontRow kind="ui" name="Interface" desc="Menus, panels and labels." fonts={fonts()?.all ?? null} installed={fonts()?.all ?? null} />
+            <FontRow kind="mono" name="Code" desc="Terminals, the editor and diffs, so only monospaced fonts are listed." fonts={fonts()?.mono ?? null} installed={fonts()?.all ?? null} />
+            <div class="font-sample" aria-hidden="true">
+              <div class="ui"><b>Open project</b><span>Worktrees and agents</span></div>
+              <pre>
+                <span class="fs-dir">~/tri-code</span> $ git status{"\n"}
+                <span class="fs-add">A</span> src/Settings.tsx  <span class="fs-mod">M</span> src/styles.css{"\n"}
+                0O 1lI {"{}[]"} =&gt; != &lt;= ===
+              </pre>
+            </div>
+          </Section>
+        </>
+      }
+    />
   );
 }
 

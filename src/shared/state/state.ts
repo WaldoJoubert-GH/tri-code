@@ -113,8 +113,10 @@ export type Tab = {
   files?: string[];
   /** Editor tabs only: the file in the preview tab, which the next file opened replaces until it is kept. */
   preview?: string;
-  /** Editor tabs only: `false` hides the file tree. */
+  /** Editor and Git tabs: `false` hides the side list (the file tree, Git's changes). */
   tree?: false;
+  /** Editor and Git tabs: the side list's width in px, dragged (SideSplit.tsx). Unset is the default. */
+  side?: number;
   /** Editor tabs only: a line a drill asked for, and whether to show its diff. `seq` makes a repeat a new drill. */
   at?: { line: number; mode?: "source" | "diff"; seq: number };
   /** `term` and browser tabs: the agent (or web app) it was opened from. The name and icon follow the agent. */
@@ -143,6 +145,8 @@ export type Tab = {
   wfTemplates?: true;
   /** Minimised: when (ms), so Alt+Shift+N brings back the latest. Off the canvas but still in the Tab Strip. */
   min?: number;
+  /** Minimised because another window of its workspace was maximized: it comes back when that ends (endMono). */
+  maxHid?: true;
   /** `term` tabs of the tour's sample project only: a scripted session played in place of a PTY (see demo.ts). */
   demo?: DemoKind;
 };
@@ -191,6 +195,8 @@ export type Space = {
   focus?: string;
   /** Maximized tab, if any. */
   mono?: string;
+  /** The name the user gave it, shown after its number until cleared. */
+  name?: string;
 };
 
 /**
@@ -437,13 +443,29 @@ export type Settings = {
   history?: boolean;
   /** Shows the Debug Menu's bug button in browser windows' nav bars. Unset hides it; F12 opens DevTools anyway. */
   debugMenu?: true;
-  /** Light or dark whatever the OS says (look.ts). Unset follows the OS. */
-  theme?: "light" | "dark";
+  /** The theme by id (themes.ts), whatever the OS says; "light" and "dark" are the tri-code ones.
+   *  Unset follows the OS with themeDay and themeNight. */
+  theme?: string;
+  /** Following the OS: the theme while it is light, and while it is dark. Unset are tri-code Light and Dark. */
+  themeDay?: string;
+  themeNight?: string;
+  /** Style on top of any theme (look.ts). Unset: Cozy, Soft, Flat, 13px. */
+  density?: "compact" | "roomy";
+  corners?: "sharp" | "round";
+  chrome?: "lifted" | "glass";
+  textSize?: number;
+  /** Animations: "reduce" keeps only fades, "full" moves even when the system asks for less. Unset follows the system. */
+  motion?: "reduce" | "full";
+  /** false: one accent for the whole app (`accent`, else the theme's), project tiles included.
+   *  Unset: each project's own accent colours the app while it is active, as it always has. */
+  projectColors?: false;
+  /** The one accent while projectColors is false, as #rrggbb. Unset is the theme's accent. */
+  accent?: string;
   /** The font of menus, panels and labels, by family (look.ts). Unset is the default. */
   fontUi?: string;
   /** The font of terminals, the editor and diffs, by family (look.ts). Unset is the default. */
   fontMono?: string;
-  /** Keycaps in the project's accent colour (look.ts). Unset is the neutral keycap. */
+  /** Keycaps: `false` is the neutral keycap; unset (the default) and `true` are the project's accent colour (look.ts). */
   accentKeys?: boolean;
   /** File Icon Theme of the editor's tree, tabs and Go to File (fileicons.ts). Unset is Classic, the
    *  two-letter chips. Chosen from design/editor-icons.html. */
@@ -787,7 +809,7 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
     if (i >= 0) p.tabs.splice(i + 1, 0, tab);
     else p.tabs.push(tab);
     p.spaces[at].focus = id;
-    p.spaces[at].mono = undefined;
+    endMono(p, at);
   });
   return id;
 }
@@ -798,7 +820,7 @@ export function removeTab(projectId: string, tabId: string) {
     if (i < 0) return;
     const [tab] = p.tabs.splice(i, 1);
     const sp = p.spaces[tab.space];
-    if (sp.mono === tabId) sp.mono = undefined;
+    if (sp.mono === tabId) endMono(p, tab.space);
     if (sp.focus === tabId) {
       const same = p.tabs.filter((t) => t.space === tab.space && !t.min);
       const before = same.filter((t) => p.tabs.indexOf(t) < i).pop();
@@ -820,7 +842,7 @@ export function moveTab(fromId: string, toId: string, tabId: string) {
     const name = sessionName(from, from.tabs[i]);
     const [tab] = from.tabs.splice(i, 1);
     const sp = from.spaces[tab.space];
-    if (sp.mono === tabId) sp.mono = undefined;
+    if (sp.mono === tabId) endMono(from, tab.space);
     if (sp.focus === tabId) {
       const same = from.tabs.filter((t) => t.space === tab.space && !t.min);
       const before = same.filter((t) => from.tabs.indexOf(t) < i).pop();
@@ -829,9 +851,10 @@ export function moveTab(fromId: string, toId: string, tabId: string) {
     tab.session = name;
     tab.space = to.ws;
     delete tab.min;
+    delete tab.maxHid;
     to.tabs.push(tab);
     to.spaces[to.ws].focus = tabId;
-    to.spaces[to.ws].mono = undefined;
+    endMono(to, to.ws);
   }));
 }
 
@@ -849,6 +872,8 @@ export function focusTab(projectId: string, tabId: string) {
   edit(projectId, (p, s) => {
     const t = p.tabs.find((t) => t.id === tabId);
     if (!t) return;
+    // A window the maximized one hid: bringing it back ends the maximize, and the others return too.
+    if (t.maxHid) endMono(p, t.space);
     delete t.min;
     s.activeProject = projectId;
     p.ws = t.space;
@@ -872,7 +897,8 @@ export function sendTo(projectId: string, tabId: string, i: number) {
     if (!t || t.space === i) return;
     const fromIndex = t.space, from = p.spaces[fromIndex];
     t.space = i;
-    if (from.mono === tabId) from.mono = undefined;
+    if (from.mono === tabId) endMono(p, fromIndex);
+    if (t.maxHid) { delete t.min; delete t.maxHid; }
     if (from.focus === tabId) from.focus = p.tabs.find((x) => x.space === fromIndex && !x.min)?.id;
     if (!t.min) p.spaces[i].focus = tabId;
   });
@@ -883,7 +909,7 @@ export function swapTabs(projectId: string, a: string, b: string) {
     const i = p.tabs.findIndex((t) => t.id === a), j = p.tabs.findIndex((t) => t.id === b);
     if (i < 0 || j < 0) return;
     [p.tabs[i], p.tabs[j]] = [p.tabs[j], p.tabs[i]];
-    p.spaces[p.ws].mono = undefined;
+    endMono(p, p.ws);
   });
 }
 
@@ -894,7 +920,7 @@ export function promote(projectId: string, tabId: string) {
     if (i < 0) return;
     const [t] = p.tabs.splice(i, 1);
     p.tabs.unshift(t);
-    p.spaces[t.space].mono = undefined;
+    endMono(p, t.space);
   });
 }
 
@@ -904,9 +930,9 @@ export function minimiseTab(projectId: string, tabId: string) {
     const i = p.tabs.findIndex((t) => t.id === tabId);
     const t = p.tabs[i];
     if (!t || t.min) return;
-    t.min = Date.now();
     const sp = p.spaces[t.space];
-    if (sp.mono === tabId) sp.mono = undefined;
+    if (sp.mono === tabId) endMono(p, t.space);
+    t.min = Date.now();
     if (sp.focus === tabId) {
       const open = p.tabs.filter((x) => x.space === t.space && !x.min);
       sp.focus = (open.filter((x) => p.tabs.indexOf(x) < i).pop() ?? open[0])?.id;
@@ -919,19 +945,55 @@ export const lastMinimised = (p: Project) =>
   visibleTabs(p).filter((t) => t.min).sort((a, b) => b.min! - a.min!)[0];
 
 export function setLayout(projectId: string, layout: Layout) {
-  edit(projectId, (p) => { p.spaces[p.ws].layout = layout; p.spaces[p.ws].mono = undefined; });
+  edit(projectId, (p) => { p.spaces[p.ws].layout = layout; endMono(p, p.ws); });
 }
+
+/** Longest workspace name kept. */
+export const SPACE_NAME_MAX = 24;
+
+/** Name workspace `i`; blank (or only spaces) clears the name. */
+export function setSpaceName(projectId: string, i: number, name: string) {
+  const v = name.trim().slice(0, SPACE_NAME_MAX);
+  edit(projectId, (p) => { if (v) p.spaces[i].name = v; else delete p.spaces[i].name; });
+}
+
+/** How a workspace is written in messages: `2`, or `2 · web` once named. */
+export const spaceLabel = (p: Project, i: number) => (p.spaces[i]?.name ? `${i + 1} · ${p.spaces[i].name}` : `${i + 1}`);
 
 export function setRatio(projectId: string, ratio: number) {
   edit(projectId, (p) => { p.spaces[p.ws].ratio = Math.min(0.8, Math.max(0.2, ratio)); });
 }
 
+/** Maximize a window, or restore it. Maximized, it is the only window on its workspace: the others
+ *  are minimised (kept in the Tab Strip) and come back when it is restored. */
 export function toggleMono(projectId: string, tabId: string) {
   edit(projectId, (p) => {
     const sp = p.spaces[p.ws];
-    sp.mono = sp.mono === tabId ? undefined : tabId;
+    const was = sp.mono;
+    endMono(p, p.ws);
+    if (was !== tabId) {
+      sp.mono = tabId;
+      const now = Date.now();
+      for (const t of p.tabs) {
+        if (t.space !== p.ws || t.id === tabId || t.min) continue;
+        t.min = now;
+        t.maxHid = true;
+      }
+    }
     sp.focus = tabId;
   });
+}
+
+/** End workspace `i`'s maximized window, if it has one: the windows it minimised come back where they were. */
+function endMono(p: Project, i: number) {
+  const sp = p.spaces[i];
+  if (!sp?.mono) return;
+  sp.mono = undefined;
+  for (const t of p.tabs) {
+    if (t.space !== i || !t.maxHid) continue;
+    delete t.min;
+    delete t.maxHid;
+  }
 }
 
 export function setGap(gap: number) {
@@ -963,9 +1025,14 @@ export function setSignalColor(key: AgentState, color: string | undefined) {
   }));
 }
 
-/** The app's theme: "system" follows the OS. */
-export function setTheme(theme: "system" | "light" | "dark") {
+/** The app's theme by id: "system" follows the OS, with the Day and Night themes. */
+export function setTheme(theme: string) {
   setApp("settings", "theme", theme === "system" ? undefined : theme);
+}
+
+/** The theme used while the OS is light ("day") or dark ("night"), when following it. */
+export function setThemeSlot(slot: "day" | "night", id: string) {
+  setApp("settings", slot === "day" ? "themeDay" : "themeNight", id);
 }
 
 /** The interface or code font by family, or undefined for the default. */
@@ -1243,7 +1310,7 @@ export function moveFav(projectId: string, url: string, before: string) {
 }
 
 /** Change what an editor tab shows: its file, its open files, its preview tab, its tree. An `undefined` drops the field. */
-export function setEditorTab(projectId: string, tabId: string, patch: Partial<Pick<Tab, "path" | "files" | "preview" | "tree" | "at">>) {
+export function setEditorTab(projectId: string, tabId: string, patch: Partial<Pick<Tab, "path" | "files" | "preview" | "tree" | "side" | "at">>) {
   editTab(projectId, tabId, (t) => {
     for (const [k, v] of Object.entries(patch) as [keyof typeof patch, never][]) {
       if (v === undefined) delete t[k];
@@ -1251,6 +1318,9 @@ export function setEditorTab(projectId: string, tabId: string, patch: Partial<Pi
     }
   });
 }
+
+/** An Editor or Git tab's side list: shown or hidden, and its width. */
+export const setSidePane = (projectId: string, tabId: string, patch: Partial<Pick<Tab, "tree" | "side">>) => setEditorTab(projectId, tabId, patch);
 
 /** The Calculator Window's Tape text, kept per project. */
 export function setCalcTape(projectId: string, text: string) {

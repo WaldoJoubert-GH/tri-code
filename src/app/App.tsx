@@ -2,16 +2,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import {
-  SPACES, activeProject, app, goSpace, isRemote, isTerminal, loadState,
-  persistChanges, repoOf, sessionName, setLayout, space, tabName,
+  activeProject, app, isRemote, isTerminal, loadState,
+  persistChanges, repoOf, sessionName, setLayout, space,
 } from "../shared/state/state";
-import { SIG_TEXT, applySignalColors, nextSignal, sigOf, topSig, SignalsPopover, signalsOpen, toggleSignals } from "../modules/signals";
+import { applySignalColors, nextSignal, sigOf, SignalsPopover, signalsOpen, toggleSignals } from "../modules/signals";
 import { FeedbackPopover, feedbackOpen, toggleFeedback } from "./Feedback";
 import { LeftoversChip, LeftoversPopover, leftoversOpen, watchLeftovers } from "../modules/leftovers";
 import { adoptSandboxes } from "../modules/sandbox";
 import Canvas from "./Canvas";
 import Sidebar, { sidebarPeek } from "./Sidebar";
 import { HoldBar, TabMenu, TabStrip } from "./tabs";
+import { Spaces } from "./Spaces";
 import { CtxMenu, ctxMenuOpen } from "../shared/ui/ctxmenu";
 import { ClaudeUsage, CommandCodeUsage } from "../modules/usage";
 import { SettingsDialog } from "./settings/Settings";
@@ -40,7 +41,8 @@ import { Palette, paletteOpen, togglePalette } from "./Palette";
 import { Tour, startTour, tourOpen } from "../modules/tour";
 import { Welcome, openWelcome } from "../modules/welcome";
 import { applyLook, themeOf } from "../shared/look";
-import { clock, closeToast, flash, flashMsg, startClock, toast, undoToast } from "../shared/ui/ui";
+import { ThemeDialog, ThemeSwitch, loadThemes, themeDialogOpen, themeNow, themeSwitchOpen } from "./settings/ThemeSettings";
+import { clock, closeToast, flashMsg, startClock, toast, undoToast } from "../shared/ui/ui";
 import { keyOf, withKey } from "../shared/keys/keymap";
 import { Caps, HoldFace, HoldKey } from "../shared/keys/Keys";
 import { hintsShown, holdMenuShown } from "../shared/keys/hints";
@@ -121,9 +123,12 @@ export default function App() {
     }
   });
 
-  // The accent of the active project drives --accent (see styles.css).
+  // The accent of the active project drives --accent (see styles.css), unless Settings › Appearance ›
+  // Style says one accent for everything: the chosen one, else the theme's.
   createEffect(() => {
-    document.documentElement.style.setProperty("--accent-raw", activeProject()?.accent ?? "#7aa2f7");
+    const s = app.settings;
+    const accent = s.projectColors === false ? s.accent ?? themeNow().colors.accent : activeProject()?.accent ?? "#7aa2f7";
+    document.documentElement.style.setProperty("--accent-raw", accent);
   });
 
   // Signal colours changed in Settings → Signals override the theme's --state-* tokens.
@@ -144,13 +149,21 @@ export default function App() {
   // store holds the defaults and would undo the look restored from the last launch.
   createEffect(() => {
     if (!ready()) return;
-    const { theme, fontUi, fontMono, accentKeys } = app.settings;
-    applyLook({ theme, fontUi, fontMono, accentKeys });
+    const { theme, themeDay, themeNight, fontUi, fontMono, accentKeys, density, corners, chrome, textSize, projectColors, motion } = app.settings;
+    applyLook({ theme, themeDay, themeNight, fontUi, fontMono, accentKeys, density, corners, chrome, textSize, projectColors, motion });
     // The title bar, and the system theme web pages see in browser windows.
     const forced = themeOf({ theme });
     getCurrentWindow().setTheme(forced === "system" ? null : forced).catch((e) => console.warn("setTheme failed:", e));
     applyTerminalLook();
   });
+
+  // Your themes from ~/.tri-code/themes/: once state.json is in, then each time the app comes back to
+  // the front, so a file dropped into the folder shows up.
+  createEffect(() => {
+    if (!ready()) return;
+    void loadThemes();
+  });
+  window.addEventListener("focus", () => ready() && void loadThemes());
 
   // Warm the active project's `.dev/` so the toolbar chips and sidebar bar have data.
   createEffect(() => {
@@ -163,7 +176,7 @@ export default function App() {
   // Native browser windows draw above HTML, so hide them while an overlay is open.
   // Only the ones under an overlay hide; the tour spotlights anything, so it hides them all.
   // A toast with a time of its own needs you, so it must not be under a page. Read first, so both are tracked.
-  createEffect(() => { const needsYou = !!toast()?.ms; const other = (holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen()); setBrowsersOverlaid(needsYou || other); });
+  createEffect(() => { const needsYou = !!toast()?.ms; const other = (holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen()); setBrowsersOverlaid(needsYou || other); });
   createEffect(() => setBrowsersSuspended(tourOpen()));
 
   // The backdrop and Transparency are the active project's repo's.
@@ -204,6 +217,8 @@ export default function App() {
       <AppearancePopover />
       <MediaPopover />
       <SettingsDialog />
+      <ThemeSwitch />
+      <ThemeDialog />
       <FavPopover />
       <TunnelPopover />
       <ProfileMenu />
@@ -233,50 +248,41 @@ function Toolbar() {
     return p ? `${isRemote(p) ? `${p.host}:` : ""}${p.path}` : "";
   };
 
+  // The search stays centred (design/search-center.html): the wider side group, as --side, caps the
+  // middle track so the search shrinks before it has to leave the centre.
+  let top!: HTMLDivElement, left!: HTMLDivElement, right!: HTMLDivElement;
+  onMount(() => {
+    const ro = new ResizeObserver(() => top.style.setProperty("--side", `${Math.max(left.offsetWidth, right.offsetWidth)}px`));
+    ro.observe(left);
+    ro.observe(right);
+    onCleanup(() => ro.disconnect());
+  });
+
   return (
-    <div class="top">
-      <Show when={activeProject()} keyed>
-        {(p) => (
-          <>
-            <div class="spaces" id="spaces" role="group" aria-label="Workspaces">
-              <For each={Array.from({ length: SPACES }, (_, i) => i)}>
-                {(i) => {
-                  const inWs = () => p.tabs.filter((t) => t.space === i);
-                  const sig = () => (i === p.ws ? null : topSig(inWs(), true));
-                  return (
-                    <button
-                      data-ws={i}
-                      classList={{ used: inWs().length > 0, att: !!sig(), [`s-${sig()}`]: !!sig() }}
-                      aria-current={p.ws === i}
-                      title={`Workspace ${i + 1}${inWs().length ? ": " + inWs().map((t) => tabName(t) + (sigOf(t) ? ` (${SIG_TEXT[sigOf(t)!]})` : "")).join(", ") : " (empty)"} · ${keyOf(`ws-${i + 1}`)}`}
-                      onClick={() => {
-                        goSpace(p.id, i);
-                        flash(`workspace ${i + 1}`);
-                      }}
-                    >
-                      <HoldFace id={`ws-${i + 1}`}>{i + 1}</HoldFace>
-                    </button>
-                  );
-                }}
-              </For>
-            </div>
-            <div class="sep" />
-            <div class="seg" role="group" aria-label="Tiling layout">
-              <button aria-label="Main + stack" aria-pressed={space(p).layout === "master"} title={withKey("Main + stack", "layout")} onClick={() => setLayout(p.id, "master")}>
-                <HoldFace id="layout" when={space(p).layout === "master"}><Icon name="layout-panel-left" size={14} /></HoldFace>
-              </button>
-              <button aria-label="Grid" aria-pressed={space(p).layout === "grid"} title={withKey("Grid", "layout")} onClick={() => setLayout(p.id, "grid")}>
-                <HoldFace id="layout" when={space(p).layout === "grid"}><Icon name="layout-grid" size={14} /></HoldFace>
-              </button>
-              <button aria-label="Mono (centered column)" aria-pressed={space(p).layout === "mono"} title={withKey("Mono", "layout")} onClick={() => setLayout(p.id, "mono")}>
-                <HoldFace id="layout" when={space(p).layout === "mono"}><Icon name="columns-3" size={14} /></HoldFace>
-              </button>
-            </div>
-            <div class="sep" />
-            <TabStrip project={p} />
-          </>
-        )}
-      </Show>
+    <div class="top" ref={top}>
+      <div class="top-l" ref={left}>
+        <Show when={activeProject()} keyed>
+          {(p) => (
+            <>
+              <Spaces project={p} />
+              <div class="sep" />
+              <div class="seg" role="group" aria-label="Tiling layout">
+                <button aria-label="Main + stack" aria-pressed={space(p).layout === "master"} title={withKey("Main + stack", "layout")} onClick={() => setLayout(p.id, "master")}>
+                  <HoldFace id="layout" when={space(p).layout === "master"}><Icon name="layout-panel-left" size={14} /></HoldFace>
+                </button>
+                <button aria-label="Grid" aria-pressed={space(p).layout === "grid"} title={withKey("Grid", "layout")} onClick={() => setLayout(p.id, "grid")}>
+                  <HoldFace id="layout" when={space(p).layout === "grid"}><Icon name="layout-grid" size={14} /></HoldFace>
+                </button>
+                <button aria-label="Mono (centered column)" aria-pressed={space(p).layout === "mono"} title={withKey("Mono", "layout")} onClick={() => setLayout(p.id, "mono")}>
+                  <HoldFace id="layout" when={space(p).layout === "mono"}><Icon name="columns-3" size={14} /></HoldFace>
+                </button>
+              </div>
+              <div class="sep" />
+              <TabStrip project={p} />
+            </>
+          )}
+        </Show>
+      </div>
       <button
         class="where"
         id="where"
@@ -292,19 +298,20 @@ function Toolbar() {
           <Caps id="palette" class="hover-caps" />
         </Show>
       </button>
-      <InProgressChips />
-      <Show when={activeProject()}>
-        <button class="tool theme-btn" id="themeBtn" title={withKey("Project appearance", "appearance")} onClick={(e) => toggleAppearance(e.currentTarget)}>
-          <HoldFace id="appearance"><i /></HoldFace>
-          Appearance
+      <div class="top-r" ref={right}>
+        <InProgressChips />
+        <Show when={activeProject()}>
+          <button class="tool theme-btn" id="themeBtn" title={withKey("Project appearance", "appearance")} aria-label="Project appearance" onClick={(e) => toggleAppearance(e.currentTarget)}>
+            <HoldFace id="appearance"><Icon name="palette" size={14} /></HoldFace>
+          </button>
+        </Show>
+        <button class="tool" id="palBtn" title={withKey("Command palette", "palette")} aria-label="Command palette" onClick={togglePalette}>
+          <HoldFace id="palette"><Icon name="square-chevron-right" size={14} /></HoldFace>
         </button>
-      </Show>
-      <button class="tool" id="palBtn" title={withKey("Command palette", "palette")} aria-label="Command palette" onClick={togglePalette}>
-        <HoldFace id="palette"><Icon name="square-chevron-right" size={14} /></HoldFace>
-      </button>
-      <button class="tool" title={withKey("Hotkeys", "help")} aria-pressed={hotkeysOpen()} onClick={toggleHotkeys}>
-        <HoldFace id="help">?</HoldFace>
-      </button>
+        <button class="tool" title={withKey("Hotkeys", "help")} aria-pressed={hotkeysOpen()} onClick={toggleHotkeys}>
+          <HoldFace id="help">?</HoldFace>
+        </button>
+      </div>
     </div>
   );
 }

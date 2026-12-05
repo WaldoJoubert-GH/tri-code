@@ -22,8 +22,12 @@ export function openCtxMenu(e: MouseEvent, items: CtxItem[]) {
 /** Kept inside the window: flipped left or up when it would run off an edge. */
 function place(el: HTMLElement, m: Menu) {
   const w = el.offsetWidth, h = el.offsetHeight;
-  el.style.left = (m.x + w + 8 > window.innerWidth ? Math.max(8, m.x - w) : m.x) + "px";
-  el.style.top = (m.y + h + 8 > window.innerHeight ? Math.max(8, m.y - h) : m.y) + "px";
+  const left = m.x + w + 8 > window.innerWidth ? Math.max(8, m.x - w) : m.x;
+  const top = m.y + h + 8 > window.innerHeight ? Math.max(8, m.y - h) : m.y;
+  el.style.left = left + "px";
+  el.style.top = top + "px";
+  // It grows out of the pointer (motion.css).
+  el.style.transformOrigin = `${m.x - left}px ${m.y - top}px`;
   el.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
 }
 

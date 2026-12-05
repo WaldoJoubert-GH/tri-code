@@ -125,6 +125,7 @@ function TargetField(props: { agent: Agent }) {
           onBlur={(e) => {
             setOpen(false);
             e.currentTarget.style.height = "";
+            e.currentTarget.scrollLeft = 0; // folded shows the start of the line again
           }}
           onInput={(e) => {
             onInput(e.currentTarget.value);

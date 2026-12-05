@@ -1,0 +1,79 @@
+/* Motion: one set of durations and curves, and the small movements that make the app answer you.
+   Loaded after every other sheet (index.tsx). The defaults are in :where(), so a place that sets its
+   own transition keeps it. Colour fades run for everyone; anything that moves (scale, translate,
+   rotate) only with data-motion="full", and "reduce" gets a plain fade instead. look.ts sets
+   data-motion from Settings › Appearance › Motion, or from the system's reduced-motion setting.
+   Every sheet asks data-motion, never @media (prefers-reduced-motion), so the setting can overrule
+   the system either way; the prefix sits in :where() so it adds no specificity.
+   Only opacity and transforms are animated, so it all stays on the compositor. */
+:root {
+  --dur-fast: 100ms;  /* hover, press */
+  --dur: 150ms;       /* popups, menus, toggles */
+  --dur-slow: 220ms;  /* dialogs, layout changes */
+  /* Fast start, long soft landing: things arrive quickly and settle. */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.45, 0, .2, 1);
+}
+
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-pop { from { opacity: 0; scale: .96; } }
+@keyframes m-rise { from { opacity: 0; scale: .97; translate: 0 6px; } }
+@keyframes m-drop { from { opacity: 0; translate: 0 -6px; } }
+@keyframes m-up { from { opacity: 0; translate: 0 8px; } }
+
+/* Hover and focus: colours ease rather than snap. Quick enough not to feel laggy on a long list. */
+:where(button, a, summary, [role="menuitem"], [role="option"], [role="tab"], input, select, textarea) {
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-out);
+}
+/* A focused window's tab: the underline slides in a touch slower than the hover. */
+.tabs .tab { transition-duration: var(--dur-fast), var(--dur-fast), var(--dur-fast), var(--dur), var(--dur-fast), var(--dur-fast); }
+
+/* Press: compact buttons give under the pointer. Wide rows and menu items don't: a whole row
+   shrinking reads as a glitch, and their hover colour already answers the press. */
+:where(:root[data-motion="full"]) :where(button.primary, button.danger, button.chip, .chip, .tab-add, .top .tool, header button, footer button,
+  .status button, .seg button):not(:disabled):active { scale: .97; }
+:where(:root[data-motion="full"]) :where(button:has(> svg.lucide:only-child)):not(:disabled):active { scale: .9; }
+
+/* Popups (Popover.tsx) and the right-click menu grow out of what opened them: placeNear() and
+   ctxmenu's place() set transform-origin to the anchor or the pointer. No fill mode, so once
+   they've arrived no transform is left on them. */
+.tc-pop, .ctxmenu { animation: m-fade var(--dur) var(--ease-out); }
+:where(:root[data-motion="full"]) .tc-pop, :where(:root[data-motion="full"]) .ctxmenu { animation-name: m-pop; }
+
+/* Dialogs (Modal.tsx): the scrim fades, the box rises a little and settles. The command palette
+   (a clear scrim) is something you summon to type into, so it is quicker and only drops in. */
+dialog.dialog-scrim[open] { animation: m-fade var(--dur) var(--ease-out); }
+dialog.dialog-scrim[open] > * { animation: m-fade var(--dur) var(--ease-out); }
+:where(:root[data-motion="full"]) dialog.dialog-scrim[open] > * { animation: m-rise var(--dur-slow) var(--ease-out); }
+:where(:root[data-motion="full"]) dialog.dialog-scrim.clear[open] > * { animation: m-drop var(--dur) var(--ease-out); }
+
+/* A window arriving on the canvas fades in. Opacity only: a scale would change the size a terminal
+   measures while it fits itself. */
+.win { animation: m-fade var(--dur) var(--ease-out); }
+
+/* Toast rises from the status bar. `translate` composes with its centring transform. */
+.toast { animation: m-fade var(--dur) var(--ease-out); }
+:where(:root[data-motion="full"]) .toast { animation: m-up var(--dur-slow) var(--ease-out); }
+
+/* Switches: the knob springs across. Keyword curve first for webviews without linear(). */
+.dbgmenu .sw::after, .env-dlg .pin-switch .track::after, .settings-dlg .rc-switch .track::after,
+.sbx-sw::after, .wel-switch::after {
+  transition-duration: var(--dur);
+  transition-timing-function: var(--ease-out);
+}
+:where(:root[data-motion="full"]) .dbgmenu .sw::after, :where(:root[data-motion="full"]) .env-dlg .pin-switch .track::after, :where(:root[data-motion="full"]) .settings-dlg .rc-switch .track::after, :where(:root[data-motion="full"]) .sbx-sw::after, :where(:root[data-motion="full"]) .wel-switch::after {
+  transition-duration: 260ms;
+  transition-timing-function: linear(0, .28 8%, .72 20%, 1.04 38%, 1.06 46%, 1.01 62%, .995 78%, 1);
+}
+
+/* Disclosure chevrons turn instead of swapping icons (files, Git repos, Docker, Database). */
+.fchev svg, .g-repohead .cv svg, .g-repo .cv svg, .dk-chev svg { transition: rotate var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); }
+.fchev.open svg, .cv.open svg { rotate: 90deg; }
+.db-grp .chev { transition-duration: var(--dur); transition-timing-function: var(--ease-out); }
+:where(:root[data-motion="reduce"]) .fchev svg, :where(:root[data-motion="reduce"]) .g-repohead .cv svg, :where(:root[data-motion="reduce"]) .g-repo .cv svg, :where(:root[data-motion="reduce"]) .dk-chev svg, :where(:root[data-motion="reduce"]) .db-grp .chev { transition: none; }

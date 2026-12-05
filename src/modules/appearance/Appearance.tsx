@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { CLEAR_MAX, type Clear, type Fx, type FxKind, fxOn, paintBackdrop } from "../../shared/backdrop";
 import { createStore, produce } from "solid-js/store";
+import { THEME_EVENT } from "../../shared/look";
 import { ACCENTS, GAP_MAX, type MdExport, Project, activeProject, app, onProjectDropped, projectById, renameProject, repoOf, setAppearance, setGap, setIcon, setMdExport } from "../../shared/state/state";
 import { CSS_HINT, DEFAULT_MARGIN, PAGES } from "../editor";
 import { IconFace, Logo, PROJECT_ICONS, autoIcon, iconImages, letterOf, scanLogos, uploadIcon, useLogo } from "../../shared/ui/icons";
@@ -64,10 +65,11 @@ export function backgroundCss(p: Project): string {
   return (BACKGROUNDS[p.bg] ?? BACKGROUNDS.none).css(p.accent);
 }
 
-/** Bumped when the theme changes, so a canvas backdrop draws again in the new colours. */
+/** Bumped when the theme in force changes (look.ts: chosen, previewed, or the OS switching Day and
+ *  Night), so a canvas backdrop draws again in the new canvas and dusk colours. Two dark themes share
+ *  data-theme, so watching that attribute isn't enough. */
 const [themeTick, setThemeTick] = createSignal(0);
-new MutationObserver(() => setThemeTick((n) => n + 1)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => setThemeTick((n) => n + 1));
+window.addEventListener(THEME_EVENT, () => setThemeTick((n) => n + 1));
 
 /**
  * The project's backdrop (its repo's, for a Worktree), behind the canvas or the whole window (Transparency's

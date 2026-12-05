@@ -136,7 +136,7 @@ The path field that is also the folder list: typing filters, `Enter` goes in or 
 What the sidebar draws for a project: a logo file from the project, an uploaded image, a lucide icon or the first letter. **Auto** is tri-code's pick (the first logo found, else the letter); any other choice in the Appearance panel is an override until "reset to auto".
 
 **Look**:
-The theme (System, Light or Dark) and the two fonts, Interface and Code, set in Settings › Appearance for the whole app (`look.ts`). A project's name, icon, accent, Backdrop, Backdrop Effect and Transparency are not part of it; they are in the project's Appearance panel. A saved font that isn't installed stays saved and the default shows until it is.
+The Theme and the two fonts, Interface and Code, set in Settings › Appearance for the whole app (`look.ts`). A Theme is a named set of the colours styles.css reads plus the terminals' (`themes.ts`); tri-code Light and Dark are styles.css's own. Either one Theme whatever the OS says, or Follow system with a Day Theme and a Night Theme. Switch theme (`Alt+X`, `Alt+Shift+T`) previews each as you move through the list. Style (density, corners, window look, gap, text size, and one accent or each project's own) sits on top of any Theme. Your own Themes are files in `~/.tri-code/themes/` (`themefile.ts`, `themes.rs`); Customize edits them, and editing a built-in Theme makes a copy. A project's name, icon, accent, Backdrop, Backdrop Effect and Transparency are not part of it; they are in the project's Appearance panel. A saved font that isn't installed stays saved and the default shows until it is.
 
 **Settings Search**:
 The box over Settings' page list (focused on open, `/` or Ctrl+F from anywhere in Settings). Typing swaps the page for every matching Setting across all pages, grouped by page and section, with its control still working, and counts the matches beside each page. A Setting matches when every word typed starts a word of its label, description, keywords, choices, section or page. Esc clears it, then closes Settings. Every page is built of Sections (a heading over a card) of Setting rows (`shared/ui/settings.tsx`), which is what the search filters. Chosen from design/settings-search.html (variant A).
@@ -147,7 +147,7 @@ What a project's windows sit on: its background (a preset drawn from the accent,
 _Avoid_: Wallpaper.
 
 **Backdrop Effect**:
-The Backdrop redrawn through Zeron's Dither or Halftone (`backdrop.ts`, ported under its MIT notice), laid over the picture at a Strength from 0 (off) to 100; in the picture's colours or the accent's alone. Drawn on a canvas, with the Dim in its pixels, so it runs again on a resize or a theme change.
+The Backdrop redrawn through Zeron's Dither or Halftone (`backdrop.ts`, ported under its MIT notice), laid over the picture at a Strength from 0 (off) to 100; in the picture's colours or the accent's alone. Drawn on a canvas, with the Dim in its pixels, so it runs again on a resize or a theme change, previews included. Presets draw on the Theme's canvas and dusk colours; a Theme that names no dusk gets one mixed from its own colours.
 _Avoid_: Filter, shader.
 
 **Transparency**:
@@ -157,6 +157,10 @@ _Avoid_: Opacity (the text stays opaque), glass.
 **Configuration Export**:
 One JSON file (`format: "tri-code-config"`) holding the sections picked in Settings › Backup: Preferences (`settings`, `notify`, `gap`), Commands, Browser Profiles (names and colours only, never cookies or passwords), Environments (with `envSsh`) and Projects (place and appearance, with their uploaded backgrounds, icons and sounds inlined as data URLs). Made for moving to a new machine (`config.ts`). Worktrees, the Sample Project, window layouts, PIN Locks and Remote Control pairing are left out. **Import** previews each section, then merges: entries with a matching id are replaced, a project at the same host and path keeps its windows and takes the file's appearance, anything else is added, nothing is deleted. Read through the same `migrate()` as `state.json`, so older exports keep working.
 _Avoid_: Backup file, settings sync, profile (a Browser Profile is something else).
+
+**Workspace Name**:
+A name the user gives one of a project's four workspaces (`Space.name`). Clicking the workspace button you are already on turns it into a field: Enter or clicking away saves, Escape cancels, and an empty field, its × or the right-click menu's Clear name clears it. A named button reads `1 api` (number, then name, cut at ~96px); messages, the palette and the empty-workspace note say `workspace 1 · api`. It stays, across restarts and with the workspace empty, until cleared. Not yet on the phone page. Chosen from design/workspace-rename.html (variant A).
+_Avoid_: Workspace title, label, tag.
 
 **Tab Strip**:
 The leftmost toolbar group: the active workspace's Windows in tiling order, the focused one underlined, then `+`. A strip tab only focuses a Window that already exists (bringing back a Minimised one), so nothing is created or moved by clicking one; Windows on other workspaces are not listed.

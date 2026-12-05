@@ -60,6 +60,7 @@ export const ACTIONS: Action[] = [
   { id: "agents", group: "Windows and links", desc: "Commands window", def: [k("Semicolon")] },
   { id: "palette", group: "Windows and links", desc: "Command palette: run a command or open a file", def: [k("KeyX")] },
   { id: "help", group: "Windows and links", desc: "Hotkeys (this page)", def: [k("Slash")] },
+  { id: "theme-switch", group: "Windows and links", desc: "Switch theme: arrows preview, Enter keeps", def: [sh("KeyT")] },
   { id: "next-signal", group: "Signals", desc: "Go to the next agent that needs you", def: [k("KeyU")] },
   { id: "media-play", group: "Media", desc: "Play or pause what this computer is playing", def: [sh("KeyP")] },
   { id: "media-next", group: "Media", desc: "Next track", def: [sh("Period")] },

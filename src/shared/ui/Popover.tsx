@@ -44,8 +44,13 @@ export function placeNear(el: HTMLElement, anchor: Element, side: Side = "below"
     left = (anchor.closest("aside") ?? anchor).getBoundingClientRect().right + gap;
     top = side === "beside" ? r.top - 10 : r.bottom - h;
   }
-  el.style.left = `${clamp(left, MARGIN, innerWidth - w - MARGIN)}px`;
-  el.style.top = `${clamp(top, MARGIN, innerHeight - h - MARGIN)}px`;
+  left = clamp(left, MARGIN, innerWidth - w - MARGIN);
+  top = clamp(top, MARGIN, innerHeight - h - MARGIN);
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+  // The popup grows out of its anchor (motion.css): the point of its box nearest the anchor's middle.
+  const ox = clamp(r.left + r.width / 2 - left, 0, w), oy = clamp(r.top + r.height / 2 - top, 0, h);
+  el.style.transformOrigin = `${ox}px ${oy}px`;
 }
 
 export function Popover(

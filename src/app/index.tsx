@@ -6,6 +6,8 @@ import "./styles.css";
 // all of its files early, so files.css and git.css would otherwise come first and lose `.fnote` and
 // `.lucide.spin` to canvas.css. Goes when canvas.css is split.
 import "./canvas.css";
+// Last: shared motion tokens and the hover, press and entry movements (motion.css).
+import "./motion.css";
 import App from "./App";
 import { restoreLook } from "../shared/look";
 

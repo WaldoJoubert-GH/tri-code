@@ -2,7 +2,7 @@ import "./canvas.css";
 import { type JSX, For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import {
   type Page, type Project, type Tab, activePage, addPage, agentOf, app, focusTab, isRemote, isTerminal, live, projectById, removePage,
-  canvasTabs, minimiseTab, removeTab, repoOf, restoreTab, sendTo, setRatio, showPage, space, swapTabs, tabIcon, tabName, pageProfile, toggleMono, visibleTabs,
+  canvasTabs, minimiseTab, removeTab, repoOf, restoreTab, sendTo, setRatio, showPage, space, spaceLabel, swapTabs, tabIcon, tabName, pageProfile, toggleMono, visibleTabs,
 } from "../shared/state/state";
 import {
   ProfileAvatar, profileColor, profilesInUse, toggleProfileMenu, browserInfo, nativeBrowsers, closeBrowser, closePage,
@@ -469,7 +469,7 @@ export default function Canvas(props: { project: Project }) {
           return x.id !== id && q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h;
         });
         // A workspace button under the pointer is the send target.
-        const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#spaces button[data-ws]") ?? null;
+        const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#spaces [data-ws]") ?? null;
         const target = el && Number(el.dataset.ws) !== props.project.ws ? el : null;
         if (target !== btn) {
           btn?.classList.remove("target");
@@ -490,7 +490,7 @@ export default function Canvas(props: { project: Project }) {
         setDrag(null);
         if (ws !== null) {
           sendTo(pid, id, ws);
-          flash(`${tabName(tab)} → workspace ${ws + 1}`);
+          flash(`${tabName(tab)} → workspace ${spaceLabel(props.project, ws)}`);
         } else if (dropId !== null) {
           const other = tiling().tabs.find((x) => x.id === dropId);
           swapTabs(pid, id, dropId);
@@ -807,7 +807,7 @@ export default function Canvas(props: { project: Project }) {
           when={visibleTabs(props.project).length}
           fallback={
             <div class="empty">
-              <b>Workspace {props.project.ws + 1} of {props.project.name} is empty</b>
+              <b>Workspace {spaceLabel(props.project, props.project.ws)} of {props.project.name} is empty</b>
               <div><Caps id="term-like" /> opens a shell here</div>
               <div><Caps id={`send-${props.project.ws + 1}`} /> sends the focused window here</div>
             </div>

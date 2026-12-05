@@ -1,7 +1,7 @@
 /* The shared diff body (src/shared/text/DiffView.tsx): unified rows or two aligned halves. */
 
 .dv-scroll {
-  flex: 1; min-height: 0; overflow: auto; font: 12px/17px var(--mono);
+  flex: 1; min-height: 0; overflow: auto; font: calc(12px * var(--fk, 1))/calc(17px * var(--fk, 1)) var(--mono);
   padding: 2px 0 12px; user-select: text;
 }
 .dv-scroll:focus { outline: none; }
@@ -62,9 +62,9 @@
 .dv-srow.sel .dv-half.r { box-shadow: inset -2px 0 var(--accent); }
 
 /* The changed span of a paired line: the side's own colour, stronger. */
-.chg { color: inherit; border-radius: 2px; }
+.chg { color: inherit; border-radius: calc(2px * var(--rk, 1)); }
 .dv-half.l .chg { background: color-mix(in srgb, var(--git-del) calc(var(--git-tint) * 2 + 4%), transparent); }
 .dv-half.r .chg { background: color-mix(in srgb, var(--git-add) calc(var(--git-tint) * 2 + 4%), transparent); }
 
-.dv-note { padding: 16px 14px; color: var(--muted); font-size: 12px; }
+.dv-note { padding: 16px 14px; color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
 .dv-note.bad { color: var(--bad); white-space: pre-wrap; }

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "tri-code isolated",
+  "identifier": "dev.tricode.isolated",
+  "build": {
+    "beforeDevCommand": "bun run dev --port 1430",
+    "devUrl": "http://localhost:1430"
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false
+  }
+}

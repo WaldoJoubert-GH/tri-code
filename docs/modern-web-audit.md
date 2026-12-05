@@ -111,6 +111,14 @@ One `ago()` in `shared/text/` on `Intl.RelativeTimeFormat` (`style: "narrow"` fo
 - `4ac5894` (item 5): `shared/ui/windowModal.ts` makes the rest of a canvas window inert while Issues' New issue form or Database's Review is up. These stay modal to their window rather than to the app, so the other windows keep working. The phone's New window sheet is a modal `<dialog>`.
 - `8eae83c` (item 4): `shared/ui/Popover.tsx`, a `popover="manual"` in the top layer with one `placeNear` and one outside-press rule, replaces twelve hand-rolled popups. Two more turned up during the work: the New window menu and the language picker.
 
+- Themes (Settings › Appearance, Switch theme), checked against the guides for `tabs`, `color`, `motion` and `dark-mode-toggle`:
+  - Switch theme and the theme Export / Import dialog are `Modal`s, so they open over Settings and keep focus. Switch theme's search box is a combobox, with `aria-activedescendant` on the theme the arrows preview.
+  - The Appearance tabs have a tabpanel, one Tab stop and the arrow keys. Their underline is a border, which forced colours keep. The tabs' rows are Settings cards, so Settings' search finds them.
+  - `Seg` (`shared/ui/settings.tsx`) keys as native radios do: one Tab stop, and the arrow keys, Home and End move the choice. This applies on every Settings page.
+  - Theme cards and Day/Night slots preview on keyboard focus as well as hover. Accent swatches have names. The colour inputs hidden in swatches show focus on the swatch.
+  - In forced colours, what is chosen gets a `Highlight` outline, and swatches keep their colours (`forced-color-adjust: none`).
+  - A theme change cross-fades with `document.startViewTransition()` instead of transitioning every element's colours. None with reduced motion, and none where the webview has no view transitions.
+
 Changed from the findings above:
 - **Docker and Monitor rows (item 6):** dropped. Both windows already drive selection from the keyboard (arrows, j/k, Home/End).
 - **The Issues lightbox (item 5):** dropped. While it's up, the window's key handler takes every key, Tab included.

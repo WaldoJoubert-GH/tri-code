@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tri-code · Themes mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&family=Fira+Code:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<!--
+  Mockup only: how Themes and Style could look and feel in tri-code.
+  A Theme is a named set of the tokens styles.css already uses (--bg, --panel, --canvas, …) plus the
+  terminal/syntax colours terms.ts and cm.ts hard-code today. Style (density, corners, windows, fonts)
+  sits on top of any theme. Everything below is plain CSS variables, so it maps 1:1 onto the app.
+-->
+<style>
+:root {
+  /* tri-code Dark, today's defaults; JS overwrites these per theme */
+  --bg: #0e0f12; --panel: #15171c; --canvas: #0b0c0f; --line: #24272f; --hover: #1c1f26; --raised: #232733;
+  --text: #d6d8de; --muted: #7d828f; --accent: #7aa2f7; --ok: #9ece6a; --warn: #e0af68; --bad: #f7768e;
+  --violet: #bb9af7; --blue: #7aa2f7; --cyan: #7dcfff;
+  --sel: color-mix(in srgb, var(--accent) 26%, transparent);
+  --ui: system-ui, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --fs: 13px; --r: 6px; --bar: 28px; --row: 28px; --gap: 8px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: var(--fs)/1.4 var(--ui); overflow: hidden; user-select: none; }
+body.fade, body.fade * { transition: background-color .22s ease, color .22s ease, border-color .22s ease, box-shadow .22s ease, fill .22s ease; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+kbd {
+  display: inline-grid; place-items: center; height: 17px; min-width: 16px; padding: 0 3px; vertical-align: middle;
+  border: 1px solid color-mix(in srgb, var(--text) 30%, var(--panel)); border-bottom: 3px solid color-mix(in srgb, var(--text) 45%, var(--panel));
+  border-radius: 3px; background: color-mix(in srgb, var(--text) 88%, var(--panel)); color: var(--panel); font: 700 10px/1 var(--mono);
+}
+kbd + kbd { margin-left: 2px; }
+
+/* ── App frame ─────────────────────────────────────────── */
+.app {
+  display: grid; height: 100%; grid-template-columns: 220px 1fr; grid-template-rows: 34px 1fr 26px;
+  grid-template-areas: "side top" "side work" "side status";
+}
+aside.side { grid-area: side; background: var(--panel); border-right: 1px solid var(--line); padding: 4px 6px 8px; display: flex; flex-direction: column; overflow: hidden; }
+.side-head { display: flex; align-items: center; justify-content: space-between; height: 26px; padding-left: 8px; }
+.side-head span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.icon-btn { width: 24px; height: 24px; border-radius: calc(var(--r) * .7); display: grid; place-items: center; color: var(--muted); }
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.side h2 { display: flex; align-items: center; gap: 8px; margin: 10px 0 3px; padding: 0 4px; height: 20px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.side h2 .env { width: 28px; display: grid; place-items: center; }
+.project { position: relative; display: flex; align-items: center; gap: 8px; padding: calc((var(--row) - 28px) / 2 + 4px) 4px; border-radius: var(--r); cursor: pointer; }
+.project:hover { background: var(--hover); }
+.project.active { background: color-mix(in srgb, var(--pa) 16%, var(--raised)); }
+.swatch { width: 28px; height: 28px; border-radius: calc(var(--r) + 1px); flex: none; display: grid; place-items: center; font-weight: 600;
+  background: color-mix(in srgb, var(--pa) 22%, var(--raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pa) 45%, transparent); }
+.swatch svg.i { width: 15px; height: 15px; color: var(--pa); }
+.project .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project .count { color: var(--muted); font-size: 11px; }
+.sb { position: absolute; left: 24px; top: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--sc); box-shadow: 0 0 0 2px var(--panel); }
+.sb.spin { background: var(--panel); border: 1.5px solid var(--sc); border-right-color: transparent; animation: spin .9s linear infinite; }
+.s-working { --sc: var(--blue); } .s-blocked { --sc: var(--warn); } .s-done { --sc: var(--ok); } .s-error { --sc: var(--bad); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.wts { position: relative; display: flex; flex-direction: column; gap: 1px; margin: 1px 0 3px; }
+.wts::before { content: ""; position: absolute; left: 18px; top: -3px; bottom: 13px; border-left: 1px solid var(--line); }
+.wt { position: relative; display: flex; align-items: center; gap: 8px; height: calc(var(--row) - 2px); padding: 0 8px 0 7px; border-radius: var(--r); font-size: 12px; cursor: pointer; }
+.wt:hover { background: var(--hover); }
+.wt.active { background: color-mix(in srgb, var(--pa) 16%, var(--raised)); }
+.wtile { z-index: 1; width: 22px; height: 22px; display: grid; place-items: center; border-radius: calc(var(--r) * .8); font: 600 9.5px var(--mono);
+  background: color-mix(in srgb, var(--pa) 24%, var(--panel)); border: 1px solid color-mix(in srgb, var(--pa) 55%, transparent); }
+.wt .bn { flex: 1; font: 11.5px var(--mono); }
+.side-foot { margin-top: auto; padding-top: 10px; }
+.side-foot .project { color: var(--muted); }
+
+.top { grid-area: top; display: flex; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+.tab { display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--muted); white-space: nowrap; box-shadow: inset 0 -2px transparent; }
+.tab:hover { color: var(--text); background: var(--hover); }
+.tab.on { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.sg { width: 8px; height: 8px; border-radius: 50%; background: var(--sc); flex: none; }
+.sg.spin { background: none; border: 1.5px solid var(--sc); border-right-color: transparent; animation: spin .9s linear infinite; }
+.where { align-self: center; display: flex; align-items: center; gap: 6px; height: 24px; margin: 0 auto 0 6px; padding: 0 8px; flex: 1 1 200px; max-width: 420px;
+  color: var(--muted); font: 11px var(--mono); border: 1px solid transparent; border-radius: calc(var(--r) * .8); overflow: hidden; white-space: nowrap; }
+.where:hover { border-color: var(--line); background: var(--bg); color: var(--text); }
+.tool { display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--muted); white-space: nowrap; }
+.tool:hover, .tool.on { color: var(--text); background: var(--hover); }
+.tool.on { box-shadow: inset 0 -2px var(--accent); }
+
+.status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.status .sigs { display: flex; gap: 10px; font: 11px var(--mono); }
+.status .sigs span { display: flex; align-items: center; gap: 5px; color: var(--sc); }
+.status .flash { flex: 1; min-width: 0; color: var(--accent); font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; }
+.status .themechip { display: flex; align-items: center; gap: 6px; padding: 1px 6px; border-radius: 4px; font: 11px var(--mono); }
+.status .themechip:hover { background: var(--hover); color: var(--text); }
+.dots { display: flex; gap: 2px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; }
+
+/* ── Canvas & windows ──────────────────────────────────── */
+.work { grid-area: work; display: grid; grid-template-columns: 1fr auto; min-height: 0; min-width: 0; }
+.canvas { position: relative; min-width: 0; min-height: 0; padding: var(--gap); display: grid; gap: var(--gap);
+  grid-template-columns: 1.05fr 1fr; grid-template-rows: 1.25fr 1fr; background: var(--canvas); }
+.win { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.win.term { grid-row: 1 / 3; }
+.win.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.bar { height: var(--bar); flex: none; display: flex; align-items: center; gap: 7px; padding: 0 4px 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
+.win.focused .bar { color: var(--text); }
+.bar .kind { font-weight: 600; }
+.bar .ttl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.bar .ctl { width: 22px; height: 22px; display: grid; place-items: center; border-radius: calc(var(--r) * .7); color: var(--muted); }
+.bar .ctl:hover { background: var(--hover); color: var(--text); }
+.bar .ctl svg.i { width: 12px; height: 12px; }
+
+/* window styles */
+.app[data-chrome="lifted"] .win { border-color: color-mix(in srgb, var(--line) 60%, transparent); box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent) inset, 0 14px 34px -14px rgba(0,0,0,.55), 0 2px 6px -2px rgba(0,0,0,.25); }
+.app[data-chrome="lifted"] .win.focused { box-shadow: 0 0 0 1px var(--accent), 0 18px 40px -14px color-mix(in srgb, var(--accent) 40%, rgba(0,0,0,.6)); }
+.app[data-chrome="glass"] .canvas {
+  background: radial-gradient(55% 75% at 10% 5%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 70%),
+              radial-gradient(45% 65% at 95% 100%, color-mix(in srgb, var(--violet) 34%, transparent), transparent 70%), var(--canvas);
+}
+.app[data-chrome="glass"] .win { background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(16px) saturate(1.2); border-color: color-mix(in srgb, var(--text) 12%, transparent); }
+.app[data-chrome="glass"] .win .bar { background: color-mix(in srgb, var(--panel) 55%, transparent); border-color: color-mix(in srgb, var(--text) 8%, transparent); }
+.app[data-chrome="glass"] .win.focused { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+
+/* Terminal */
+.tbody { flex: 1; padding: 10px 12px; font: 12.5px/1.55 var(--mono); overflow: hidden; white-space: pre; user-select: text; }
+.c-red { color: var(--bad); } .c-green { color: var(--ok); } .c-yellow { color: var(--warn); } .c-blue { color: var(--blue); }
+.c-mag { color: var(--violet); } .c-cyan { color: var(--cyan); } .c-dim { color: var(--muted); } .c-b { font-weight: 700; }
+.cursor { display: inline-block; width: .6em; height: 1.15em; vertical-align: -2px; background: var(--text); animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.ansi { display: inline-flex; gap: 0; vertical-align: -2px; }
+.ansi i { width: 22px; height: 1.1em; }
+.spin-t { display: inline-block; color: var(--accent); }
+
+/* Editor */
+.ebody { flex: 1; display: grid; grid-template-columns: auto 1fr; font: 12.5px/1.6 var(--mono); overflow: hidden; user-select: text; }
+.gutter { white-space: pre; padding: 8px 10px 8px 12px; color: color-mix(in srgb, var(--muted) 70%, transparent); text-align: right; background: var(--bg); }
+.gutter b { color: var(--text); font-weight: 400; }
+.code { padding: 8px 12px 8px 4px; white-space: pre; overflow: hidden; }
+.code .ln.cur { background: color-mix(in srgb, var(--text) 5%, transparent); margin-left: -4px; padding-left: 4px; }
+.k { color: var(--violet); } .s { color: var(--ok); } .f { color: var(--blue); } .t { color: var(--cyan); } .n { color: var(--warn); } .cm { color: var(--muted); font-style: italic; } .pr { color: var(--bad); }
+.selx { background: var(--sel); border-radius: 2px; }
+.caret { display: inline-block; width: 2px; height: 1.2em; vertical-align: -3px; background: var(--accent); animation: blink 1.1s steps(1) infinite; }
+
+/* Git */
+.gbody { flex: 1; display: flex; flex-direction: column; min-height: 0; font-size: 12px; overflow: hidden; }
+.ghead { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.ghead b { color: var(--text); font-weight: 600; }
+.ghead .ahead { margin-left: auto; font: 11px var(--mono); color: var(--accent); }
+.gfile { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: calc(var(--row) - 4px); }
+.gfile:hover { background: var(--hover); }
+.gfile.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.gfile .st { width: 14px; font: 700 11px var(--mono); text-align: center; }
+.gfile .p { flex: 1; font: 11.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gfile .nums { font: 11px var(--mono); }
+.diff { margin-top: 4px; border-top: 1px solid var(--line); font: 11.5px/1.6 var(--mono); white-space: pre; overflow: hidden; }
+.diff .hh { color: var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, transparent); padding: 0 10px; }
+.diff .a { background: color-mix(in srgb, var(--ok) 16%, transparent); padding: 0 10px; }
+.diff .d { background: color-mix(in srgb, var(--bad) 16%, transparent); padding: 0 10px; }
+.diff .x { padding: 0 10px; color: var(--muted); }
+
+/* ── Settings dialog (Appearance page) ─────────────────── */
+.set-scrim { align-items: center; padding: 32px 16px; }
+.settings { width: min(940px, 100%); height: min(680px, 100%); display: grid; grid-template-columns: 180px 1fr; background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--r) + 4px); box-shadow: 0 24px 60px -12px rgba(0,0,0,.6); overflow: hidden; }
+.snav { display: flex; flex-direction: column; gap: 1px; padding: 12px 8px; background: var(--bg); border-right: 1px solid var(--line); overflow-y: auto; }
+.snav .t { padding: 2px 10px 8px; font-weight: 600; }
+.snav button { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r); color: var(--muted); text-align: left; }
+.snav button:hover { color: var(--text); background: var(--hover); }
+.snav button.on { color: var(--text); background: color-mix(in srgb, var(--accent) 18%, var(--raised)); }
+.drawer { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.drawer .cards { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.dh { display: flex; align-items: center; gap: 8px; padding: 10px 10px 0 16px; }
+.dh h1 { margin: 0; font-size: 14px; font-weight: 600; flex: 1; }
+.dh small { color: var(--muted); font-weight: 400; margin-left: 6px; font-size: 11.5px; }
+.dnav { display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
+.dnav button { padding: 6px 10px; color: var(--muted); box-shadow: inset 0 -2px transparent; }
+.dnav button:hover { color: var(--text); }
+.dnav button.on { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.dscroll { flex: 1; overflow-y: auto; padding: 4px 16px 24px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.sec { padding-top: 14px; }
+.sec h3 { margin: 0 0 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.sec h3 .grow { flex: 1; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.row > label { flex: 1; }
+.row > label small { display: block; color: var(--muted); font-size: 11.5px; }
+.hint { color: var(--muted); font-size: 11.5px; margin: 6px 0 0; line-height: 1.45; }
+.hint code { font: 11px var(--mono); color: var(--text); background: var(--raised); padding: 0 4px; border-radius: 3px; }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: calc(var(--r) * .8); overflow: hidden; background: var(--bg); flex: none; }
+.seg button { display: flex; align-items: center; gap: 5px; padding: 4px 10px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button:hover { color: var(--text); }
+.seg button.on { color: var(--text); background: color-mix(in srgb, var(--accent) 20%, var(--raised)); }
+.seg.full { display: flex; } .seg.full button { flex: 1; justify-content: center; }
+
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.slot { text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); display: grid; gap: 2px; }
+.slot:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.slot.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.slot .lbl { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+.slot .lbl .now { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--accent); }
+.slot .nm { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+
+.filters { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+.search { flex: 1; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: calc(var(--r) * .8); background: var(--bg); color: var(--muted); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; }
+.chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+.chip:hover { color: var(--text); }
+.chip.on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.card { text-align: left; border-radius: calc(var(--r) + 2px); padding: 6px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; gap: 6px; transition: transform .12s ease, border-color .12s; }
+.card:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); transform: translateY(-1px); }
+.card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.card .meta { display: flex; align-items: center; gap: 6px; padding: 0 2px 1px; }
+.card .meta .nm { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .meta .tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.card .meta .ok { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--bg); }
+.card .meta .ok svg.i { width: 10px; height: 10px; stroke-width: 3.5; }
+.card.add { align-items: center; justify-content: center; min-height: 118px; color: var(--muted); border-style: dashed; gap: 8px; font-size: 12px; }
+.card.add:hover { color: var(--text); }
+
+/* Mini preview inside a card: it gets the theme's own tokens as inline vars */
+.mini { position: relative; height: 84px; border-radius: calc(var(--r) * .8); overflow: hidden; display: grid; grid-template-columns: 22px 1fr; background: var(--canvas); color: var(--text); border: 1px solid var(--line); }
+.mini .ms { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; }
+.mini .ms i { width: 12px; height: 12px; border-radius: 3px; background: var(--raised); }
+.mini .ms i.on { background: color-mix(in srgb, var(--accent) 55%, var(--raised)); }
+.mini .mw { margin: 5px; border-radius: 4px; background: var(--bg); border: 1px solid var(--accent); display: flex; flex-direction: column; overflow: hidden; }
+.mini .mb { height: 10px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 3px; padding: 0 4px; }
+.mini .mb b { width: 18px; height: 3px; border-radius: 2px; background: var(--muted); }
+.mini .mc { padding: 4px 5px; display: grid; gap: 3px; }
+.mini .mc div { display: flex; gap: 3px; }
+.mini .mc span { height: 4px; border-radius: 2px; }
+.mini .pal { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 2px; }
+.mini .pal i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px var(--bg); }
+
+.accents { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.acc { width: 22px; height: 22px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent) inset; position: relative; }
+.acc.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--c); }
+.acc.auto { background: conic-gradient(var(--c) 0 50%, var(--raised) 0); }
+.acc.custom { display: grid; place-items: center; background: var(--raised); color: var(--muted); overflow: hidden; }
+.acc.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.toggle { width: 32px; height: 18px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); position: relative; flex: none; }
+.toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: left .15s, background .15s; }
+.toggle.on { background: color-mix(in srgb, var(--accent) 35%, var(--raised)); border-color: var(--accent); }
+.toggle.on::after { left: 16px; background: var(--accent); }
+select, .txt { height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: calc(var(--r) * .8); background: var(--bg); color: var(--text); font: inherit; }
+select { min-width: 150px; }
+input[type="range"] { accent-color: var(--accent); width: 150px; }
+.val { font: 11px var(--mono); color: var(--muted); width: 32px; text-align: right; }
+
+.edit-head { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.edit-head .nm { flex: 1; min-width: 0; }
+.edit-head .nm input { width: 100%; border: 0; background: none; color: var(--text); font: 600 13px var(--ui); outline: none; padding: 0; }
+.edit-head .nm small { color: var(--muted); font-size: 11px; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: calc(var(--r) * .8); background: var(--bg); color: var(--text); font-size: 12px; }
+.btn:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.btn svg.i { width: 13px; height: 13px; }
+.tokens { display: grid; gap: 1px; margin-top: 4px; }
+.tok { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 6px; border-radius: calc(var(--r) * .7); }
+.tok:hover { background: var(--hover); }
+.tok .sw { position: relative; width: 20px; height: 20px; border-radius: 5px; background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent) inset; overflow: hidden; flex: none; }
+.tok .sw input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
+.tok .tn { flex: 1; }
+.tok .tv { font: 11px var(--mono); color: var(--muted); }
+.tok .var { font: 10.5px var(--mono); color: color-mix(in srgb, var(--muted) 75%, transparent); width: 70px; }
+.contrast { font: 10px var(--mono); padding: 1px 5px; border-radius: 3px; }
+.contrast.good { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.contrast.meh { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.contrast.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+
+/* ── Quick switcher & dialogs ──────────────────────────── */
+.scrim { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.28); display: flex; justify-content: center; align-items: flex-start; padding-top: 70px; }
+.scrim[hidden] { display: none; }
+.qs { width: 520px; max-width: calc(100vw - 32px); background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--r) + 4px); box-shadow: 0 24px 60px -12px rgba(0,0,0,.6); overflow: hidden; }
+.qs .qin { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.qs .qin input { flex: 1; border: 0; outline: 0; background: none; color: var(--text); font: 14px var(--ui); }
+.qs .list { max-height: 380px; overflow-y: auto; padding: 4px; }
+.qs .grp { padding: 8px 10px 4px; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.qs .it { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: var(--r); text-align: left; }
+.qs .it.on { background: color-mix(in srgb, var(--accent) 20%, var(--raised)); }
+.qs .it .nm { flex: 1; }
+.qs .it .cur { font-size: 11px; color: var(--muted); }
+.qs .foot { display: flex; gap: 14px; padding: 8px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.qs .foot span { display: flex; align-items: center; gap: 5px; }
+.dlg { width: 560px; max-width: calc(100vw - 32px); background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--r) + 4px); box-shadow: 0 24px 60px -12px rgba(0,0,0,.6); padding: 16px; }
+.dlg h2 { margin: 0 0 4px; font-size: 14px; }
+.dlg textarea { width: 100%; height: 300px; margin-top: 10px; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); color: var(--text); font: 11.5px/1.5 var(--mono); }
+.dlg .btns { justify-content: flex-end; }
+.err { color: var(--bad); font-size: 12px; min-height: 16px; margin-top: 6px; }
+
+@media (max-width: 1180px) {
+  .canvas { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .win.term { grid-row: auto; } .win.git { display: none; }
+}
+@media (max-width: 860px) {
+  .app { grid-template-columns: 0 1fr; } aside.side { display: none; }
+  .settings { grid-template-columns: 1fr; } .snav { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-chrome="flat">
+
+  <!-- Sidebar -->
+  <aside class="side">
+    <div class="side-head"><span>Projects</span><button class="icon-btn" title="Collapse"><i data-i="chev"></i></button></div>
+    <h2><span class="env"><i data-i="monitor"></i></span>local</h2>
+    <div class="project active" style="--pa: var(--p1)">
+      <span class="swatch"><i data-i="term"></i></span><span class="name">tri-code</span><span class="count">3</span>
+      <span class="sb spin s-working"></span>
+    </div>
+    <div class="wts" style="--pa: var(--p1)">
+      <div class="wt"><span class="wtile">m</span><span class="bn">main</span></div>
+      <div class="wt active"><span class="wtile">th</span><span class="bn">themes</span></div>
+    </div>
+    <div class="project" style="--pa: var(--p2)">
+      <span class="swatch"><b>pi</b></span><span class="name">pi-todos</span><span class="count">2</span>
+      <span class="sb s-blocked"></span>
+    </div>
+    <div class="project" style="--pa: var(--p3)">
+      <span class="swatch"><i data-i="git"></i></span><span class="name">dev-hub</span><span class="count">1</span>
+      <span class="sb s-done"></span>
+    </div>
+    <h2><span class="env"><i data-i="server"></i></span>devbox</h2>
+    <div class="project" style="--pa: var(--p4)">
+      <span class="swatch"><b>A</b></span><span class="name">api-server</span><span class="count">4</span>
+    </div>
+    <div class="project" style="--pa: var(--p5)">
+      <span class="swatch"><b>W</b></span><span class="name">web</span><span class="count"></span>
+    </div>
+    <div class="side-foot">
+      <div class="project" id="footAppearance"><span class="swatch" style="--pa: var(--muted)"><i data-i="gear"></i></span><span class="name">Settings</span></div>
+    </div>
+  </aside>
+
+  <!-- Top bar -->
+  <header class="top">
+    <button class="tab on"><span class="sg spin s-working"></span>claude</button>
+    <button class="tab"><i data-i="file"></i>themes.ts</button>
+    <button class="tab"><i data-i="git"></i>git</button>
+    <button class="tab" style="width:30px;justify-content:center;padding:0">+</button>
+    <button class="where" id="qsBtn" title="Command palette (Alt+X)"><i data-i="search"></i>D:\.Projects\tri-code.worktrees\themes</button>
+    <button class="tool" id="projAppBtn" title="Project appearance: accent, background, dim, dither (unchanged)"><i data-i="palette"></i>Appearance</button>
+  </header>
+
+  <!-- Canvas -->
+  <main class="work">
+    <section class="canvas">
+      <div class="win term focused">
+        <div class="bar"><i data-i="term"></i><span class="kind">claude</span><span class="ttl">themes · adding theme picker</span>
+          <button class="ctl"><i data-i="min"></i></button><button class="ctl"><i data-i="max"></i></button><button class="ctl"><i data-i="x"></i></button></div>
+<div class="tbody"><span class="c-mag">✻</span> Welcome to <span class="c-b">Claude Code</span>
+  <span class="c-dim">cwd: D:\.Projects\tri-code.worktrees\themes</span>
+
+<span class="c-dim">&gt;</span> add named themes to Settings › Appearance
+
+<span class="c-green">●</span> <span class="c-b">Read</span>(src/look.ts)
+  <span class="c-dim">⎿  Read 74 lines</span>
+<span class="c-green">●</span> <span class="c-b">Read</span>(src/terms.ts)
+  <span class="c-dim">⎿  Read 812 lines</span>
+<span class="c-green">●</span> <span class="c-b">Write</span>(src/themes.ts)
+  <span class="c-dim">⎿  Wrote</span> <span class="c-green">+142</span> <span class="c-dim">lines</span>
+<span class="c-green">●</span> <span class="c-b">Edit</span>(src/styles.css)
+  <span class="c-dim">⎿  </span><span class="c-green">+36</span> <span class="c-red">−12</span>
+<span class="c-yellow">●</span> <span class="c-b">Bash</span>(bun test ./src/)
+  <span class="c-dim">⎿  </span><span class="c-green">214 pass</span>  <span class="c-red">1 fail</span>  <span class="c-dim">look.test.ts:27</span>
+  <span class="c-red">✗ themeOf › rejects unknown theme ids</span>
+
+<span class="c-cyan">$</span> bun run palette
+<span class="ansi"><i style="background:var(--raised)"></i><i style="background:var(--bad)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--blue)"></i><i style="background:var(--violet)"></i><i style="background:var(--cyan)"></i><i style="background:var(--text)"></i></span>
+  <span class="c-dim">black red green yellow blue magenta cyan white</span>
+
+<span class="spin-t" id="spinT">✶</span> <span class="c-b">Fixing the failing test…</span> <span class="c-dim">(12s · esc to interrupt)</span>
+
+<span class="c-dim">&gt;</span> <span class="cursor"></span></div>
+      </div>
+
+      <div class="win editor">
+        <div class="bar"><i data-i="file"></i><span class="kind">editor</span><span class="ttl">src/themes.ts</span>
+          <button class="ctl"><i data-i="min"></i></button><button class="ctl"><i data-i="max"></i></button><button class="ctl"><i data-i="x"></i></button></div>
+        <div class="ebody">
+<div class="gutter">1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+<b>11</b>
+12
+13
+14</div>
+<div class="code"><span class="cm">// A Theme is the tokens styles.css reads, plus the terminal's.</span>
+<span class="k">import</span> { <span class="f">tokensOf</span>, <span class="k">type</span> <span class="t">Theme</span> } <span class="k">from</span> <span class="s">"./themes"</span>;
+
+<span class="k">export function</span> <span class="f">applyTheme</span>(theme: <span class="t">Theme</span>, accent?: <span class="t">string</span>) {
+  <span class="k">const</span> root = document.<span class="pr">documentElement</span>;
+  <span class="k">for</span> (<span class="k">const</span> [name, value] <span class="k">of</span> <span class="f">tokensOf</span>(theme)) {
+    root.style.<span class="f">setProperty</span>(<span class="s">`--${name}`</span>, value);
+  }
+  root.style.<span class="pr">colorScheme</span> = theme.<span class="pr">kind</span>; <span class="cm">// light | dark</span>
+  <span class="k">if</span> (accent) root.style.<span class="f">setProperty</span>(<span class="s">"--accent"</span>, accent);
+<span class="ln cur">  <span class="k">return</span> <span class="selx"><span class="n">220</span></span><span class="caret"></span>; <span class="cm">// ms of cross-fade</span></span>
+}
+
+<span class="k">export const</span> <span class="t">DEFAULT</span> = <span class="s">"tri-code-dark"</span> <span class="k">satisfies</span> <span class="t">ThemeId</span>;</div>
+        </div>
+      </div>
+
+      <div class="win git">
+        <div class="bar"><i data-i="git"></i><span class="kind">git</span><span class="ttl">themes</span>
+          <button class="ctl"><i data-i="min"></i></button><button class="ctl"><i data-i="max"></i></button><button class="ctl"><i data-i="x"></i></button></div>
+        <div class="gbody">
+          <div class="ghead"><i data-i="git"></i><b>themes</b><span>4 changes</span><span class="ahead">↑2 ↓0</span></div>
+          <div class="gfile on"><span class="st" style="color:var(--warn)">M</span><span class="p">src/look.ts</span><span class="nums"><span class="c-green">+18</span> <span class="c-red">−4</span></span></div>
+          <div class="gfile"><span class="st" style="color:var(--ok)">A</span><span class="p">src/themes.ts</span><span class="nums"><span class="c-green">+142</span></span></div>
+          <div class="gfile"><span class="st" style="color:var(--warn)">M</span><span class="p">src/styles.css</span><span class="nums"><span class="c-green">+36</span> <span class="c-red">−12</span></span></div>
+          <div class="gfile"><span class="st" style="color:var(--violet)">R</span><span class="p">src/terms.ts → src/term.ts</span><span class="nums"></span></div>
+<div class="diff"><div class="hh">@@ -5,7 +5,8 @@ export type Theme</div><div class="x"> export type FontKind = "ui" | "mono";</div><div class="d">-export type Theme = "system" | "light" | "dark";</div><div class="a">+export type Theme = "system" | ThemeId;</div><div class="a">+export type Pair = { day: ThemeId; night: ThemeId };</div><div class="x"> const KEY = "tri-code-look";</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings dialog, opened on its Appearance page (Alt+X › "Theme and fonts", or the Settings row) -->
+    <div class="scrim set-scrim" id="setScrim" hidden>
+    <div class="settings" role="dialog" aria-label="Settings">
+    <nav class="snav">
+      <div class="t">Settings</div>
+      <button class="on"><i data-i="palette"></i>Appearance</button>
+      <button><i data-i="monitor"></i>Windows</button>
+      <button><i data-i="term"></i>Agents</button>
+      <button><i data-i="server"></i>Environments</button>
+      <button><i data-i="file"></i>Files</button>
+      <button><i data-i="git"></i>Git</button>
+      <button><i data-i="search"></i>Hotkeys</button>
+    </nav>
+    <div class="drawer" id="drawer">
+      <div class="dh"><h1>Appearance<small>Settings</small></h1><button class="icon-btn" id="drawerClose" title="Close (Esc)"><i data-i="x"></i></button></div>
+      <nav class="dnav">
+        <button class="on" data-go="secThemes">Themes</button>
+        <button data-go="secStyle">Style</button>
+        <button data-go="secCustom">Customize</button>
+      </nav>
+      <div class="dscroll" id="dscroll">
+
+        <section class="sec" id="secThemes">
+          <h3>Mode</h3>
+          <div class="seg full" id="modeSeg">
+            <button data-mode="single"><i data-i="palette"></i>One theme</button>
+            <button data-mode="system"><i data-i="monitor"></i>Follow system</button>
+          </div>
+          <div id="slotsWrap" hidden>
+            <div class="slots">
+              <button class="slot" data-slot="day"><span class="lbl"><i data-i="sun"></i>Day<span class="now" data-now="day"></span></span><span class="nm" data-slotname="day"></span></button>
+              <button class="slot" data-slot="night"><span class="lbl"><i data-i="moon"></i>Night<span class="now" data-now="night"></span></span><span class="nm" data-slotname="night"></span></button>
+            </div>
+            <p class="hint">Pick a slot, then a theme for it. tri-code swaps when Windows switches between light and dark. Click a slot to preview it now.</p>
+          </div>
+
+          <h3 style="margin-top:16px">Themes<span class="grow"></span><span style="text-transform:none;letter-spacing:0;font-weight:400">hover to preview</span></h3>
+          <div class="filters">
+            <div class="search"><i data-i="search"></i><input id="q" placeholder="Search themes"></div>
+            <button class="chip on" data-f="all">All</button><button class="chip" data-f="dark">Dark</button><button class="chip" data-f="light">Light</button>
+          </div>
+          <div class="cards" id="cards"></div>
+          <p class="hint">Project backgrounds aren't part of a theme. Each project keeps its own preset or picture, dim, dither or halftone and transparency (project Appearance); they redraw in the new theme's canvas and dusk colours.</p>
+        </section>
+
+        <section class="sec" id="secStyle">
+          <h3>Accent</h3>
+          <div class="accents" id="accents"></div>
+          <div class="row" style="margin-top:8px"><label>Projects keep their own colour<small>Each project's tile and active row use its colour, not the accent</small></label><button class="toggle on" id="projToggle"></button></div>
+
+          <h3 style="margin-top:14px">Layout</h3>
+          <div class="row"><label>Density</label><div class="seg" id="densSeg"><button data-v="compact">Compact</button><button data-v="cozy">Cozy</button><button data-v="roomy">Roomy</button></div></div>
+          <div class="row"><label>Corners</label><div class="seg" id="cornSeg"><button data-v="sharp">Sharp</button><button data-v="soft">Soft</button><button data-v="round">Round</button></div></div>
+          <div class="row"><label>Windows</label><div class="seg" id="chromeSeg"><button data-v="flat">Flat</button><button data-v="lifted">Lifted</button><button data-v="glass">Glass</button></div></div>
+          <div class="row"><label>Window gap</label><input type="range" id="gap" min="0" max="20" step="2"><span class="val" id="gapVal"></span></div>
+
+          <h3 style="margin-top:14px">Type</h3>
+          <div class="row"><label>Interface font</label><select id="fontUi">
+            <option value='system-ui, "Segoe UI", sans-serif'>System</option>
+            <option value='Inter, system-ui, sans-serif'>Inter</option>
+            <option value='"IBM Plex Sans", system-ui, sans-serif'>IBM Plex Sans</option>
+            <option value='"Space Grotesk", system-ui, sans-serif'>Space Grotesk</option>
+          </select></div>
+          <div class="row"><label>Code font</label><select id="fontMono">
+            <option value='"JetBrains Mono", ui-monospace, Consolas, monospace'>JetBrains Mono</option>
+            <option value='"Fira Code", ui-monospace, Consolas, monospace'>Fira Code</option>
+            <option value='"IBM Plex Mono", ui-monospace, Consolas, monospace'>IBM Plex Mono</option>
+            <option value='"Cascadia Mono", Consolas, monospace'>Cascadia Mono</option>
+          </select></div>
+          <div class="row"><label>Text size</label><input type="range" id="size" min="11" max="16" step="0.5"><span class="val" id="sizeVal"></span></div>
+          <p class="hint">Style sits on top of whichever theme is active, so switching themes keeps your density, corners and fonts.</p>
+        </section>
+
+        <section class="sec" id="secCustom">
+          <h3>Customize</h3>
+          <div class="edit-head">
+            <span class="dots" id="editDots"></span>
+            <div class="nm"><input id="editName" spellcheck="false"><small id="editSub"></small></div>
+          </div>
+          <div class="btns">
+            <button class="btn" id="dupBtn"><i data-i="copy"></i>Duplicate</button>
+            <button class="btn" id="exportBtn"><i data-i="down"></i>Export</button>
+            <button class="btn" id="importBtn"><i data-i="up"></i>Import</button>
+            <button class="btn" id="resetBtn" hidden><i data-i="undo"></i>Delete</button>
+          </div>
+          <p class="hint">Editing a built-in theme makes an editable copy. Changes show everywhere as you drag.</p>
+          <div id="tokens"></div>
+          <p class="hint" style="margin-top:14px">Themes are JSON in <code>~/.tri-code/themes/</code>. Drop a file in and it shows up here; VS Code and iTerm colour schemes import too.</p>
+        </section>
+      </div>
+    </div>
+    </div>
+    </div>
+  </main>
+
+  <!-- Status bar -->
+  <footer class="status">
+    <span class="sigs"><span class="s-working"><span class="sg spin"></span>1 working</span><span class="s-blocked"><span class="sg"></span>1 blocked</span><span class="s-done"><span class="sg"></span>1 done</span></span>
+    <span class="flash" id="flash">Alt+X › Switch theme… (or Alt+Shift+T) · Alt+X › Theme and fonts</span>
+    <button class="themechip" id="statusTheme"></button>
+    <span style="font:11px var(--mono)">v0.1.53</span>
+  </footer>
+</div>
+
+<!-- Quick switcher -->
+<div class="scrim" id="qsScrim" hidden>
+  <div class="qs" role="dialog" aria-label="Switch theme">
+    <div class="qin"><i data-i="palette"></i><input id="qsIn" placeholder="Switch theme…" autocomplete="off"></div>
+    <div class="list" id="qsList"></div>
+    <div class="foot"><span><kbd>↑</kbd><kbd>↓</kbd> preview</span><span><kbd>↵</kbd> keep</span><span><kbd>Esc</kbd> go back</span></div>
+  </div>
+</div>
+
+<!-- Export / Import -->
+<div class="scrim" id="dlgScrim" hidden>
+  <div class="dlg">
+    <h2 id="dlgTitle"></h2>
+    <p class="hint" id="dlgHint"></p>
+    <textarea id="dlgText" spellcheck="false"></textarea>
+    <div class="err" id="dlgErr"></div>
+    <div class="btns"><button class="btn" id="dlgCancel">Close</button><button class="btn primary" id="dlgOk"></button></div>
+  </div>
+</div>
+
+<script>
+// ── Icons (lucide paths) ─────────────────────────────────
+const ICONS = {
+  term: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>',
+  git: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  palette: '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  chev: '<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  gear: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  min: '<path d="M5 12h14"/>',
+  max: '<rect width="16" height="16" x="4" y="4" rx="2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  down: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+  up: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+  undo: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  pipette: '<path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/>',
+};
+const icon = (n) => `<svg class="i" viewBox="0 0 24 24">${ICONS[n] || ""}</svg>`;
+const paintIcons = (root = document) => root.querySelectorAll("i[data-i]").forEach((el) => (el.outerHTML = icon(el.dataset.i)));
+paintIcons();
+
+// ── Themes ───────────────────────────────────────────────
+// colors: the tokens styles.css already reads. blue/cyan feed the terminal and editor.
+const BUILTIN = [
+  { id: "tri-dark", name: "tri-code Dark", kind: "dark", by: "tri-code", colors: { bg: "#0e0f12", panel: "#15171c", canvas: "#0b0c0f", line: "#24272f", hover: "#1c1f26", raised: "#232733", text: "#d6d8de", muted: "#7d828f", accent: "#7aa2f7", ok: "#9ece6a", warn: "#e0af68", bad: "#f7768e", violet: "#bb9af7", blue: "#7aa2f7", cyan: "#7dcfff" } },
+  { id: "tri-light", name: "tri-code Light", kind: "light", by: "tri-code", colors: { bg: "#fbfbfc", panel: "#f1f2f5", canvas: "#e6e8ed", line: "#d9dce3", hover: "#e6e8ee", raised: "#dfe2ea", text: "#23262d", muted: "#6b7080", accent: "#4a6fc0", ok: "#3d7a1c", warn: "#9a6400", bad: "#c4314b", violet: "#7c4dbd", blue: "#2f5fc4", cyan: "#0f7a8a" } },
+  { id: "paper", name: "Paper", kind: "light", by: "tri-code", colors: { bg: "#ffffff", panel: "#f7f5f2", canvas: "#ece7e0", line: "#e4dfd8", hover: "#efebe6", raised: "#e8e3dc", text: "#1f1d1a", muted: "#8a847b", accent: "#c2410c", ok: "#3f7d3a", warn: "#a16207", bad: "#b91c1c", violet: "#7e22ce", blue: "#1d4ed8", cyan: "#0e7490" } },
+  { id: "oled", name: "Midnight OLED", kind: "dark", by: "tri-code", colors: { bg: "#000000", panel: "#0a0a0a", canvas: "#000000", line: "#1d1d1d", hover: "#141414", raised: "#1a1a1a", text: "#e6e6e6", muted: "#6e6e6e", accent: "#00d1b2", ok: "#4ade80", warn: "#fbbf24", bad: "#fb7185", violet: "#c084fc", blue: "#60a5fa", cyan: "#22d3ee" } },
+  { id: "neon", name: "Neon Dusk", kind: "dark", by: "tri-code", colors: { bg: "#1b1426", panel: "#160f20", canvas: "#110b19", line: "#2f2440", hover: "#241a32", raised: "#2f2440", text: "#f1e7ff", muted: "#8b7aa8", accent: "#ff5fa2", ok: "#72f1b8", warn: "#fede5d", bad: "#fe4450", violet: "#c792ea", blue: "#6cb6ff", cyan: "#36f9f6" } },
+  { id: "tokyo", name: "Tokyo Night", kind: "dark", by: "community", colors: { bg: "#1a1b26", panel: "#16161e", canvas: "#121219", line: "#292e42", hover: "#1f2335", raised: "#292e42", text: "#c0caf5", muted: "#565f89", accent: "#7aa2f7", ok: "#9ece6a", warn: "#e0af68", bad: "#f7768e", violet: "#bb9af7", blue: "#7aa2f7", cyan: "#7dcfff" } },
+  { id: "mocha", name: "Catppuccin Mocha", kind: "dark", by: "community", colors: { bg: "#1e1e2e", panel: "#181825", canvas: "#11111b", line: "#313244", hover: "#262637", raised: "#313244", text: "#cdd6f4", muted: "#7f849c", accent: "#cba6f7", ok: "#a6e3a1", warn: "#f9e2af", bad: "#f38ba8", violet: "#cba6f7", blue: "#89b4fa", cyan: "#94e2d5" } },
+  { id: "gruvbox", name: "Gruvbox Dark", kind: "dark", by: "community", colors: { bg: "#282828", panel: "#1d2021", canvas: "#161819", line: "#3c3836", hover: "#32302f", raised: "#3c3836", text: "#ebdbb2", muted: "#928374", accent: "#fe8019", ok: "#b8bb26", warn: "#fabd2f", bad: "#fb4934", violet: "#d3869b", blue: "#83a598", cyan: "#8ec07c" } },
+  { id: "nord", name: "Nord", kind: "dark", by: "community", colors: { bg: "#2e3440", panel: "#2a2f3a", canvas: "#242933", line: "#3b4252", hover: "#353b48", raised: "#3b4252", text: "#e5e9f0", muted: "#7b88a1", accent: "#88c0d0", ok: "#a3be8c", warn: "#ebcb8b", bad: "#bf616a", violet: "#b48ead", blue: "#81a1c1", cyan: "#8fbcbb" } },
+  { id: "hc", name: "High Contrast", kind: "dark", by: "tri-code", colors: { bg: "#000000", panel: "#000000", canvas: "#000000", line: "#9a9a9a", hover: "#1f1f1f", raised: "#262626", text: "#ffffff", muted: "#cfcfcf", accent: "#ffd400", ok: "#3fff7f", warn: "#ffd400", bad: "#ff6b6b", violet: "#d6a3ff", blue: "#6cb6ff", cyan: "#3ff0ff" } },
+  { id: "dawn", name: "Rosé Pine Dawn", kind: "light", by: "community", colors: { bg: "#faf4ed", panel: "#f2e9e1", canvas: "#e9dfd5", line: "#dfdad9", hover: "#f4ede8", raised: "#e6ddd5", text: "#575279", muted: "#9893a5", accent: "#d7827e", ok: "#286983", warn: "#ea9d34", bad: "#b4637a", violet: "#907aa9", blue: "#286983", cyan: "#56949f" } },
+  { id: "solar", name: "Solarized Light", kind: "light", by: "community", colors: { bg: "#fdf6e3", panel: "#eee8d5", canvas: "#e4ddc6", line: "#ddd6c1", hover: "#f3ecd8", raised: "#e4ddc8", text: "#586e75", muted: "#93a1a1", accent: "#268bd2", ok: "#859900", warn: "#b58900", bad: "#dc322f", violet: "#6c71c4", blue: "#268bd2", cyan: "#2aa198" } },
+];
+const TOKEN_GROUPS = [
+  ["Surfaces", [["bg", "Window"], ["panel", "Panels & bars"], ["canvas", "Canvas"], ["raised", "Raised"], ["hover", "Hover"], ["line", "Borders"]]],
+  ["Text", [["text", "Text"], ["muted", "Muted"]]],
+  ["Accent & signals", [["accent", "Accent"], ["ok", "Done · added · strings"], ["warn", "Blocked · modified"], ["bad", "Error · deleted"], ["violet", "Renamed · keywords"]]],
+  ["Terminal & syntax", [["blue", "Blue · functions · working"], ["cyan", "Cyan · types"]]],
+];
+const KEYS = TOKEN_GROUPS.flatMap(([, t]) => t.map(([k]) => k));
+const ACCENTS = ["#7aa2f7", "#bb9af7", "#ff5fa2", "#f7768e", "#ff9e64", "#e0af68", "#9ece6a", "#2ac3de"];
+const PROJECT = { dark: ["#5aa9e0", "#e8b043", "#8fbf5a", "#b884dc", "#e47e5f"], light: ["#2f7fb8", "#c98a12", "#5b8a2e", "#8a4fb0", "#c0583a"] };
+
+// ── State (remembered between reloads, like look.ts does) ─
+const KEY = "tri-code-themes-mockup";
+const DEFAULTS = { theme: "tri-dark", mode: "single", day: "paper", night: "tokyo", slot: "night", accent: null, projOwn: true, density: "cozy", corners: "soft", chrome: "flat", gap: 8, size: 13, fontUi: 'system-ui, "Segoe UI", sans-serif', fontMono: '"JetBrains Mono", ui-monospace, Consolas, monospace', filter: "all", custom: [] };
+let S = { ...DEFAULTS };
+try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const osDark = matchMedia("(prefers-color-scheme: dark)");
+let sim = osDark.matches ? "night" : "day";   // which slot "the OS" is in; clicking a slot simulates it
+let preview = null;                            // a theme id shown while hovering / arrowing
+
+const all = () => [...BUILTIN, ...S.custom];
+const byId = (id) => all().find((t) => t.id === id) || BUILTIN[0];
+const activeId = () => (S.mode === "single" ? S.theme : S[sim]);
+const shownId = () => preview || activeId();
+
+// ── Colour helpers ───────────────────────────────────────
+const hex = (h) => { h = h.replace("#", ""); if (h.length === 3) h = [...h].map((c) => c + c).join(""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const lum = (h) => { const [r, g, b] = hex(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+// ── Paint ────────────────────────────────────────────────
+const root = document.documentElement, app = document.getElementById("app");
+let fadeT;
+function paintTheme(t, fade = true) {
+  if (fade) { document.body.classList.add("fade"); clearTimeout(fadeT); fadeT = setTimeout(() => document.body.classList.remove("fade"), 260); }
+  const c = t.colors;
+  for (const k of KEYS) root.style.setProperty(`--${k}`, c[k]);
+  if (S.accent) root.style.setProperty("--accent", S.accent);
+  root.style.colorScheme = t.kind;
+  const pal = PROJECT[t.kind];
+  pal.forEach((p, i) => root.style.setProperty(`--p${i + 1}`, S.projOwn ? p : "var(--accent)"));
+  const dots = dotHtml(t);
+  document.getElementById("statusTheme").innerHTML = `${dots}${t.name}`;
+}
+function paintStyle() {
+  const d = { compact: [24, 24, 12.5], cozy: [28, 28, 13], roomy: [34, 34, 13.5] }[S.density];
+  root.style.setProperty("--bar", d[0] + "px");
+  root.style.setProperty("--row", d[1] + "px");
+  root.style.setProperty("--r", { sharp: "0px", soft: "6px", round: "12px" }[S.corners]);
+  root.style.setProperty("--gap", S.gap + "px");
+  root.style.setProperty("--fs", S.size + "px");
+  root.style.setProperty("--ui", S.fontUi);
+  root.style.setProperty("--mono", S.fontMono);
+  app.dataset.chrome = S.chrome;
+}
+const dotHtml = (t) => `<span class="dots">${["accent", "ok", "warn", "bad", "violet"].map((k) => `<i style="background:${k === "accent" && S.accent ? S.accent : t.colors[k]}"></i>`).join("")}</span>`;
+const varsOf = (t) => KEYS.map((k) => `--${k}:${t.colors[k]}`).join(";");
+
+// ── Drawer: mode & slots ─────────────────────────────────
+function renderMode() {
+  document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === S.mode));
+  document.getElementById("slotsWrap").hidden = S.mode !== "system";
+  document.querySelectorAll(".slot").forEach((b) => {
+    const slot = b.dataset.slot;
+    b.classList.toggle("on", S.slot === slot);
+    b.querySelector(`[data-slotname]`).innerHTML = `${dotHtml(byId(S[slot]))}${byId(S[slot]).name}`;
+    b.querySelector(`[data-now]`).textContent = sim === slot ? "showing" : "";
+  });
+}
+
+// ── Drawer: theme cards ──────────────────────────────────
+function cardHtml(t) {
+  const c = t.colors, on = t.id === (S.mode === "single" ? S.theme : S[S.slot]);
+  const bars = [[["violet", 18], ["blue", 30], ["muted", 20]], [["muted", 10], ["text", 22], ["ok", 34]], [["muted", 10], ["cyan", 16], ["warn", 12], ["text", 18]], [["violet", 14], ["bad", 26]]];
+  return `<button class="card${on ? " on" : ""}" data-id="${t.id}">
+    <div class="mini" style="${varsOf(t)}">
+      <div class="ms"><i class="on"></i><i></i><i></i></div>
+      <div class="mw"><div class="mb"><b></b></div><div class="mc">${bars.map((r) => `<div>${r.map(([k, w]) => `<span style="width:${w}%;background:${c[k]}"></span>`).join("")}</div>`).join("")}</div></div>
+      <div class="pal">${["bad", "ok", "warn", "blue", "violet", "cyan"].map((k) => `<i style="background:${c[k]}"></i>`).join("")}</div>
+    </div>
+    <div class="meta"><span class="nm">${esc(t.name)}</span><span class="tag">${t.custom ? "custom" : t.kind}</span>${on ? `<span class="ok">${icon("check")}</span>` : ""}</div>
+  </button>`;
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+function renderCards() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const list = all().filter((t) => (S.filter === "all" || t.kind === S.filter) && (!q || t.name.toLowerCase().includes(q)));
+  document.getElementById("cards").innerHTML = list.map(cardHtml).join("") +
+    `<button class="card add" id="addCard">${icon("plus")}Import a theme</button>`;
+  document.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b.dataset.f === S.filter));
+}
+const cardsEl = document.getElementById("cards");
+cardsEl.addEventListener("click", (e) => {
+  if (e.target.closest("#addCard")) return openImport();
+  const card = e.target.closest(".card[data-id]");
+  if (!card) return;
+  choose(card.dataset.id);
+});
+cardsEl.addEventListener("mouseover", (e) => {
+  const card = e.target.closest(".card[data-id]");
+  if (!card || preview === card.dataset.id) return;
+  preview = card.dataset.id;
+  paintTheme(byId(preview));
+  flash(`Previewing ${byId(preview).name} · click to keep`);
+});
+cardsEl.addEventListener("mouseleave", () => { if (!preview) return; preview = null; paintTheme(byId(activeId())); flash(""); });
+
+function choose(id) {
+  if (S.mode === "single") S.theme = id;
+  else { S[S.slot] = id; sim = S.slot; }
+  preview = null; save(); renderAll();
+  flash(`Theme: ${byId(id).name}`);
+}
+
+// ── Drawer: style controls ───────────────────────────────
+function renderStyle() {
+  const theme = byId(activeId());
+  const acc = document.getElementById("accents");
+  acc.innerHTML = `<button class="acc auto${!S.accent ? " on" : ""}" style="--c:${theme.colors.accent}" title="Theme's accent" data-a=""></button>` +
+    ACCENTS.map((a) => `<button class="acc${S.accent === a ? " on" : ""}" style="--c:${a}" data-a="${a}"></button>`).join("") +
+    `<label class="acc custom${S.accent && !ACCENTS.includes(S.accent) ? " on" : ""}" style="--c:${S.accent || "#888"}" title="Any colour">${icon("pipette")}<input type="color" id="accPick" value="${S.accent || theme.colors.accent}"></label>`;
+  document.getElementById("projToggle").classList.toggle("on", S.projOwn);
+  for (const [id, key] of [["densSeg", "density"], ["cornSeg", "corners"], ["chromeSeg", "chrome"]])
+    document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === S[key]));
+  document.getElementById("gap").value = S.gap; document.getElementById("gapVal").textContent = S.gap + "px";
+  document.getElementById("size").value = S.size; document.getElementById("sizeVal").textContent = S.size + "px";
+  document.getElementById("fontUi").value = S.fontUi; document.getElementById("fontMono").value = S.fontMono;
+}
+document.getElementById("accents").addEventListener("click", (e) => {
+  const b = e.target.closest("button.acc"); if (!b) return;
+  S.accent = b.dataset.a || null; save(); renderAll();
+});
+document.getElementById("accents").addEventListener("input", (e) => {
+  if (e.target.id !== "accPick") return;
+  S.accent = e.target.value; root.style.setProperty("--accent", S.accent);
+});
+document.getElementById("accents").addEventListener("change", (e) => { if (e.target.id === "accPick") { save(); renderAll(); } });
+document.getElementById("projToggle").onclick = () => { S.projOwn = !S.projOwn; save(); renderAll(); };
+for (const [id, key] of [["densSeg", "density"], ["cornSeg", "corners"], ["chromeSeg", "chrome"]])
+  document.getElementById(id).addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S[key] = b.dataset.v; save(); paintStyle(); renderStyle(); });
+document.getElementById("gap").oninput = (e) => { S.gap = +e.target.value; save(); paintStyle(); renderStyle(); };
+document.getElementById("size").oninput = (e) => { S.size = +e.target.value; save(); paintStyle(); renderStyle(); };
+document.getElementById("fontUi").onchange = (e) => { S.fontUi = e.target.value; save(); paintStyle(); };
+document.getElementById("fontMono").onchange = (e) => { S.fontMono = e.target.value; save(); paintStyle(); };
+
+// ── Drawer: customize ────────────────────────────────────
+function renderCustom() {
+  const t = byId(activeId());
+  document.getElementById("editDots").innerHTML = dotHtml(t);
+  const nameIn = document.getElementById("editName");
+  nameIn.value = t.name; nameIn.readOnly = !t.custom;
+  document.getElementById("editSub").textContent = t.custom ? `custom · ${t.kind} · based on ${t.base || "scratch"}` : `built-in · ${t.kind} · by ${t.by}`;
+  document.getElementById("resetBtn").hidden = !t.custom;
+  const c = t.colors;
+  document.getElementById("tokens").innerHTML = TOKEN_GROUPS.map(([g, toks]) => `<div class="sec" style="padding-top:12px"><h3>${g}</h3><div class="tokens">${toks.map(([k, label]) => {
+    const r = ["text", "muted", "accent", "ok", "warn", "bad", "violet", "blue", "cyan"].includes(k) ? ratio(c[k], c.bg) : null;
+    const cls = r == null ? "" : r >= 4.5 ? "good" : r >= 3 ? "meh" : "bad";
+    return `<div class="tok"><span class="sw" style="--c:${c[k]}"><input type="color" data-k="${k}" value="${c[k]}"></span><span class="tn">${label}</span>${r != null ? `<span class="contrast ${cls}" title="Contrast against Window">${r.toFixed(1)}</span>` : ""}<span class="var">--${k}</span><span class="tv">${c[k]}</span></div>`;
+  }).join("")}</div></div>`).join("");
+}
+// Editing a built-in makes a copy first, so the shipped themes never change underfoot.
+function editable() {
+  let t = byId(activeId());
+  if (t.custom) return t;
+  const copy = { ...t, id: "custom-" + Date.now().toString(36), name: `${t.name} (mine)`, by: "you", custom: true, base: t.name, colors: { ...t.colors } };
+  S.custom.push(copy);
+  if (S.mode === "single") S.theme = copy.id; else S[sim] = copy.id;
+  return copy;
+}
+document.getElementById("tokens").addEventListener("input", (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  const wasBuiltin = !byId(activeId()).custom;
+  const t = editable();
+  t.colors[k] = e.target.value;
+  paintTheme(t, false);
+  e.target.parentElement.style.setProperty("--c", e.target.value);
+  e.target.closest(".tok").querySelector(".tv").textContent = e.target.value;
+  if (wasBuiltin) { renderCards(); renderMode(); const nm = document.getElementById("editName"); nm.value = t.name; nm.readOnly = false; document.getElementById("editSub").textContent = `custom · ${t.kind} · based on ${t.base}`; document.getElementById("resetBtn").hidden = false; }
+});
+document.getElementById("tokens").addEventListener("change", () => { save(); renderAll(); });
+document.getElementById("editName").addEventListener("input", (e) => { const t = byId(activeId()); if (!t.custom) return; t.name = e.target.value || "Untitled"; save(); renderCards(); paintTheme(t, false); });
+document.getElementById("dupBtn").onclick = () => {
+  const t = byId(activeId());
+  const copy = { ...t, id: "custom-" + Date.now().toString(36), name: `${t.name} copy`, by: "you", custom: true, base: t.base || t.name, colors: { ...t.colors } };
+  S.custom.push(copy); choose(copy.id);
+  document.getElementById("editName").focus(); document.getElementById("editName").select();
+};
+document.getElementById("resetBtn").onclick = () => {
+  const t = byId(activeId()); if (!t.custom) return;
+  S.custom = S.custom.filter((x) => x.id !== t.id);
+  const back = BUILTIN.find((b) => b.name === t.base)?.id || "tri-dark";
+  if (S.theme === t.id) S.theme = back; if (S.day === t.id) S.day = "paper"; if (S.night === t.id) S.night = "tokyo";
+  save(); renderAll(); flash(`Deleted ${t.name}`);
+};
+
+// ── Export / Import ──────────────────────────────────────
+const dlg = { scrim: document.getElementById("dlgScrim"), title: document.getElementById("dlgTitle"), hint: document.getElementById("dlgHint"), text: document.getElementById("dlgText"), err: document.getElementById("dlgErr"), ok: document.getElementById("dlgOk") };
+let dlgAction = null;
+const toFile = (t) => JSON.stringify({ $schema: "https://tri-code.dev/theme.v1.json", name: t.name, kind: t.kind, colors: t.colors }, null, 2);
+document.getElementById("exportBtn").onclick = () => {
+  const t = byId(activeId());
+  openDlg(`Export “${t.name}”`, `Save as ~/.tri-code/themes/${slug(t.name)}.json, or share it. Any tri-code can import it.`, toFile(t), "Copy JSON", () => {
+    navigator.clipboard?.writeText(dlg.text.value).then(() => flash("Theme JSON copied"), () => {});
+    dlg.text.select(); return true;
+  });
+};
+function openImport() {
+  openDlg("Import a theme", "Paste a tri-code theme (or edit this sample). Missing colours fall back to the closest built-in.", toFile({ name: "Forest", kind: "dark", colors: { ...byId("gruvbox").colors, bg: "#1b2420", panel: "#151d19", canvas: "#101613", line: "#2a3a31", hover: "#1f2b25", raised: "#273730", text: "#dfe9df", muted: "#7f9487", accent: "#7fd18b" } }), "Import", () => {
+    let j; try { j = JSON.parse(dlg.text.value); } catch (e) { dlg.err.textContent = "That isn't valid JSON: " + e.message; return false; }
+    if (!j || typeof j.colors !== "object") { dlg.err.textContent = "A theme needs a \"colors\" object."; return false; }
+    const kind = j.kind === "light" ? "light" : "dark", base = BUILTIN.find((b) => b.id === (kind === "light" ? "tri-light" : "tri-dark"));
+    const colors = {};
+    for (const k of KEYS) colors[k] = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(j.colors[k] || "") ? j.colors[k] : base.colors[k];
+    const t = { id: "custom-" + Date.now().toString(36), name: String(j.name || "Imported"), kind, by: "you", custom: true, base: "import", colors };
+    S.custom.push(t); choose(t.id); flash(`Imported ${t.name}`); return true;
+  });
+}
+document.getElementById("importBtn").onclick = openImport;
+function openDlg(title, hint, text, okLabel, action) {
+  dlg.title.textContent = title; dlg.hint.textContent = hint; dlg.text.value = text; dlg.err.textContent = ""; dlg.ok.textContent = okLabel;
+  dlgAction = action; dlg.scrim.hidden = false; dlg.text.focus();
+}
+// Import closes on success; Export stays open so the copied JSON is still there to read.
+dlg.ok.onclick = () => { if (dlgAction && dlgAction() && dlg.ok.textContent === "Import") dlg.scrim.hidden = true; };
+document.getElementById("dlgCancel").onclick = () => (dlg.scrim.hidden = true);
+dlg.scrim.addEventListener("mousedown", (e) => { if (e.target === dlg.scrim) dlg.scrim.hidden = true; });
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+// ── Command palette (Alt+X). "Switch theme…" turns it into the theme list (also Alt+Shift+T):
+//    arrows preview live, Enter keeps, Esc goes back ─
+const COMMANDS = [
+  { title: "Switch theme…", hint: "preview as you move, Enter keeps", grp: "Theme", run: () => openQs("theme") },
+  { title: "Theme and fonts", hint: "Settings › Appearance", grp: "Theme", run: () => openSettings("secThemes") },
+  { title: "Customize theme", hint: "duplicate, edit colours, import, export", grp: "Theme", run: () => openSettings("secCustom") },
+  { title: "Layout and fonts", hint: "density, corners, windows, type", grp: "Theme", run: () => openSettings("secStyle") },
+  { title: "Appearance", hint: "this project's accent, background, dim, dither", grp: "Project", run: () => flash("Project appearance popover: unchanged by themes") },
+  { title: "Settings", hint: "opening files, windows, hotkeys", grp: "App", run: () => openSettings("secThemes") },
+];
+const qs = { scrim: document.getElementById("qsScrim"), input: document.getElementById("qsIn"), list: document.getElementById("qsList"), idx: 0, items: [], mode: "cmd" };
+function openQs(mode = "cmd") {
+  qs.mode = mode;
+  qs.scrim.hidden = false; qs.input.value = "";
+  qs.input.placeholder = mode === "theme" ? "Switch theme…" : "Run a command…";
+  qs.idx = mode === "theme" ? Math.max(0, all().findIndex((t) => t.id === activeId())) : 0;
+  qs.scrim.querySelector(".foot").innerHTML = mode === "theme"
+    ? "<span><kbd>↑</kbd><kbd>↓</kbd> preview</span><span><kbd>↵</kbd> keep</span><span><kbd>Esc</kbd> go back</span>"
+    : "<span><kbd>↑</kbd><kbd>↓</kbd> choose</span><span><kbd>↵</kbd> run</span><span><kbd>Esc</kbd> close</span>";
+  renderQs(); qs.input.focus();
+}
+function closeQs(keep) {
+  qs.scrim.hidden = true;
+  if (qs.mode === "cmd") { if (keep && qs.items[qs.idx]) qs.items[qs.idx].run(); return; }
+  if (keep && qs.items[qs.idx]) choose(qs.items[qs.idx].id);
+  else { preview = null; paintTheme(byId(activeId())); flash(""); }
+}
+function renderCmds() {
+  const q = qs.input.value.trim().toLowerCase();
+  qs.items = COMMANDS.filter((c) => `${c.grp} ${c.title} ${c.hint}`.toLowerCase().includes(q));
+  qs.idx = Math.min(qs.idx, Math.max(0, qs.items.length - 1));
+  let last = "";
+  qs.list.innerHTML = qs.items.map((c, i) => {
+    const head = c.grp !== last ? `<div class="grp">${esc(c.grp)}</div>` : ""; last = c.grp;
+    return `${head}<button class="it${i === qs.idx ? " on" : ""}" data-i="${i}"><i data-i="${c.grp === "Theme" ? "palette" : "gear"}"></i><span class="nm">${esc(c.title)}</span><span class="cur">${esc(c.hint)}</span></button>`;
+  }).join("");
+  paintIcons(qs.list);
+  qs.list.querySelector(".it.on")?.scrollIntoView({ block: "nearest" });
+}
+function renderQs() {
+  if (qs.mode === "cmd") return renderCmds();
+  const q = qs.input.value.trim().toLowerCase();
+  const dark = all().filter((t) => t.kind === "dark" && t.name.toLowerCase().includes(q));
+  const light = all().filter((t) => t.kind === "light" && t.name.toLowerCase().includes(q));
+  qs.items = [...dark, ...light];
+  qs.idx = Math.min(qs.idx, Math.max(0, qs.items.length - 1));
+  const row = (t, i) => `<button class="it${i === qs.idx ? " on" : ""}" data-i="${i}">${dotHtml(t)}<span class="nm">${esc(t.name)}</span>${t.id === activeId() ? '<span class="cur">current</span>' : ""}</button>`;
+  qs.list.innerHTML = (dark.length ? `<div class="grp">Dark</div>` + dark.map((t, i) => row(t, i)).join("") : "") +
+    (light.length ? `<div class="grp">Light</div>` + light.map((t, i) => row(t, i + dark.length)).join("") : "");
+  const t = qs.items[qs.idx];
+  if (t) { preview = t.id; paintTheme(t); }
+  qs.list.querySelector(".it.on")?.scrollIntoView({ block: "nearest" });
+}
+qs.input.addEventListener("input", () => { qs.idx = 0; renderQs(); });
+qs.input.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { qs.idx = Math.min(qs.items.length - 1, qs.idx + 1); renderQs(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { qs.idx = Math.max(0, qs.idx - 1); renderQs(); e.preventDefault(); }
+  else if (e.key === "Enter") closeQs(true);
+  else if (e.key === "Escape") closeQs(false);
+});
+qs.list.addEventListener("mousemove", (e) => { const b = e.target.closest(".it"); if (b && +b.dataset.i !== qs.idx) { qs.idx = +b.dataset.i; renderQs(); } });
+qs.list.addEventListener("click", (e) => { if (e.target.closest(".it")) closeQs(true); });
+qs.scrim.addEventListener("mousedown", (e) => { if (e.target === qs.scrim) closeQs(false); });
+document.addEventListener("keydown", (e) => {
+  if (e.altKey && e.shiftKey && e.code === "KeyT") { e.preventDefault(); qs.scrim.hidden ? openQs("theme") : closeQs(false); }
+  else if (e.altKey && !e.shiftKey && e.code === "KeyX") { e.preventDefault(); qs.scrim.hidden ? openQs("cmd") : closeQs(false); }
+  else if (e.key === "Escape" && !dlg.scrim.hidden) dlg.scrim.hidden = true;
+  else if (e.key === "Escape" && !setScrim.hidden && qs.scrim.hidden) setDrawer(false);
+});
+document.getElementById("qsBtn").onclick = () => openQs("cmd");
+document.getElementById("statusTheme").onclick = () => openQs("theme");
+document.getElementById("projAppBtn").onclick = () => flash("Project appearance popover: unchanged by themes");
+
+// ── Settings dialog chrome ───────────────────────────────
+const setScrim = document.getElementById("setScrim");
+const setDrawer = (open) => { setScrim.hidden = !open; };
+function openSettings(section) {
+  setDrawer(true);
+  requestAnimationFrame(() => document.getElementById(section).scrollIntoView({ block: "start" }));
+}
+document.getElementById("footAppearance").onclick = () => openSettings("secThemes");
+document.getElementById("drawerClose").onclick = () => setDrawer(false);
+setScrim.addEventListener("mousedown", (e) => { if (e.target === setScrim) setDrawer(false); });
+document.getElementById("modeSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.mode = b.dataset.mode; save(); renderAll();
+});
+document.querySelectorAll(".slot").forEach((b) => b.onclick = () => { S.slot = sim = b.dataset.slot; save(); renderAll(); });
+osDark.addEventListener("change", () => { sim = osDark.matches ? "night" : "day"; renderAll(); });
+document.querySelectorAll(".chip").forEach((b) => b.onclick = () => { S.filter = b.dataset.f; save(); renderCards(); });
+document.getElementById("q").oninput = renderCards;
+const scroller = document.getElementById("dscroll");
+document.querySelectorAll(".dnav button").forEach((b) => b.onclick = () => document.getElementById(b.dataset.go).scrollIntoView({ behavior: "smooth", block: "start" }));
+scroller.addEventListener("scroll", () => {
+  let cur = "secThemes";
+  for (const id of ["secThemes", "secStyle", "secCustom"]) if (document.getElementById(id).offsetTop - scroller.offsetTop - 40 <= scroller.scrollTop) cur = id;
+  if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = "secCustom";
+  document.querySelectorAll(".dnav button").forEach((b) => b.classList.toggle("on", b.dataset.go === cur));
+});
+
+let flashT;
+function flash(msg) {
+  const el = document.getElementById("flash");
+  el.textContent = msg || "Alt+X › Switch theme… (or Alt+Shift+T) · Alt+X › Theme and fonts";
+  clearTimeout(flashT);
+}
+
+// the agent's spinner, so the terminal feels alive
+const frames = "✶✸✹✺✹✷".split(""); let fi = 0;
+setInterval(() => (document.getElementById("spinT").textContent = frames[fi++ % frames.length]), 140);
+
+function renderAll() { paintTheme(byId(shownId())); paintStyle(); renderMode(); renderCards(); renderStyle(); renderCustom(); }
+renderAll();
+if (location.hash === "#settings") openSettings("secThemes");
+else if (location.hash === "#palette") openQs("cmd");
+</script>
+</body>
+</html>
