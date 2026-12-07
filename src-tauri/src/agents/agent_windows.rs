@@ -11,7 +11,7 @@
 //! and closing tabs is the webview's job: this module emits an event, and the webview's own spawn
 //! of the PTY completes an open.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -61,6 +61,8 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// `git worktree add` checks out the whole tree, which takes a while in a big repo.
 const WORKTREE_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_WAIT: Duration = Duration::from_secs(300);
+/// A tool the webview runs (agenttools.ts): an issue it creates on Plane or GitHub takes the longest.
+const UI_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(200);
 /// Lines of output a read or a wait returns.
 const LINES: usize = 40;
@@ -113,6 +115,13 @@ pub struct Context {
     pub commands: Vec<String>,
 }
 
+/// The tools on offer beyond the built-in ones, and what the user switched off.
+#[derive(Default)]
+pub struct Catalog {
+    pub ui: Vec<Value>,
+    pub off: HashSet<String>,
+}
+
 /// Who a request comes from: the project and window its token belongs to.
 pub struct Caller {
     pub project: String,
@@ -131,6 +140,10 @@ pub struct Registry {
     projects: HashMap<String, ProjectInfo>,
     /// open requests waiting for their window to start
     pending: HashMap<String, oneshot::Sender<Result<String, String>>>,
+    /// The tools the webview runs, as MCP tool specs (agenttools.ts pushes them).
+    ui_tools: Vec<Value>,
+    /// Tools the user switched off in Settings › Agents, by name, and switches such as "risky_commands".
+    off: HashSet<String>,
 }
 
 impl Registry {
@@ -175,6 +188,21 @@ impl Registry {
         {
             self.tokens.remove(&w.token);
         }
+    }
+
+    pub fn set_tools(&mut self, tools: Vec<Value>, off: Vec<String>) {
+        self.ui_tools = tools;
+        self.off = off.into_iter().collect();
+    }
+
+    /// Whether the user has `tool` switched on. Anything not switched off is on.
+    pub fn on(&self, tool: &str) -> bool {
+        !self.off.contains(tool)
+    }
+
+    /// A tool the webview runs, by name.
+    pub fn ui_tool(&self, name: &str) -> bool {
+        self.ui_tools.iter().any(|t| t["name"] == name)
     }
 
     pub fn caller(&self, token: &str) -> Option<Caller> {
@@ -235,6 +263,16 @@ impl AgentWindows {
 
     pub fn resolve(&self, req: &str, result: Result<String, String>) {
         self.reg.lock().unwrap().resolve(req, result);
+    }
+
+    /// The tools the webview runs and the ones switched off, for the tool list (mcp.rs).
+    pub fn catalog(&self) -> Catalog {
+        let reg = self.reg.lock().unwrap();
+        Catalog { ui: reg.ui_tools.clone(), off: reg.off.clone() }
+    }
+
+    pub fn is_ui_tool(&self, name: &str) -> bool {
+        self.reg.lock().unwrap().ui_tool(name)
     }
 
     /// Where the caller is, or `None` for a token this app doesn't know.
@@ -331,6 +369,20 @@ fn caller(hub: &AgentWindows, headers: &HeaderMap) -> Result<Caller, (StatusCode
         .ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "not a tri-code terminal: TRICODE_TOKEN is missing or unknown"))
 }
 
+/// The caller, if `tool` is switched on in Settings › Agents. The tool list leaves out a tool that is off,
+/// but an agent reads the list once, as it connects, so a call still has to be refused.
+fn caller_for(hub: &AgentWindows, headers: &HeaderMap, tool: &str) -> Result<Caller, (StatusCode, axum::Json<Value>)> {
+    let c = caller(hub, headers)?;
+    if !hub.reg.lock().unwrap().on(tool) {
+        return Err(fail(StatusCode::FORBIDDEN, off_message(tool)));
+    }
+    Ok(c)
+}
+
+pub fn off_message(tool: &str) -> String {
+    format!("the user has switched off {tool} for agents in tri-code (Settings › Agents › Agent tools)")
+}
+
 fn window_of(hub: &AgentWindows, c: &Caller, id: &str) -> Result<Window, (StatusCode, axum::Json<Value>)> {
     hub.reg
         .lock()
@@ -372,7 +424,7 @@ pub(super) struct WaitBody {
 }
 
 pub(super) async fn list(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "list_windows")?;
     let reg = hub.reg.lock().unwrap();
     let windows: Vec<Value> = reg
         .windows_of(&c.project)
@@ -382,7 +434,7 @@ pub(super) async fn list(State(hub): State<Arc<AgentWindows>>, headers: HeaderMa
 }
 
 pub(super) async fn open(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<OpenBody>) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "open_window")?;
     let (allowed, names) = {
         let reg = hub.reg.lock().unwrap();
         (reg.allowed(&c.project, &body.command).cloned(), reg.names(&c.project))
@@ -418,13 +470,13 @@ pub(super) async fn open(State(hub): State<Arc<AgentWindows>>, headers: HeaderMa
 }
 
 pub(super) async fn status(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "status")?;
     let w = window_of(&hub, &c, &id)?;
     Ok(axum::Json(json!({ "window": w.tab, "name": w.name, "by": if w.by_agent { "agent" } else { "you" } })))
 }
 
 pub(super) async fn output(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, Query(q): Query<OutputQuery>) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "read")?;
     let w = window_of(&hub, &c, &id)?;
     let (bytes, _) = hub.ptys.snapshot(w.pty).map_err(gone)?;
     let n = q.lines.unwrap_or(LINES).clamp(1, 2000);
@@ -432,7 +484,7 @@ pub(super) async fn output(State(hub): State<Arc<AgentWindows>>, headers: Header
 }
 
 pub(super) async fn input(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, axum::Json(body): axum::Json<InputBody>) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "send")?;
     let w = window_of(&hub, &c, &id)?;
     let mut data = body.text;
     if body.enter {
@@ -443,7 +495,7 @@ pub(super) async fn input(State(hub): State<Arc<AgentWindows>>, headers: HeaderM
 }
 
 pub(super) async fn wait(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>, axum::Json(body): axum::Json<WaitBody>) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "wait_for")?;
     let w = window_of(&hub, &c, &id)?;
     if body.pattern.is_empty() {
         return Err(fail(StatusCode::BAD_REQUEST, "pattern is empty"));
@@ -463,7 +515,7 @@ pub(super) async fn wait(State(hub): State<Arc<AgentWindows>>, headers: HeaderMa
 }
 
 pub(super) async fn close(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, Path(id): Path<String>) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "close_window")?;
     let w = window_of(&hub, &c, &id)?;
     if !w.by_agent {
         return Err(fail(StatusCode::FORBIDDEN, "you opened this window; an agent can only close windows it opened"));
@@ -482,7 +534,7 @@ pub(super) struct WorktreeBody {
 /// Make a Worktree and move the calling window to it. The webview does both (agentworktree.ts) and
 /// answers with `agent_worktree_made`, or `agent_open_failed` with the reason.
 pub(super) async fn worktree(State(hub): State<Arc<AgentWindows>>, headers: HeaderMap, axum::Json(body): axum::Json<WorktreeBody>) -> Reply {
-    let c = caller(&hub, &headers)?;
+    let c = caller_for(&hub, &headers, "create_worktree")?;
     if body.branch.trim().is_empty() {
         return Err(fail(StatusCode::BAD_REQUEST, "branch is empty"));
     }
@@ -520,6 +572,28 @@ pub(super) async fn workflow_return(State(hub): State<Arc<AgentWindows>>, header
         .emit("workflow-return", json!({ "tab": c.tab, "result": body.result }))
         .map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(axum::Json(json!({ "received": true })))
+}
+
+/// A tool the webview runs (agenttools.ts): the call goes to it as `agent-ui`, and its answer comes back
+/// with `agent_ui_done` as `{ text, image? }`, or `agent_open_failed` with the reason.
+pub(super) async fn ui(hub: &AgentWindows, headers: &HeaderMap, tool: &str, args: &Value) -> Reply {
+    let c = caller_for(hub, headers, tool)?;
+    let req = new_token();
+    let (tx, rx) = oneshot::channel();
+    hub.reg.lock().unwrap().park(req.clone(), tx);
+    let sent = hub.app.emit("agent-ui", json!({ "req": req, "project": c.project, "tab": c.tab, "tool": tool, "args": args }));
+    if let Err(e) = sent {
+        hub.reg.lock().unwrap().unpark(&req);
+        return Err(fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+    }
+    match tokio::time::timeout(UI_TIMEOUT, rx).await {
+        Ok(Ok(Ok(done))) => serde_json::from_str(&done).map(axum::Json).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+        Ok(Ok(Err(e))) => Err(fail(StatusCode::CONFLICT, e)),
+        _ => {
+            hub.reg.lock().unwrap().unpark(&req);
+            Err(fail(StatusCode::GATEWAY_TIMEOUT, format!("tri-code didn't finish {tool} in time")))
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -591,6 +665,24 @@ pub fn agent_allowed(hub: tauri::State<'_, Arc<AgentWindows>>, allowed: HashMap<
     let mut reg = hub.reg.lock().unwrap();
     reg.set_allowed(allowed);
     reg.projects = projects;
+}
+
+/// The tools the webview runs and the ones the user switched off, from Settings › Agents (agenttools.ts).
+#[tauri::command]
+pub fn agent_tools(hub: tauri::State<'_, Arc<AgentWindows>>, tools: Vec<Value>, off: Vec<String>) {
+    hub.reg.lock().unwrap().set_tools(tools, off);
+}
+
+/// The tools built into the server, for Settings › Agents to list with their switches.
+#[tauri::command]
+pub fn agent_builtin_tools() -> Vec<Value> {
+    crate::agents::mcp::builtin_tools()
+}
+
+/// A tool the webview ran: `{ text, image? }` goes back to the agent.
+#[tauri::command]
+pub fn agent_ui_done(hub: tauri::State<'_, Arc<AgentWindows>>, req: String, result: Value) {
+    hub.resolve(&req, Ok(result.to_string()));
 }
 
 /// An open the webview refused (the Command is no longer allowed): the agent gets the reason.
@@ -694,6 +786,15 @@ mod tests {
         assert!(r.caller("tok-c").is_some());
         r.forget("t1", 3);
         assert!(r.caller("tok-c").is_none());
+    }
+
+    #[test]
+    fn tools_are_on_until_switched_off() {
+        let mut r = Registry::default();
+        assert!(r.on("send"));
+        r.set_tools(vec![json!({ "name": "open_file" })], vec!["send".into()]);
+        assert!(!r.on("send") && r.on("read"));
+        assert!(r.ui_tool("open_file") && !r.ui_tool("send"));
     }
 
     #[test]

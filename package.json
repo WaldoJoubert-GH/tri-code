@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test ./src/",
     "grammars": "bun scripts/grammar-catalog.ts",
+    "downloads": "bun scripts/downloads.ts",
     "tauri": "tauri"
   },
   "license": "MIT",

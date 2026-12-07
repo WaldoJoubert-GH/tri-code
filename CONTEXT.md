@@ -102,6 +102,10 @@ _Avoid_: Temporary tab.
 **Stamp**:
 A file's modification time and size when the editor read it. Saving sends it back, and a file changed since (an agent wrote to it) is not overwritten without asking.
 
+**Agent Tool**:
+Something an agent in a tri-code terminal can do in the app through tri-code's MCP server, in its own project only: the terminal-window tools Rust serves (`agents/mcp.rs`), and the ones the webview runs (`app/agenttools`), such as `run_command` (any Command Palette Command), `open_file`, `browser_screenshot` and the Issues tools. Each has a switch in Settings › Agent tools, kept as `settings.agentTools` when changed; Risky commands, a switch with no tool of its own, lets `run_command` run the palette's destructive Commands.
+_Avoid_: MCP command, capability, permission.
+
 **Command Palette**:
 The `Alt+X` box under the toolbar that runs any Command by name and opens files (Go to File). The empty box lists recent picks, Commands and files, then every Command by group; typing fuzzy-matches Command titles and the File Index together, Commands first. Built from `commands.ts` each time it opens, so it only offers what applies now (no "Make main" outside Main + stack). A Command with a hotkey runs the same function the hotkey does.
 _Avoid_: Command menu, launcher, Ctrl+Shift+P (tri-code binds only Alt chords).

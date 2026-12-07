@@ -421,6 +421,8 @@ export type Settings = {
   agentNames?: string[];
   /** Whether a Command's new windows take a name, by agent id. A missing one is namesWindows' default. */
   nameCommands?: Record<string, boolean>;
+  /** Agent tools switched away from their default in Settings › Agent tools, by tool name (agenttools). */
+  agentTools?: Record<string, boolean>;
   /** The agent New worktree opens in the new checkout, by id; "" opens nothing. Unset is worktreeAgent's default. */
   worktreeAgent?: string;
   /** The shell command each ✦ Draft runs, by kind (Settings › Git): it reads the prompt on stdin and

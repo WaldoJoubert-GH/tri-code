@@ -135,11 +135,11 @@ export function sendWindow(p: Project, f: Tab, i: number) {
 }
 
 /** What a window is called in the palette: a file window by its file. */
-const windowTitle = (t: Tab) => (t.kind === "editor" ? (t.path ?? "").split("/").pop() || "editor" : tabName(t));
+export const windowTitle = (t: Tab) => (t.kind === "editor" ? (t.path ?? "").split("/").pop() || "editor" : tabName(t));
 
-/** Every command that makes sense right now, in the order the empty palette lists them. */
-export function commands(): Command[] {
-  const p = activeProject();
+/** Every command that makes sense right now, in the order the empty palette lists them. An agent's
+ *  run_command asks for its own project's, which needn't be the one on screen. */
+export function commands(p: Project | undefined = activeProject()): Command[] {
   const out: Command[] = [];
   const add = (c: Command) => out.push(c);
 

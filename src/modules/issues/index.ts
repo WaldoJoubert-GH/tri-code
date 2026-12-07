@@ -7,3 +7,8 @@ export {
   type DevState, type UnifiedIssue, dev, devOf, formatHm, formatHms, inProgress, isActive, issueKey, loadDev, openIssuePanel, shownIssues, panelTitle, runningEntry, slugOf,
   sourcesOf, stateOf, todayTotal,
 } from "./issues";
+// What agent tools (app/agenttools) do to issues, as the panel does.
+export {
+  SOURCE_NAMES, type Source, type TrackedIssue, commentsOf, createIssue, draftOf, ensureComments, labelsFor, postComment, setIssueState,
+  issueLabels, statesFor, syncNow, toggleTimer, updateIssue,
+} from "./issues";

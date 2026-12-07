@@ -6,7 +6,7 @@ import { createSignal } from "solid-js";
 import { sandboxPreview } from "./preview";
 import { hintChord } from "./keys/hints";
 
-export type SettingsPage = "appearance" | "windows" | "agents" | "environments" | "files" | "languages" | "git" | "sandbox" | "signals" | "browser" | "remote" | "cli" | "hotkeys" | "backup" | "preview" | "news";
+export type SettingsPage = "appearance" | "windows" | "agents" | "tools" | "environments" | "files" | "languages" | "git" | "sandbox" | "signals" | "browser" | "remote" | "cli" | "hotkeys" | "backup" | "preview" | "news";
 
 /** Pages that belong to a preview feature: listed only while it is on. */
 export const pageShown = (p: SettingsPage) => p !== "sandbox" || sandboxPreview();

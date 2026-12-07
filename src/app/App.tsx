@@ -18,6 +18,7 @@ import { ClaudeUsage, CommandCodeUsage } from "../modules/usage";
 import { SettingsDialog } from "./settings/Settings";
 import { hotkeysOpen, openSettings, settingsOpen, tabMenuOpen, toggleHotkeys } from "../shared/nav";
 import { startAgentWindows, applyTerminalClear, applyTerminalLook, ensureSession, setLinkHandler } from "../modules/terminal";
+import { startAgentTools } from "./agenttools/agenttools";
 import { startAgentWorktrees, NewWorktreeDialog, WorktreeDialog, newWorktreeOpen } from "../modules/worktrees";
 import { startAgentSetup, trackAgentFocus, SetupBanner, seedAgentKeys } from "../modules/agents";
 import { startCli } from "./cli/cli";
@@ -105,6 +106,7 @@ export default function App() {
   createEffect(on(ready, (r) => r && startPhoneSync(), { defer: true }));
   createEffect(on(ready, (r) => r && startAgentWindows(), { defer: true }));
   createEffect(on(ready, (r) => r && startAgentWorktrees(), { defer: true }));
+  createEffect(on(ready, (r) => r && startAgentTools(), { defer: true }));
   createEffect(on(ready, (r) => r && startAgentSetup(), { defer: true }));
   createEffect(on(ready, (r) => r && startCli(), { defer: true }));
   createEffect(on(ready, (r) => r && trackAgentFocus(), { defer: true }));

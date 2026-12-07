@@ -23,6 +23,7 @@ import { RemotePage } from "../../modules/phone";
 import { BrowserPage } from "../../modules/browser";
 import { NewsPage } from "../../modules/news";
 import { AgentsPage } from "../../modules/agents";
+import { ToolsPage } from "../agenttools/ToolSettings";
 import { BackupPage } from "./Backup";
 import { CliPage } from "../cli/CliSettings";
 import { SandboxPage } from "../../modules/sandbox";
@@ -426,6 +427,7 @@ const PAGES: { page: SettingsPage; name: string; icon: string; blurb: string; bo
   { page: "appearance", name: "Appearance", icon: "palette", blurb: "The theme, keys, file icons and fonts.", body: AppearancePage },
   { page: "windows", name: "Windows", icon: "layout-panel-left", blurb: "The canvas, the sidebar and the status line.", body: WindowsPage },
   { page: "agents", name: "Agents", icon: "bot", blurb: "What the + menu offers, and agents that open windows.", body: AgentsPage },
+  { page: "tools", name: "Agent tools", icon: "wrench", blurb: "What agents can do in tri-code, each switched on or off.", body: ToolsPage },
   { page: "environments", name: "Environments", icon: "server", blurb: "This computer and the ssh hosts projects run on.", body: EnvironmentsPage },
   { page: "files", name: "Files", icon: "folder-search", blurb: "Go to File, linked folders and diffs.", body: FilesPage },
   { page: "languages", name: "Languages", icon: "code", blurb: "Syntax grammars for the editor.", body: LanguagesPage },
