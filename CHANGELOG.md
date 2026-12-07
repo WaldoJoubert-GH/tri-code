@@ -2,7 +2,7 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
-## Unreleased
+## 0.2.2 — 2026-12-07
 
 - Agents can do much more in tri-code through its MCP server: run anything in the Command Palette (`list_commands`, `run_command`), list every window, open a file in the editor, open, reload and picture browser pages and read their console errors, list, read, create, edit and comment on Issues, change their State and time them, and show you a message. Settings › Agent tools switches each tool on or off, the terminal-window tools included. Palette Commands that remove a worktree, restart to update, import a configuration or close your window stay off until you switch on Risky commands.
 - Terminal windows can have names of their own. Click a window's name in its title bar, or its Tab Strip tab while it is focused, to rename it. New claude and pi windows take the first free name from a list (Ada, Grace, Linus…) that Settings › Agents › Window names edits, with a switch per Command. The name shows wherever the window is named: the Tab Strip, the palette, notifications and the phone.
