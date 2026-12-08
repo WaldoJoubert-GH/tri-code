@@ -15,7 +15,7 @@ const state = (issues: UnifiedIssue[], over: Partial<DevState> = {}): DevState =
   config: { sources: ["plane", "local"], plane: { workspace_slug: "w", project_id: "p", project_identifier: "TRI" } },
   issues, states, labels: [], githubLabels: [],
   members: [{ id: "u-anna", name: "Anna K." }, { id: "u-wj", name: "Waldo Joubert" }],
-  githubMembers: [], localNext: 4, timeEntries: [], syncing: false,
+  githubMembers: [], divbloxLists: [], divbloxTags: [], localNext: 4, timeEntries: [], syncing: false,
   ...over,
 });
 

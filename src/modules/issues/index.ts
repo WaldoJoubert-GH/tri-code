@@ -10,5 +10,5 @@ export {
 // What agent tools (app/agenttools) do to issues, as the panel does.
 export {
   SOURCE_NAMES, type Source, type TrackedIssue, commentsOf, createIssue, draftOf, ensureComments, labelsFor, postComment, setIssueState,
-  issueLabels, statesFor, syncNow, toggleTimer, updateIssue,
+  issueLabels, statesFor, syncNow, toggleTimer, updateIssue, agentBrief, eventsOf, freshDivblox, isReadOnly,
 } from "./issues";

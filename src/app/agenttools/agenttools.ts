@@ -15,7 +15,7 @@ import { openFile } from "../../modules/editor";
 import { addressToUrl, browserReload, consoleErrors, navigateBrowser, openUrlInProject, pagePicture } from "../../modules/browser";
 import {
   SOURCE_NAMES, type Source, type TrackedIssue, type UnifiedIssue, commentsOf, createIssue, devOf, draftOf, ensureComments, issueKey, issueLabels,
-  labelsFor, loadDev, postComment, runningEntry, setIssueState, shownIssues, slugOf, sourcesOf, stateOf, statesFor, syncNow, toggleTimer, updateIssue,
+  labelsFor, loadDev, postComment, agentBrief, eventsOf, freshDivblox, isReadOnly, runningEntry, setIssueState, shownIssues, slugOf, sourcesOf, stateOf, statesFor, syncNow, toggleTimer, updateIssue,
 } from "../../modules/issues";
 import { RISKY, RISKY_COMMANDS, absolutePath, byName, findBySlug, isAmbiguous, offOf, toolOn } from "./pure";
 
@@ -95,7 +95,11 @@ function issueOf(p: Project, want: string): UnifiedIssue {
   return (r as UnifiedIssue | undefined) ?? refuse(`no issue ${want} in this project: list_issues lists them`);
 }
 
-const tracked = (i: UnifiedIssue): TrackedIssue => (i.source === "sentry" ? refuse("a Sentry issue can't be changed from tri-code") : i);
+const tracked = (i: UnifiedIssue): TrackedIssue => {
+  if (i.source === "sentry") return refuse("a Sentry issue can't be changed from tri-code");
+  if (isReadOnly(i)) refuse("Divblox tickets are read-only from tri-code: change it in Divblox, or with the Divblox MCP");
+  return i;
+};
 
 function stateName(p: Project, i: UnifiedIssue): string {
   if (i.source === "sentry") return `sentry ${i.level ?? ""}`.trim();
@@ -266,6 +270,14 @@ export const TOOLS: AgentTool[] = [
     run: async ({ p, args }) => {
       const d = await issuesOf(p);
       const i = issueOf(p, str(args.issue));
+      if (i.source === "divblox") {
+        // The same full brief Send to agent pastes, then the ticket's comments.
+        await ensureComments(p, i);
+        const out = [agentBrief(devOf(p.id), await freshDivblox(p, i))];
+        const said = (eventsOf(p.id, issueKey(i)) ?? []).filter((e) => e.kind === "comment");
+        if (said.length) out.push("", "## Comments", ...said.flatMap((c) => ["", `${c.actor}, ${c.at}:`, c.text]));
+        return out.join("\n");
+      }
       const out = [`${slugOf(d, i)} · ${i.title}`, `${SOURCE_NAMES[i.source]} · ${stateName(p, i)}${i.link ? ` · ${i.link}` : ""}`];
       if (i.source !== "sentry" && i.source !== "local") {
         const names = issueLabels(d, i).map((l) => labelsFor(d, i.source as Source).find((x) => x.id === l)?.name ?? l);
@@ -291,7 +303,8 @@ export const TOOLS: AgentTool[] = [
     run: async ({ p, args }) => {
       const d = await issuesOf(p);
       const on = sourcesOf(d.config);
-      const source = (str(args.source) || on[0]) as Source;
+      const source = (str(args.source) || on.find((s) => s !== "divblox") || on[0]) as Source;
+      if (source === "divblox") refuse("Divblox is read-only from tri-code: create the ticket in Divblox, or with the Divblox MCP");
       if (!on.includes(source)) refuse(`${source} isn't one of this project's Sources: ${on.join(", ")}`);
       const title = str(args.title).trim() || refuse("title is empty");
       const all = labelsFor(d, source);
@@ -337,6 +350,7 @@ export const TOOLS: AgentTool[] = [
     run: async ({ p, args }) => {
       const d = await issuesOf(p);
       const i = issueOf(p, str(args.issue));
+      if (i.source === "divblox") refuse("Divblox tickets are read-only from tri-code: comment in Divblox, or with the Divblox MCP");
       if (i.source !== "plane" && i.source !== "github") refuse(`${SOURCE_NAMES[i.source]} issues have no comments`);
       const body = str(args.text).trim() || refuse("text is empty");
       await ensureComments(p, i);
