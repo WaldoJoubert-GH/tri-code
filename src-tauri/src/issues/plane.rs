@@ -453,7 +453,7 @@ fn group_rank(g: Option<&str>) -> u8 {
     }
 }
 
-fn now_iso() -> String {
+pub(crate) fn now_iso() -> String {
     // The panel only needs a parsable timestamp for "synced Xm ago", so format
     // the Unix epoch directly (civil-from-days) instead of pulling in a date crate.
     let secs = std::time::SystemTime::now()

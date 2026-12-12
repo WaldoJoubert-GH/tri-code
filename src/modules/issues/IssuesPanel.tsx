@@ -1,13 +1,16 @@
 // The issues window: a view of the project's `.dev/` folder (Plane, GitHub,
-// Local and Sentry issues),
+// Divblox, Local and Sentry issues),
 // the same files pi-todos and dev-hub read and write. Plain HTML, not a
-// terminal, so plain keys drive it while the window is focused.
+// terminal, so plain keys drive it while the window is focused. Divblox
+// tickets are read-only: every way to change one says so instead.
 
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import { type Project, type Tab, focusTab, setTabTimeline, space, tabName } from "../../shared/state/state";
 import { agentTarget } from "../agents";
 import {
-  ACTIVE_GROUPS, DEFAULT_PROGRESS_LABEL, LEVEL_COLORS, PRIORITY_COLORS, SOURCES, SOURCE_NAMES, type DevState,
+  ACTIVE_GROUPS, DEFAULT_DIVBLOX_PREFIX, DEFAULT_PROGRESS_LABEL, DIVBLOX_ENDPOINT, LEVEL_COLORS, PRIORITY_COLORS, SOURCES, SOURCE_NAMES,
+  type DevState, type DivbloxIssue, type DivbloxList, type DivbloxProject,
+  agentBrief, divbloxCheck, divbloxGroup, divbloxLists, divbloxProjects, eventsOf, freshDivblox, isReadOnly,
   type GithubIssue, type NewIssue, type PlaneIssue, type PlaneLabel, type PlaneState, type SortOrder, type Source, type SourceFilter,
   type StatusFilter, type TrackedIssue, type UnifiedIssue,
   accumulatedMs, addDraftImage, ago, assigneesOf, avatarColor, changingTo, clearDraft, commentsOf, createIssue, dev,
@@ -17,7 +20,8 @@ import {
   statesFor, statusStopsOf, stateOf, syncDev, syncNow, toggleLabel, toggleTimer, updateIssue,
 } from "./issues";
 import { openUrlInProject } from "../browser";
-import { sendText } from "../terminal";
+import { pasteText, sendText } from "../terminal";
+import { renderMarkdown } from "../../shared/text/markdown";
 import { Icon } from "../../shared/ui/lucide";
 import { clock, flash } from "../../shared/ui/ui";
 import { useWindowModal } from "../../shared/ui/windowModal";
@@ -128,6 +132,13 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
   const dropStates = () => { const i = selectedTracked(); return i ? statesFor(state(), i.source) : []; };
   const dropLabels = () => { const i = selectedTracked(); return i ? labelsFor(state(), i.source) : []; };
   const sources = () => sourcesOf(state()?.config);
+  /** Where a New Issue can go: not Divblox, which is read-only here. */
+  const writable = (): Source[] => sources().filter((s) => s !== "divblox");
+  function newIssue() {
+    if (!writable().length) return void flash("Divblox is read-only here: create the ticket in Divblox, then sync (r)");
+    setView("list");
+    setCreating(true);
+  }
   const statusLabel = () => statusStopsOf(state()).find((s) => s.value === status())?.label ?? "Open";
   const anchor = () => (drop() !== null ? rootEl.querySelector(view() === "detail" ? ".pillbtn" : ".irow.sel .pill, .tlrow.sel .pill") : null);
   const labelAnchor = () => (ldrop() ? rootEl.querySelector(".lblbtn") : null);
@@ -234,13 +245,19 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
     }
   }
 
-  function sendToAgent(issue: UnifiedIssue) {
+  async function sendToAgent(issue: UnifiedIssue) {
     const p = home();
     const target = agentTarget(p, space(p).focus);
     if (!target) return void flash("open an agent window first (the + menu)");
-    sendText(target.id, `${slugOf(state(), issue)}: ${issue.title}${issue.link ? ` ${issue.link}` : ""}`);
+    if (issue.source === "divblox") {
+      // The full ticket brief, pasted (not typed) so its newlines don't submit it.
+      const ticket = await freshDivblox(props.project, issue).catch(() => issue);
+      pasteText(target.id, agentBrief(state(), ticket));
+    } else {
+      sendText(target.id, `${slugOf(state(), issue)}: ${issue.title}${issue.link ? ` ${issue.link}` : ""}`);
+    }
     focusTab(p.id, target.id);
-    flash(`typed ${slugOf(state(), issue)} into ${tabName(target)}, not sent`);
+    flash(`${issue.source === "divblox" ? "pasted the brief for" : "typed"} ${slugOf(state(), issue)} into ${tabName(target)}, not sent`);
   }
 
   function openExternal(issue: UnifiedIssue) {
@@ -336,19 +353,23 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
     else if (!detail && timeline() && k === "t") tl?.today();
     else if (!detail && timeline() && (k === "-" || k === "=")) setZoom(zoomBy(zoom(), k === "-" ? 1 : -1));
     else if (k === "r") syncNow(props.project);
-    else if (k === "n") { setView("list"); setCreating(true); }
+    else if (k === "n") newIssue();
     else if (detail && k === "o" && selected()) openExternal(selected()!);
     else if (k === "d") openStates();
-    else if (k === "a" && selected()) sendToAgent(selected()!);
+    else if (k === "a" && selected()) void sendToAgent(selected()!);
     else if (k === "s" && detail && selectedTracked()) void toggleTimer(props.project, selectedTracked()!);
     else if (k === "y" && selected()) copySlug(selected()!);
     else return false;
     return true;
   }
 
+  /** Divblox tickets are read-only here. */
+  const refuse = (issue: TrackedIssue) => flash(`${slugOf(state(), issue)} is read-only here · o opens it in Divblox`);
+
   function openStates() {
     const issue = selectedTracked();
     if (!issue) return void flash("Sentry issues have no state to change");
+    if (isReadOnly(issue)) return void refuse(issue);
     if (changingTo(props.project.id, issue)) return void flash(`${slugOf(state(), issue)} is still changing state`);
     setDrop(Math.max(0, dropStates().findIndex((s) => s.id === stateOf(state(), issue)?.id)));
   }
@@ -356,6 +377,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
   function openEdit() {
     const issue = selectedTracked();
     if (!issue) return void flash("Sentry issues are edited in Sentry");
+    if (isReadOnly(issue)) return void refuse(issue);
     setDrop(null);
     setLdrop(false);
     setEditingIssue(issue);
@@ -365,6 +387,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
     if (ldrop()) return void setLdrop(false);
     const issue = selectedTracked();
     if (!issue || issue.source === "local") return void flash("labels are for Plane and GitHub issues");
+    if (isReadOnly(issue)) return void refuse(issue);
     if (!dropLabels().length) return void flash(`no labels in ${SOURCE_NAMES[issue.source]} yet`);
     setLdrop(true);
   }
@@ -391,6 +414,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
   async function post() {
     const issue = selectedTracked();
     if (!issue || issue.source === "local") return;
+    if (issue.source === "divblox") return void refuse(issue);
     const key = issueKey(issue);
     const draft = getDraft(props.project.id, key);
     if (issue.source === "github" && !draft.text.trim()) return void flash("GitHub comments are text only through gh");
@@ -443,7 +467,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
           <button class="ib" classList={{ spin: state()?.syncing }} title="Sync now (r)" onClick={() => syncNow(props.project)}>
             <Icon name="refresh-cw" />
           </button>
-          <button class="nbtn" title="New Issue (n)" onClick={() => { setView("list"); setCreating(true); }}>
+          <button class="nbtn" title="New Issue (n)" onClick={newIssue}>
             <Icon name="plus" size={13} />New
           </button>
           <button class="ib" title="Issue sources: Plane, GitHub, Local" onClick={() => { setDrop(null); setLdrop(false); setEditing(true); }}>
@@ -504,7 +528,8 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
                   onEdit={openEdit}
                   onOpen={() => openExternal(issue())}
                   onCopy={() => copySlug(issue())}
-                  onSend={() => sendToAgent(issue())}
+                  onSend={() => void sendToAgent(issue())}
+                  onLink={(url) => openUrlInProject(home().id, url, props.tab.id)}
                   onRun={() => void runOnIssue.run(issueInput(state(), issue()))}
                   onTimer={() => { const i = selectedTracked(); if (i) void toggleTimer(props.project, i); }}
                   onImage={(c, i) => setLight({ c, i })}
@@ -700,7 +725,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
           <IssueModal
             project={props.project}
             state={state()}
-            sources={sources()}
+            sources={writable()}
             onClose={() => setCreating(false)}
             onDone={(issue) => { setCreating(false); openDetailById(issueKey(issue)); }}
           />
@@ -876,7 +901,7 @@ function Row(props: {
       </div>
     );
   }
-  const target = i.source === "plane" ? i.target_date : undefined;
+  const target = i.source === "plane" ? i.target_date : i.source === "divblox" ? i.due_at?.slice(0, 10) : undefined;
   const late = () => !!target && !closed() && target < new Date().toISOString().slice(0, 10);
   const labels = () => issueLabels(props.state, i).map((id) => labelOf(props.state, i.source, id)).filter((l): l is PlaneLabel => !!l);
   const people = () => assigneesOf(props.state, i);
@@ -886,6 +911,9 @@ function Row(props: {
       <span class="sid">{slugOf(props.state, i)}</span>
       <span class="t">
         <span class="tt">{i.title}</span>
+        <Show when={i.source === "divblox" && i.points != null}>
+          <span class="pts" title="Points (estimated effort)">{(i as DivbloxIssue).points}</span>
+        </Show>
         <For each={labels().slice(0, 2)}>{(l) => <LabelChip label={l} />}</For>
         <Show when={labels().length > 2}>
           <span class="lbmore" title={labels().slice(2).map((l) => l.name).join(", ")}>+{labels().length - 2}</span>
@@ -1131,6 +1159,8 @@ function Detail(props: {
   onOpen: () => void;
   onCopy: () => void;
   onSend: () => void;
+  /** Open a link from a rendered description in a browser window. */
+  onLink: (url: string) => void;
   /** Start one of the project's workflows that run on an issue, on this one. */
   onRun: () => void;
   onTimer: () => void;
@@ -1151,6 +1181,14 @@ function Detail(props: {
   const draft = () => getDraft(props.project.id, issueId());
   const comments = () => (commented() ? commentsOf(props.project.id, issueId()) ?? [] : []);
   const running = () => runningEntry(props.project.id)?.issue_id === issueKey(i());
+  /** The issue as a Divblox ticket, when it is one. */
+  const dbx = (): DivbloxIssue | undefined => (i().source === "divblox" ? (i() as DivbloxIssue) : undefined);
+  const events = () => eventsOf(props.project.id, issueId()) ?? [];
+  const listName = (id: number) => {
+    const l = props.state?.divbloxLists.find((x) => x.id === id);
+    return l ? `${l.section ? `${l.section} › ` : ""}${l.name}` : "—";
+  };
+  const dayOf = (iso?: string) => formatDay(iso?.slice(0, 10));
 
   return (
     <>
@@ -1175,12 +1213,23 @@ function Detail(props: {
             {(p) => (
               <>
                 <div class="ichips">
-                  <button class="pillbtn" title="Change state (d)" aria-haspopup="listbox" onClick={props.onState}>
-                    <Pill state={stateOf(props.state, p())} busy={changingTo(props.project.id, p())} />
-                    <Icon name="chevron-down" size={11} />
-                  </button>
+                  <Show when={!isReadOnly(p())} fallback={<Pill state={stateOf(props.state, p())} />}>
+                    <button class="pillbtn" title="Change state (d)" aria-haspopup="listbox" onClick={props.onState}>
+                      <Pill state={stateOf(props.state, p())} busy={changingTo(props.project.id, p())} />
+                      <Icon name="chevron-down" size={11} />
+                    </button>
+                  </Show>
                   <Show when={p().source === "plane"}>
                     <span><Priority p={(p() as PlaneIssue).priority} />{(p() as PlaneIssue).priority}</span>
+                  </Show>
+                  <Show when={dbx()}>
+                    {(d) => (
+                      <>
+                        <span class="pts" title="Points (estimated effort)">{d().points ?? "–"} pts</span>
+                        <Show when={d().actual != null}><span title="Actual effort consumed">{d().actual} actual</span></Show>
+                        <span class="c-m">read-only</span>
+                      </>
+                    )}
                   </Show>
                 </div>
                 <Show when={p().source !== "local"}>
@@ -1188,19 +1237,60 @@ function Detail(props: {
                     <For each={issueLabels(props.state, p()).map((id) => labelOf(props.state, p().source, id))}>
                       {(l) => <Show when={l}>{(x) => <LabelChip label={x()} />}</Show>}
                     </For>
-                    <button class="lblbtn" title="Edit labels (l)" aria-haspopup="listbox" onClick={props.onLabels}>
-                      <Icon name="tag" size={11} />{issueLabels(props.state, p()).length ? "Label" : "Add label"}
-                    </button>
+                    <Show when={!isReadOnly(p())}>
+                      <button class="lblbtn" title="Edit labels (l)" aria-haspopup="listbox" onClick={props.onLabels}>
+                        <Icon name="tag" size={11} />{issueLabels(props.state, p()).length ? "Label" : "Add label"}
+                      </button>
+                    </Show>
                   </div>
                 </Show>
               </>
             )}
           </Show>
-          <p>
-            {tracked()?.description
-              ? tracked()!.description
-              : <span class="c-m">{tracked() ? "No description." : "Stack trace and breadcrumbs are in .dev/sentry; o opens the full issue."}</span>}
-          </p>
+          <Show when={dbx()?.description} fallback={
+            <p>
+              {tracked()?.description
+                ? tracked()!.description
+                : <span class="c-m">{tracked() ? (dbx() && !dbx()!.detailed ? "Reading the ticket…" : "No description.") : "Stack trace and breadcrumbs are in .dev/sentry; o opens the full issue."}</span>}
+            </p>
+          }>
+            {(md) => (
+              // Divblox descriptions are markdown; rendered sanitised, and links open in a browser window, not here.
+              <div
+                class="dmd"
+                innerHTML={renderMarkdown(md())}
+                onClick={(e) => {
+                  const a = (e.target as HTMLElement).closest("a");
+                  if (!a?.href) return;
+                  e.preventDefault();
+                  props.onLink(a.href);
+                }}
+              />
+            )}
+          </Show>
+          <Show when={dbx()?.checklists?.length}>
+            <div class="dchecks">
+              <For each={dbx()!.checklists}>
+                {(c) => (
+                  <div class="dcheck">
+                    <h4>{c.name || "Checklist"}<span>{c.items.filter((x) => x.checked).length}/{c.items.length}</span></h4>
+                    <Show when={c.items.length} fallback={<div class="cnone">No items.</div>}>
+                      <ul>
+                        <For each={c.items}>
+                          {(item) => (
+                            <li classList={{ done: item.checked }}>
+                              <Icon name={item.checked ? "square-check" : "square"} size={13} />
+                              <span>{item.text}</span>
+                            </li>
+                          )}
+                        </For>
+                      </ul>
+                    </Show>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
         <div class="dside">
           <Show when={tracked()} fallback={
@@ -1223,6 +1313,17 @@ function Detail(props: {
                   <dt>Author</dt><dd>{(p() as GithubIssue).author || "—"}</dd>
                   <dt>Updated</dt><dd>{ago(p().updated_at)}</dd>
                 </Show>
+                <Show when={dbx()}>
+                  {(d) => (
+                    <>
+                      <dt>List</dt><dd>{listName(d().list_id)}</dd>
+                      <dt>Due</dt><dd>{dayOf(d().due_at)}</dd>
+                      <Show when={d().done_at}><dt>Done</dt><dd>{dayOf(d().done_at)}</dd></Show>
+                      <Show when={d().tested_at}><dt>Tested</dt><dd>{dayOf(d().tested_at)}</dd></Show>
+                      <Show when={d().released_at}><dt>Released</dt><dd>{dayOf(d().released_at)}</dd></Show>
+                    </>
+                  )}
+                </Show>
                 <Show when={p().source !== "local"}>
                   <dt>Assignees</dt>
                   <dd class="who">
@@ -1244,12 +1345,36 @@ function Detail(props: {
             <button onClick={props.onSend}><Key k="a" />Send to agent</button>
             <button onClick={props.onRun}><Icon name="play" size={12} />Run workflow</button>
             <Show when={tracked()}>
-              <button onClick={props.onEdit}><Key k="e" />Edit issue</button>
+              <Show when={!isReadOnly(i())}>
+                <button onClick={props.onEdit}><Key k="e" />Edit issue</button>
+              </Show>
               <button class={running() ? "on" : ""} onClick={props.onTimer}><Key k="s" />{running() ? "Stop timer" : "Start timer"}</button>
             </Show>
             <button onClick={props.onCopy}><Key k="y" />Copy {slugOf(props.state, i())}</button>
           </div>
         </div>
+        <Show when={dbx()}>
+          <div class="dcomments">
+            <h4>Activity{events().length ? ` · ${events().length}` : ""}</h4>
+            <Show when={events().length} fallback={<div class="cnone">{eventsOf(props.project.id, issueId()) ? "No activity recorded." : "Reading the history…"}</div>}>
+              <For each={events()}>
+                {(ev) => (
+                  <Show when={ev.kind === "comment"} fallback={
+                    <div class="evt"><span>{ev.text}</span><span class="c-m">{ago(ev.at)}</span></div>
+                  }>
+                    <div class="cmt">
+                      <span class="av" style={{ "--avc": avatarColor(ev.actor) }}>{initials(ev.actor)}</span>
+                      <div>
+                        <div class="cmeta"><b>{ev.actor}</b><span>{ago(ev.at)}</span></div>
+                        <div class="ctext">{ev.text}</div>
+                      </div>
+                    </div>
+                  </Show>
+                )}
+              </For>
+            </Show>
+          </div>
+        </Show>
         <Show when={commented()}>
           <div class="dcomments">
             <h4>Comments{comments().length ? ` · ${comments().length}` : ""}</h4>
@@ -1328,6 +1453,7 @@ function Detail(props: {
 const BLURBS: Record<Source, string> = {
   plane: "A Plane project: States, labels, comments with images.",
   github: "This repo's GitHub Issues, through gh on the project's host.",
+  divblox: "A Divblox board's Delivery tickets, read-only; its lists are the States.",
   local: "Issues kept only in .dev/local-issues.json. No account, no sync.",
 };
 
@@ -1341,9 +1467,50 @@ function Setup(props: { project: Project; state: () => DevState | undefined; onC
   const [repoNote, setRepoNote] = createSignal("");
   const [plabel, setPlabel] = createSignal(untrack(cfg).github?.progress_label ?? DEFAULT_PROGRESS_LABEL);
   const [prefix, setPrefix] = createSignal(untrack(cfg).local?.prefix ?? "");
+  const dbx0 = untrack(cfg).divblox;
+  const [dEndpoint, setDEndpoint] = createSignal(dbx0?.endpoint ?? "");
+  const [dNote, setDNote] = createSignal<{ text: string; bad?: boolean } | null>(null);
+  const [dProjects, setDProjects] = createSignal<DivbloxProject[]>([]);
+  const [dProject, setDProject] = createSignal<number | undefined>(dbx0?.project_id);
+  const [dLists, setDLists] = createSignal<DivbloxList[]>([]);
+  const [dPrefix, setDPrefix] = createSignal(dbx0?.prefix ?? DEFAULT_DIVBLOX_PREFIX);
+  const [dMine, setDMine] = createSignal(dbx0?.mine_only ?? true);
   const remote = () => props.project.host !== "local";
   const hostToken = () => !!props.state()?.hostToken;
   const has = (s: Source) => on().includes(s);
+
+  // Each Divblox read carries a number, so a slow reply for an endpoint or project the form
+  // has since moved off can't overwrite the newer one.
+  let dSeq = 0;
+  const loadLists = (projectId: number | undefined) => {
+    setDLists([]);
+    if (!projectId) return;
+    const seq = ++dSeq;
+    divbloxLists(projectId, dEndpoint().trim())
+      .then((lists) => { if (seq === dSeq) setDLists(lists); })
+      .catch((e) => { if (seq === dSeq) setDNote({ text: `can't read that project's lists: ${e}`, bad: true }); });
+  };
+  const connectDivblox = async () => {
+    const seq = ++dSeq;
+    setDNote({ text: "asking the Divblox proxy…" });
+    try {
+      const check = await divbloxCheck(dEndpoint().trim());
+      if (seq !== dSeq) return;
+      if (check.missing.length) {
+        setDNote({ text: `${check.server} is missing ${check.missing.join(", ")}; reconnect it with Delivery read permission`, bad: true });
+        return;
+      }
+      const projects = await divbloxProjects(dEndpoint().trim());
+      if (seq !== dSeq) return;
+      setDProjects(projects);
+      setDNote({ text: `✓ ${check.server} · ${projects.length} project${projects.length === 1 ? "" : "s"}` });
+      if (dProject() && !projects.some((p) => p.id === dProject())) setDProject(undefined);
+      loadLists(dProject());
+    } catch (e) {
+      if (seq === dSeq) setDNote({ text: String(e), bad: true });
+    }
+  };
+  if (untrack(on).includes("divblox")) void connectDivblox();
 
   const toggle = (s: Source) => {
     setOn((list) => SOURCES.filter((x) => (x === s ? !list.includes(s) : list.includes(x))));
@@ -1353,6 +1520,7 @@ function Setup(props: { project: Project; state: () => DevState | undefined; onC
         .then((r) => { if (!repo()) setRepo(r); setRepoNote(r ? "from gh in this folder" : ""); })
         .catch((e) => setRepoNote(`gh sees no repo here (${e}); type owner/name`));
     }
+    if (s === "divblox" && has("divblox") && !dProjects().length) void connectDivblox();
   };
 
   const submit = (e: SubmitEvent) => {
@@ -1362,10 +1530,24 @@ function Setup(props: { project: Project; state: () => DevState | undefined; onC
     if (has("plane") && !hostToken() && !tok().trim()) return void flash("paste a Plane Personal Access Token");
     if (has("github") && !/^[\w.-]+\/[\w.-]+$/.test(repo().trim())) return void flash("GitHub needs the repo as owner/name");
     if (has("local") && /[^\w.-]/.test(prefix().trim())) return void flash("a Local prefix is letters, digits, . _ or -");
+    const dp = dProjects().find((p) => p.id === dProject());
+    if (has("divblox") && !dp) return void flash("pick a Divblox project");
+    if (has("divblox") && !dLists().length) return void flash("still reading that project's Delivery lists");
+    if (has("divblox") && !/^[\w.]+$/.test(dPrefix().trim())) return void flash("a Divblox prefix is letters, digits, . or _");
     void saveSources(props.project, {
       sources: on(),
       plane: has("plane") ? { workspace_slug: ws().trim(), project_id: pid().trim(), token: tok().trim() || undefined } : undefined,
       github: has("github") ? { repo: repo().trim(), progress_label: plabel().trim() } : undefined,
+      divblox: has("divblox") && dp ? {
+        config: {
+          ...(dEndpoint().trim() ? { endpoint: dEndpoint().trim() } : {}),
+          project_id: dp.id,
+          project_name: dp.name,
+          prefix: dPrefix().trim(),
+          mine_only: dMine(),
+        },
+        lists: dLists(),
+      } : undefined,
       local: has("local") ? { prefix: prefix().trim() } : undefined,
     }).then(() => props.onClose?.());
   };
@@ -1401,6 +1583,32 @@ function Setup(props: { project: Project; state: () => DevState | undefined; onC
                 <label>"In Progress" label<input name="plabel" spellcheck={false} value={plabel()} onInput={(e) => setPlabel(e.currentTarget.value)} /></label>
                 <p>GitHub has only open and closed. An open issue with this label is In Progress; it's created in the repo the first time it's needed. gh uses {remote() ? `${props.project.host}'s` : "your"} login, so tri-code stores no GitHub token. Issues show as <code>#231</code>.</p>
               </Show>
+              <Show when={has(s) && s === "divblox"}>
+                <Show when={dNote()}>{(n) => <p classList={{ ok: n().text.startsWith("✓"), bad: !!n().bad }}>{n().text}</p>}</Show>
+                <label>Project
+                  <select name="dproject" value={dProject() ?? ""} onChange={(e) => { const id = Number(e.currentTarget.value) || undefined; setDProject(id); loadLists(id); }}>
+                    <option value="" disabled>{dProjects().length ? "choose a project" : "…"}</option>
+                    <For each={dProjects()}>{(p) => <option value={p.id}>{p.name}</option>}</For>
+                  </select>
+                </label>
+                <Show when={dLists().length}>
+                  <p>
+                    {dLists().length} lists become States. In progress: {dLists().filter((l) => divbloxGroup(l) === "started").map((l) => l.name).join(", ") || "none"}.
+                    Done: {dLists().filter((l) => divbloxGroup(l) === "completed").map((l) => l.name).join(", ") || "none"}.
+                  </p>
+                </Show>
+                <label>Prefix<input name="dprefix" spellcheck={false} value={dPrefix()} onInput={(e) => setDPrefix(e.currentTarget.value)} /></label>
+                <label class="icheck"><input type="checkbox" checked={dMine()} onChange={(e) => setDMine(e.currentTarget.checked)} />Only tickets assigned to me</label>
+                <label>MCP endpoint
+                  <input name="dendpoint" placeholder={DIVBLOX_ENDPOINT} spellcheck={false} value={dEndpoint()}
+                    onInput={(e) => setDEndpoint(e.currentTarget.value)} onChange={() => void connectDivblox()} />
+                </label>
+                <p>
+                  Read-only: tickets show as <code>{dPrefix().trim() || DEFAULT_DIVBLOX_PREFIX}-41078</code> with their list, points, tags, people,
+                  checklists and history; change them in Divblox. tri-code reads through the bearer proxy on this Mac, which keeps the login,
+                  so it stores no Divblox token. Leave the endpoint empty for that proxy.
+                </p>
+              </Show>
               <Show when={has(s) && s === "local"}>
                 <label>Prefix<input name="prefix" placeholder="none" spellcheck={false} value={prefix()} onInput={(e) => setPrefix(e.currentTarget.value)} /></label>
                 <p>New issues read as <code>{prefix().trim() ? `${prefix().trim()}-1` : "1"}</code>. Leave it empty for plain numbers.</p>
@@ -1416,8 +1624,9 @@ function Setup(props: { project: Project; state: () => DevState | undefined; onC
           writes {props.project.path}/.dev/config.json
           {has("plane") && !hostToken() ? <><br />writes ~/.pi/agent/secrets/plane.json</> : ""}
           {remote() ? " (over ssh)" : ""}
+          {has("divblox") ? <><br />writes .dev/divblox-lists.json and divblox-tags.json</> : ""}
           {has("local") ? <><br />Local issues go in .dev/local-issues.json</> : ""}
-          {has("plane") || has("github") ? <><br />then syncs every 5 min into .dev/issues.json</> : ""}
+          {has("plane") || has("github") || has("divblox") ? <><br />then syncs every 5 min into .dev/issues.json</> : ""}
         </div>
       </form>
     </div>

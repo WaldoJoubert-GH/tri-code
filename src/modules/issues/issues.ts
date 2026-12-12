@@ -1,13 +1,14 @@
 // The issues panel's store: one view of a project's `.dev/` folder, the same
 // files pi-todos and dev-hub read and write. A project tracks issues in any of
-// three Sources: Plane, GitHub and Local, with pulled Sentry issues beside them.
-// Plane, GitHub and Sentry issues live in `.dev/issues.json`; Local issues live
-// in `.dev/local-issues.json`, which only tri-code writes, because they exist
-// nowhere else and the other clients rewrite `issues.json` on every Plane sync.
+// four Sources: Plane, GitHub, Divblox (read-only) and Local, with pulled Sentry
+// issues beside them. Plane, GitHub, Divblox and Sentry issues live in
+// `.dev/issues.json`; Local issues live in `.dev/local-issues.json`, which only
+// tri-code writes, because they exist nowhere else and the other clients
+// rewrite `issues.json` on every Plane sync.
 //
-// Rust owns the Plane HTTP (the webview's fetch would hit CORS) and the `gh`
-// calls, and returns data; the TypeScript side writes the `.dev/` files back
-// through `devfs`.
+// Rust owns the Plane HTTP (the webview's fetch would hit CORS), the `gh` calls
+// and the Divblox MCP calls (through the local bearer proxy), and returns data;
+// the TypeScript side writes the `.dev/` files back through `devfs`.
 
 import { invoke } from "@tauri-apps/api/core";
 import { createSignal } from "solid-js";
@@ -67,6 +68,40 @@ export type LocalIssue = {
   updated_at: string;
 };
 
+/** A Divblox Delivery ticket, read-only. Its State is the Delivery list it sits in. */
+export type DivbloxIssue = {
+  source: "divblox";
+  /** The ticket's numeric id: the Slug-ID is `DX-<id>`. */
+  id: number;
+  /** What every Divblox tool call takes; the issue key is `dbx<guid>`. */
+  guid: string;
+  title: string;
+  list_id: number;
+  link: string;
+  /** False while only the list's summary is known (past the sync's detail cap); opening it reads the rest. */
+  detailed: boolean;
+  description?: string;
+  /** Estimated effort: the ticket's points. */
+  points?: number;
+  /** Actual effort consumed. */
+  actual?: number;
+  due_at?: string;
+  done_at?: string;
+  tested_at?: string;
+  released_at?: string;
+  /** Tag ids. */
+  labels?: string[];
+  /** Members by name: Divblox gives them with the ticket, so no member list is kept. */
+  assignees?: Member[];
+  checklists?: DivbloxChecklist[];
+  /** Ticket summaries carry no dates. */
+  created_at?: undefined;
+  updated_at?: undefined;
+};
+export type DivbloxChecklist = { name: string; items: { text: string; checked: boolean }[] };
+/** One entry of a ticket's history: a comment (`kind: "comment"`), a move, an edit. */
+export type DivbloxEvent = { id: string; kind: string; at: string; actor: string; text: string };
+
 export type SentryIssue = {
   source: "sentry";
   sentry_id?: string;
@@ -81,11 +116,13 @@ export type SentryIssue = {
 };
 
 /** An issue from a Source: one the panel can change State on, time and create. */
-export type TrackedIssue = PlaneIssue | GithubIssue | LocalIssue;
+export type TrackedIssue = PlaneIssue | GithubIssue | DivbloxIssue | LocalIssue;
 export type UnifiedIssue = TrackedIssue | SentryIssue;
 export type Source = TrackedIssue["source"];
-export const SOURCES: Source[] = ["plane", "github", "local"];
-export const SOURCE_NAMES: Record<UnifiedIssue["source"], string> = { plane: "Plane", github: "GitHub", local: "Local", sentry: "Sentry" };
+export const SOURCES: Source[] = ["plane", "github", "divblox", "local"];
+export const SOURCE_NAMES: Record<UnifiedIssue["source"], string> = { plane: "Plane", github: "GitHub", divblox: "Divblox", local: "Local", sentry: "Sentry" };
+/** Divblox is read-only in tri-code: no State changes, labels, edits, comments or new tickets. */
+export const isReadOnly = (issue: UnifiedIssue): boolean => issue.source === "divblox";
 
 export type PlaneState = { id: string; name: string; color: string; group: string };
 export type PlaneLabel = { id: string; name: string; color: string };
@@ -94,11 +131,35 @@ export type Member = { id: string; name: string };
 export type PlaneConfig = { workspace_slug: string; project_id: string; project_identifier?: string };
 export type GithubConfig = { repo: string; progress_label?: string };
 export type LocalConfig = { prefix?: string };
+export type DivbloxConfig = {
+  /** The MCP endpoint; missing means the local bearer proxy (DIVBLOX_ENDPOINT). */
+  endpoint?: string;
+  project_id: number;
+  project_name?: string;
+  /** Slug-ID prefix: `DX-41078`. */
+  prefix?: string;
+  /** Sync only tickets assigned to this login (the default), or the whole board. */
+  mine_only?: boolean;
+};
+/** A Delivery list with its tracking flags, as `dbx_lists` returns it. */
+export type DivbloxList = {
+  id: number;
+  name: string;
+  section: string;
+  in_progress: boolean;
+  work_done: boolean;
+  work_released: boolean;
+  testing_failed: boolean;
+  testing_passed: boolean;
+};
+export type DivbloxProject = { id: number; name: string };
+export type DivbloxCheck = { server: string; missing: string[] };
 export type DevConfig = {
   /** The Sources this project uses. Missing means Plane alone if it has a plane section (before Sources). */
   sources?: Source[];
   plane?: PlaneConfig;
   github?: GithubConfig;
+  divblox?: DivbloxConfig;
   local?: LocalConfig;
 } & Record<string, unknown>;
 export type TimeEntry = { issue_id: string; sequence_id: number; title: string; started_at: string; stopped_at: string | null };
@@ -136,6 +197,10 @@ export type DevState = {
   members: Member[];
   /** The repo's assignable logins. */
   githubMembers: Member[];
+  /** The Divblox board's Delivery lists, its States (`divblox-lists.json`). */
+  divbloxLists: DivbloxList[];
+  /** The Divblox project's tags, its Labels (`divblox-tags.json`). */
+  divbloxTags: PlaneLabel[];
   /** The next Local issue number. */
   localNext: number;
   timeEntries: TimeEntry[];
@@ -171,6 +236,33 @@ export const LOCAL_STATES: PlaneState[] = [
   { id: "cancelled", name: "Cancelled", color: "#9ca3af", group: "cancelled" },
 ];
 export const DEFAULT_PROGRESS_LABEL = "in progress";
+export const DIVBLOX_ENDPOINT = "http://127.0.0.1:8770/mcp";
+export const DEFAULT_DIVBLOX_PREFIX = "DX";
+
+/** Divblox lists have no colour, so each State Group gets one. */
+const DIVBLOX_GROUP_COLORS: Record<string, string> = {
+  backlog: "#6b7785", unstarted: "#3f6f8e", started: "#d97706", completed: "#15803d", cancelled: "#9f1239",
+};
+
+/** A Delivery list's State Group from its tracking flags, first match wins: in progress or
+ *  testing failed → started; done, testing passed or released → completed; a list named
+ *  Backlog → backlog; anything else → unstarted. */
+export function divbloxGroup(list: DivbloxList): string {
+  if (list.in_progress || list.testing_failed) return "started";
+  if (list.work_done || list.testing_passed || list.work_released) return "completed";
+  if (/^backlog$/i.test(list.name.trim())) return "backlog";
+  return "unstarted";
+}
+
+/** A board's lists as States, in board order. A list whose name repeats in another section
+ *  (Internal Testing › In Progress) carries its section in its name. */
+export function divbloxStates(lists: DivbloxList[]): PlaneState[] {
+  const dup = (n: string) => lists.filter((l) => l.name === n).length > 1;
+  return lists.map((l) => {
+    const group = divbloxGroup(l);
+    return { id: String(l.id), name: dup(l.name) && l.section ? `${l.section} › ${l.name}` : l.name, color: DIVBLOX_GROUP_COLORS[group], group };
+  });
+}
 
 // ── pure helpers ────────────────────────────────────────────────────
 
@@ -180,15 +272,19 @@ export function sourcesOf(config: DevConfig | undefined): Source[] {
   const listed = config.sources ?? (config.plane ? ["plane"] : []);
   return SOURCES.filter((s) =>
     listed.includes(s) &&
-    (s === "plane" ? !!(config.plane?.workspace_slug && config.plane?.project_id) : s === "github" ? !!config.github?.repo : true));
+    (s === "plane" ? !!(config.plane?.workspace_slug && config.plane?.project_id)
+      : s === "github" ? !!config.github?.repo
+      : s === "divblox" ? !!config.divblox?.project_id
+      : true));
 }
 
 export const progressLabel = (state: DevState | undefined) => state?.config.github?.progress_label || DEFAULT_PROGRESS_LABEL;
 
-/** `TRI-12` (Plane), `#231` (GitHub), `L-3` or `3` (Local, by its prefix), `S-4412` (Sentry). */
+/** `TRI-12` (Plane), `#231` (GitHub), `DX-41078` (Divblox), `L-3` or `3` (Local, by its prefix), `S-4412` (Sentry). */
 export function slugOf(state: DevState | undefined, issue: UnifiedIssue): string {
   if (issue.source === "sentry") return `S-${issue.sentry_id ?? "?"}`;
   if (issue.source === "github") return `#${issue.number}`;
+  if (issue.source === "divblox") return `${state?.config.divblox?.prefix?.trim() || DEFAULT_DIVBLOX_PREFIX}-${issue.id}`;
   if (issue.source === "local") {
     const prefix = state?.config.local?.prefix?.trim();
     return prefix ? `${prefix}-${issue.number}` : String(issue.number);
@@ -199,10 +295,16 @@ export function slugOf(state: DevState | undefined, issue: UnifiedIssue): string
 
 /** The States an issue from `source` can be in. */
 export function statesFor(state: DevState | undefined, source: Source): PlaneState[] {
-  return source === "plane" ? state?.states ?? [] : source === "github" ? GITHUB_STATES : LOCAL_STATES;
+  switch (source) {
+    case "plane": return state?.states ?? [];
+    case "github": return GITHUB_STATES;
+    case "divblox": return divbloxStates(state?.divbloxLists ?? []);
+    case "local": return LOCAL_STATES;
+  }
 }
 
 function stateIdOf(state: DevState | undefined, issue: TrackedIssue): string | undefined {
+  if (issue.source === "divblox") return String(issue.list_id);
   if (issue.source !== "github") return issue.state_id;
   if (issue.state === "closed") return issue.state_reason === "not_planned" ? "not_planned" : "closed";
   return (issue.labels ?? []).includes(progressLabel(state)) ? "progress" : "open";
@@ -213,11 +315,12 @@ export function stateOf(state: DevState | undefined, issue: TrackedIssue): Plane
   return statesFor(state, issue.source).find((s) => s.id === id);
 }
 
-/** Stable selection and Time Entry key: the Plane UUID, `gh<n>`, `lo<n>` or `se<sentry_id>`. */
+/** Stable selection and Time Entry key: the Plane UUID, `gh<n>`, `dbx<guid>`, `lo<n>` or `se<sentry_id>`. */
 export function issueKey(issue: UnifiedIssue): string {
   switch (issue.source) {
     case "plane": return issue.id;
     case "github": return `gh${issue.number}`;
+    case "divblox": return `dbx${issue.guid}`;
     case "local": return `lo${issue.number}`;
     case "sentry": return `se${issue.sentry_id ?? ""}`;
   }
@@ -227,6 +330,7 @@ export function issueKey(issue: UnifiedIssue): string {
 export function labelsFor(state: DevState | undefined, source: Source): PlaneLabel[] {
   if (source === "plane") return state?.labels ?? [];
   if (source === "github") return (state?.githubLabels ?? []).filter((l) => l.id !== progressLabel(state));
+  if (source === "divblox") return state?.divbloxTags ?? [];
   return [];
 }
 
@@ -323,7 +427,11 @@ export function sortForList(state: DevState | undefined, issues: UnifiedIssue[],
   const dir = order === "newest" ? -1 : 1;
   const tracked = issues
     .filter((i): i is TrackedIssue => i.source !== "sentry")
-    .sort((a, b) => dir * (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.title.localeCompare(b.title));
+    .sort((a, b) =>
+      dir * (a.created_at ?? "").localeCompare(b.created_at ?? "")
+      // Divblox tickets carry no dates, but their ids grow with creation.
+      || (a.source === "divblox" && b.source === "divblox" ? dir * (a.id - b.id) : 0)
+      || a.title.localeCompare(b.title));
   return [...tracked, ...sortIssues(state, issues.filter((i) => i.source === "sentry"))];
 }
 
@@ -352,9 +460,11 @@ export function membersFor(state: DevState | undefined, source: Source): Member[
   return source === "plane" ? state?.members ?? [] : source === "github" ? state?.githubMembers ?? [] : [];
 }
 
-/** The assignees on an issue, by name: a Plane member id resolves through the members; a GitHub login is its own name. */
+/** The assignees on an issue, by name: a Plane member id resolves through the members; a GitHub login is its own name;
+ *  a Divblox ticket carries its members' names. */
 export function assigneesOf(state: DevState | undefined, issue: UnifiedIssue): Member[] {
   if (issue.source === "sentry" || issue.source === "local") return [];
+  if (issue.source === "divblox") return issue.assignees ?? [];
   const pool = membersFor(state, issue.source);
   return (issue.assignees ?? []).map((id) => pool.find((m) => m.id === id) ?? { id, name: issue.source === "plane" ? "Unknown member" : id });
 }
@@ -402,7 +512,7 @@ export function escapeHtml(s: string): string {
 
 const empty = (): DevState => ({
   loaded: false, loading: false, connected: false, hostToken: false,
-  config: {}, issues: [], states: [], labels: [], githubLabels: [], members: [], githubMembers: [], localNext: 1, timeEntries: [], syncing: false,
+  config: {}, issues: [], states: [], labels: [], githubLabels: [], members: [], githubMembers: [], divbloxLists: [], divbloxTags: [], localNext: 1, timeEntries: [], syncing: false,
 });
 
 export const [dev, setDev] = createStore<Record<string, DevState>>({});
@@ -453,12 +563,21 @@ export function openIssuePanel(project: Project, issueId?: string): void {
   setPendingIssue(issueId ? { projectId: project.id, issueId } : null);
 }
 
-/** What the panel's title calls the project: the Plane identifier, the GitHub repo name, or the project name. */
+/** What the panel's title calls the project: the Plane identifier, the GitHub repo name, the
+ *  Divblox project name, or the project name. */
 function trackerName(project: Project, d: DevState): string {
   const s = sourcesOf(d.config);
   if (s.length === 1 && s[0] === "plane") return d.config.plane?.project_identifier ?? project.name;
   if (s.length === 1 && s[0] === "github") return d.config.github?.repo.split("/").pop() ?? project.name;
+  if (s.length === 1 && s[0] === "divblox") return d.config.divblox?.project_name ?? project.name;
   return project.name;
+}
+
+/** In Progress: a State named exactly that, or for Divblox, a list with the in-progress
+ *  tracking flag, whatever the board calls it ("Doing"). */
+function isInProgress(d: DevState, issue: TrackedIssue): boolean {
+  if (issue.source === "divblox") return !!d.divbloxLists.find((l) => l.id === issue.list_id)?.in_progress;
+  return stateOf(d, issue)?.name === "In Progress";
 }
 
 /** The window title for an issues panel: name, active count and sync age. */
@@ -482,7 +601,7 @@ export function inProgress(projectId: string): TrackedIssue[] {
   const on = sourcesOf(d.config);
   const prio = (i: TrackedIssue) => priorityRank(i.source === "plane" ? i.priority : undefined);
   return d.issues
-    .filter((i): i is TrackedIssue => i.source !== "sentry" && on.includes(i.source) && stateOf(d, i)?.name === "In Progress")
+    .filter((i): i is TrackedIssue => i.source !== "sentry" && on.includes(i.source) && isInProgress(d, i))
     .sort((a, b) => Number(issueKey(b) === running) - Number(issueKey(a) === running) || prio(a) - prio(b));
 }
 
@@ -516,7 +635,7 @@ export async function loadDev(project: Project): Promise<void> {
   if (current?.loading) return;
   setDev(project.id, { ...(current ?? empty()), loading: true, error: undefined });
   try {
-    const [configRaw, issuesRaw, statesRaw, labelsRaw, timeRaw, localRaw, ghLabelsRaw, membersRaw, ghMembersRaw] = await Promise.all([
+    const [configRaw, issuesRaw, statesRaw, labelsRaw, timeRaw, localRaw, ghLabelsRaw, membersRaw, ghMembersRaw, dbxListsRaw, dbxTagsRaw] = await Promise.all([
       devRead(project, "config.json"),
       devRead(project, "issues.json"),
       devRead(project, "plane-states.json"),
@@ -526,6 +645,8 @@ export async function loadDev(project: Project): Promise<void> {
       devRead(project, "github-labels.json"),
       devRead(project, "plane-members.json"),
       devRead(project, "github-members.json"),
+      devRead(project, "divblox-lists.json"),
+      devRead(project, "divblox-tags.json"),
     ]);
     const config = parse<DevConfig>(configRaw, {});
     const plane = config.plane;
@@ -537,6 +658,8 @@ export async function loadDev(project: Project): Promise<void> {
     const ghLabelsFile = parse<{ labels?: PlaneLabel[] }>(ghLabelsRaw, {});
     const membersFile = parse<{ members?: Member[] }>(membersRaw, {});
     const ghMembersFile = parse<{ members?: Member[] }>(ghMembersRaw, {});
+    const dbxListsFile = parse<{ lists?: DivbloxList[] }>(dbxListsRaw, {});
+    const dbxTagsFile = parse<{ tags?: PlaneLabel[] }>(dbxTagsRaw, {});
     const local = localFile.issues ?? [];
     setDev(project.id, {
       loaded: true, loading: false,
@@ -549,6 +672,8 @@ export async function loadDev(project: Project): Promise<void> {
       githubLabels: ghLabelsFile.labels ?? [],
       members: membersFile.members ?? [],
       githubMembers: ghMembersFile.members ?? [],
+      divbloxLists: dbxListsFile.lists ?? [],
+      divbloxTags: dbxTagsFile.tags ?? [],
       localNext: localFile.next ?? Math.max(0, ...local.map((i) => i.number)) + 1,
       timeEntries: timeFile.entries ?? [],
     });
@@ -621,6 +746,42 @@ async function syncGithub(project: Project, github: GithubConfig): Promise<numbe
   return res.issues.length;
 }
 
+type DivbloxSync = {
+  last_synced: string;
+  lists: DivbloxList[];
+  tags: PlaneLabel[];
+  issues: DivbloxIssue[];
+  /** Tickets whose full read failed this time, and the first error. */
+  partial: number;
+  partial_error?: string;
+};
+
+const divbloxArgs = (project: Project) => {
+  const divblox = dev[project.id]?.config?.divblox;
+  if (!divblox) throw new Error("this project is not connected to Divblox");
+  return { endpoint: divblox.endpoint ?? "", projectId: divblox.project_id };
+};
+
+/** Keep what an earlier read knew about a ticket when this one only has its summary. */
+function keepDetail(fresh: DivbloxIssue, old: DivbloxIssue | undefined): DivbloxIssue {
+  return fresh.detailed || !old?.detailed ? fresh : { ...old, title: fresh.title, list_id: fresh.list_id };
+}
+
+async function syncDivblox(project: Project, divblox: DivbloxConfig): Promise<number> {
+  const res = await invoke<DivbloxSync>("dbx_sync", { ...divbloxArgs(project), mineOnly: divblox.mine_only ?? true });
+  const current = dev[project.id]?.issues ?? [];
+  const before = new Map(current.filter((i): i is DivbloxIssue => i.source === "divblox").map((i) => [i.guid, i]));
+  const issues = replaceSource(current, "divblox", res.issues.map((i) => keepDetail(i, before.get(i.guid))));
+  await Promise.all([
+    devWrite(project, "issues.json", JSON.stringify({ last_synced: res.last_synced, issues: issues.filter((i) => i.source !== "local") }, null, 2)),
+    devWrite(project, "divblox-lists.json", JSON.stringify({ last_fetched: res.last_synced, lists: res.lists }, null, 2)),
+    devWrite(project, "divblox-tags.json", JSON.stringify({ last_fetched: res.last_synced, tags: res.tags }, null, 2)),
+  ]);
+  setDev(project.id, { issues, divbloxLists: res.lists, divbloxTags: res.tags, lastSynced: res.last_synced });
+  if (res.partial) flash(`Divblox: ${res.partial} ticket${res.partial === 1 ? "" : "s"} without full detail · ${res.partial_error ?? ""}`);
+  return res.issues.length;
+}
+
 /** Pull each remote Source in turn (they share `issues.json`, so never at once). */
 export async function syncDev(project: Project, quiet = false): Promise<void> {
   const current = dev[project.id];
@@ -631,8 +792,11 @@ export async function syncDev(project: Project, quiet = false): Promise<void> {
   const failed: string[] = [];
   for (const source of sources) {
     try {
-      const plane = planeOf(project.id), github = githubOf(project.id);
-      const n = source === "plane" && plane ? await syncPlane(project, plane) : source === "github" && github ? await syncGithub(project, github) : 0;
+      const plane = planeOf(project.id), github = githubOf(project.id), divblox = dev[project.id]?.config?.divblox;
+      const n = source === "plane" && plane ? await syncPlane(project, plane)
+        : source === "github" && github ? await syncGithub(project, github)
+        : source === "divblox" && divblox ? await syncDivblox(project, divblox)
+        : 0;
       done.push(`${n} ${SOURCE_NAMES[source]}`);
     } catch (e) {
       failed.push(`${SOURCE_NAMES[source]}: ${e}`);
@@ -666,7 +830,12 @@ const swap = (projectId: string, next: TrackedIssue) =>
 
 const touchedBy = (issue: TrackedIssue) => (issue.source === "local" ? "local" : "shared");
 
+/** What every write path says to a Divblox ticket. */
+const readOnly = (project: Project, issue: TrackedIssue) =>
+  flash(`${slugOf(dev[project.id], issue)} is read-only here · o opens it in Divblox`);
+
 export async function setIssueState(project: Project, issue: TrackedIssue, stateId: string): Promise<void> {
+  if (issue.source === "divblox") return void readOnly(project, issue);
   const key = changeKey(project.id, issue);
   if (stateChanges[key]) return void flash(`${slugOf(dev[project.id], issue)} is still changing state`);
   setStateChanges(key, stateId);
@@ -678,6 +847,7 @@ export async function setIssueState(project: Project, issue: TrackedIssue, state
 }
 
 async function changeState(project: Project, issue: TrackedIssue, stateId: string): Promise<void> {
+  if (issue.source === "divblox") return void readOnly(project, issue);
   const d = dev[project.id];
   const state = statesFor(d, issue.source).find((s) => s.id === stateId);
   let next: TrackedIssue;
@@ -692,12 +862,13 @@ async function changeState(project: Project, issue: TrackedIssue, stateId: strin
         ...ghArgs(project), number: issue.number, state: stateId, progressLabel: label, wasClosed: issue.state === "closed", hadLabel: had,
       });
       const others = (issue.labels ?? []).filter((l) => l !== label);
-      next = {
+      const gh: GithubIssue = {
         ...issue,
         state: stateId === "open" || stateId === "progress" ? "open" : "closed",
         state_reason: stateId === "closed" ? "completed" : stateId === "not_planned" ? "not_planned" : null,
         labels: stateId === "progress" ? [...others, label] : others,
       };
+      next = gh;
     } else {
       next = { ...issue, state_id: stateId, updated_at: new Date().toISOString() };
     }
@@ -712,6 +883,7 @@ async function changeState(project: Project, issue: TrackedIssue, stateId: strin
 
 export async function toggleLabel(project: Project, issue: TrackedIssue, labelId: string): Promise<void> {
   if (issue.source === "local") return;
+  if (issue.source === "divblox") return void readOnly(project, issue);
   const d = dev[project.id];
   const labels = issue.labels ?? [];
   const on = labels.includes(labelId);
@@ -740,6 +912,7 @@ export function defaultStateId(projectId: string): string | undefined {
 
 /** Create an issue in `source` from the New Issue modal. Local issues take no tags or assignees. */
 export async function createIssue(project: Project, draft: NewIssue, source: Source): Promise<TrackedIssue | undefined> {
+  if (source === "divblox") return void flash("Divblox is read-only here: create the ticket in Divblox, then sync");
   const d = dev[project.id];
   const title = draft.title.trim();
   const description = draft.description.trim();
@@ -798,7 +971,7 @@ export function draftOf(state: DevState | undefined, issue: TrackedIssue): NewIs
     title: issue.title,
     description: issue.description ?? "",
     labels: issueLabels(state, issue),
-    assignees: issue.source === "local" ? [] : issue.assignees ?? [],
+    assignees: issue.source === "local" ? [] : issue.source === "divblox" ? (issue.assignees ?? []).map((m) => m.id) : issue.assignees ?? [],
   };
 }
 
@@ -833,6 +1006,7 @@ const isEmptyEdit = (e: IssueEdit) =>
 
 /** Save the Edit form to the issue's Source, then to `.dev/`. Returns false if it failed. */
 export async function updateIssue(project: Project, issue: TrackedIssue, draft: NewIssue): Promise<boolean> {
+  if (issue.source === "divblox") return void readOnly(project, issue), false;
   const d = dev[project.id];
   const edit = editOf(d, issue, draft);
   if (isEmptyEdit(edit)) return true;
@@ -932,7 +1106,7 @@ export async function toggleTimer(project: Project, issue: TrackedIssue): Promis
     entries = current.timeEntries.map((e) => (e.stopped_at ? e : { ...e, stopped_at: now }));
     flash(`stopped ${slugOf(current, issue)} · ${formatHm(accumulatedMs(project.id, key))} total`);
   } else {
-    const seq = issue.source === "plane" ? issue.sequence_id ?? 0 : issue.number;
+    const seq = issue.source === "plane" ? issue.sequence_id ?? 0 : issue.source === "divblox" ? issue.id : issue.number;
     entries = current.timeEntries
       .map((e) => (e.stopped_at ? e : { ...e, stopped_at: now }))
       .concat({ issue_id: key, sequence_id: seq, title: issue.title, started_at: now, stopped_at: null });
@@ -952,8 +1126,68 @@ const commentKey = (projectId: string, issueId: string) => `${projectId}/${issue
 const commentFile = (issue: PlaneIssue | GithubIssue) =>
   issue.source === "plane" ? `plane/comments/${issue.id}.json` : `github/comments/${issue.number}.json`;
 
-/** Show cached comments immediately, then refresh them from Plane or GitHub. Local issues have none. */
+// ── Divblox: opening a ticket, and what Send to agent types ────────
+
+/** A Divblox ticket's history (comments, moves, edits), newest first, keyed `projectId/issueKey`. */
+export const [divbloxEvents, setDivbloxEvents] = createStore<Record<string, DivbloxEvent[]>>({});
+export const eventsOf = (projectId: string, issueId: string) => divbloxEvents[`${projectId}/${issueId}`];
+
+/** Read a Divblox ticket in full and its history: the ticket may have moved or changed since the
+ *  last sync. Saved into `issues.json`; the history stays in memory, as it is long and Divblox's. */
+async function refreshDivbloxTicket(project: Project, issue: DivbloxIssue): Promise<DivbloxIssue> {
+  const res = await invoke<{ issue: DivbloxIssue; events: DivbloxEvent[] }>("dbx_ticket", { ...divbloxArgs(project), guid: issue.guid });
+  setDivbloxEvents(`${project.id}/${issueKey(issue)}`, res.events);
+  if (!(dev[project.id]?.issues ?? []).some((i) => issueKey(i) === issueKey(issue))) return res.issue;
+  await persistIssues(project, swap(project.id, res.issue));
+  return res.issue;
+}
+
+/** The ticket as it is now: read in full first if the sync only had its summary. */
+export async function freshDivblox(project: Project, issue: DivbloxIssue): Promise<DivbloxIssue> {
+  return issue.detailed ? issue : refreshDivbloxTicket(project, issue);
+}
+
+const dayOfIso = (iso?: string) => (iso ? formatDay(iso.slice(0, 10)) : undefined);
+const effort = (n?: number) => (n === undefined || n === null ? undefined : String(n));
+
+/** The full ticket brief Send to agent pastes: heading, facts, link, description, checklists as
+ *  task items, and what to do. The project id and guid let the agent read more over the Divblox MCP. */
+export function agentBrief(state: DevState | undefined, issue: DivbloxIssue): string {
+  const list = state?.divbloxLists.find((l) => l.id === issue.list_id);
+  const tags = (issue.labels ?? []).map((id) => labelOf(state, "divblox", id)?.name).filter((n): n is string => !!n);
+  const facts = [
+    list ? `List: ${list.section ? `${list.section} › ` : ""}${list.name}` : undefined,
+    effort(issue.points) && `Points: ${effort(issue.points)}`,
+    effort(issue.actual) && `Actual: ${effort(issue.actual)}`,
+    issue.due_at && `Due: ${dayOfIso(issue.due_at)}`,
+    tags.length ? `Tags: ${tags.join(", ")}` : undefined,
+    issue.assignees?.length ? `Assignees: ${issue.assignees.map((m) => m.name).join(", ")}` : undefined,
+  ].filter(Boolean);
+  const out = [`# ${slugOf(state, issue)} · ${issue.title}`, ""];
+  if (facts.length) out.push(facts.join(" · "));
+  out.push(`Divblox: ${issue.link}`, "", "## Description", "", issue.description?.trim() || "_No description._");
+  const lists = (issue.checklists ?? []).filter((c) => c.items.length);
+  if (lists.length) {
+    out.push("", "## Checklists");
+    for (const c of lists) {
+      out.push("", `### ${c.name || "Checklist"}`, ...c.items.map((i) => `- [${i.checked ? "x" : " "}] ${i.text}`));
+    }
+  }
+  const project = state?.config.divblox?.project_id;
+  out.push(
+    "",
+    `Work on this ticket. Use the Divblox MCP for anything else on it (project ${project ?? "?"}, ticket guid ${issue.guid}).`,
+  );
+  return out.join("\n");
+}
+
+/** Show cached comments immediately, then refresh them from Plane or GitHub. Local issues have
+ *  none; a Divblox ticket is read again in full, with its history. */
 export async function ensureComments(project: Project, issue: UnifiedIssue): Promise<void> {
+  if (issue.source === "divblox") {
+    await refreshDivbloxTicket(project, issue).catch((e) => flash(`couldn't read ${slugOf(dev[project.id], issue)} from Divblox: ${e}`));
+    return;
+  }
   if (issue.source !== "plane" && issue.source !== "github") return;
   const key = commentKey(project.id, issueKey(issue));
   if (!comments[key]) {
@@ -1007,11 +1241,20 @@ export type SourcesForm = {
   sources: Source[];
   plane?: { workspace_slug: string; project_id: string; token?: string };
   github?: { repo: string; progress_label: string };
+  divblox?: { config: DivbloxConfig; lists: DivbloxList[] };
   local?: { prefix: string };
 };
 
 /** The GitHub repo gh sees in the project folder, for the setup form. */
 export const guessRepo = (project: Project) => invoke<string>("gh_repo", { host: project.host, path: project.path });
+
+// The Divblox calls run on this machine, whatever the project's host: the proxy holds the login here.
+/** Is the endpoint Divblox's MCP, and does it offer every tool the panel reads with? */
+export const divbloxCheck = (endpoint = "") => invoke<DivbloxCheck>("dbx_check", { endpoint });
+/** The Divblox projects this login can open. */
+export const divbloxProjects = (endpoint = "") => invoke<DivbloxProject[]>("dbx_projects", { endpoint });
+/** A Divblox project's Delivery lists in board order. */
+export const divbloxLists = (projectId: number, endpoint = "") => invoke<DivbloxList[]>("dbx_lists", { endpoint, projectId });
 
 /** Save the Plane token (if given), write `.dev/config.json` with the chosen Sources, then sync. */
 export async function saveSources(project: Project, form: SourcesForm): Promise<void> {
@@ -1024,8 +1267,14 @@ export async function saveSources(project: Project, form: SourcesForm): Promise<
     const config: DevConfig = { ...prev, sources: form.sources };
     if (form.plane) config.plane = { ...prev.plane, workspace_slug: form.plane.workspace_slug, project_id: form.plane.project_id };
     if (form.github) config.github = { repo: form.github.repo, progress_label: form.github.progress_label || DEFAULT_PROGRESS_LABEL };
+    if (form.divblox) config.divblox = form.divblox.config;
     if (form.local) config.local = { prefix: form.local.prefix.trim() };
     await devWrite(project, "config.json", JSON.stringify(config, null, 2));
+    if (form.divblox) {
+      const lists = form.divblox.lists;
+      await devWrite(project, "divblox-lists.json", JSON.stringify({ last_fetched: new Date().toISOString(), lists }, null, 2));
+      setDev(project.id, "divbloxLists", lists);
+    }
     setDev(project.id, { config, connected: sourcesOf(config).length > 0, syncing: false });
     flash(`wrote ${project.host !== "local" ? `${project.host}:` : ""}${project.path}/.dev/config.json · ${form.sources.map((s) => SOURCE_NAMES[s]).join(" + ")}`);
     await syncDev(project, true);
@@ -1041,6 +1290,9 @@ export function forgetProject(projectId: string): void {
     for (const key of Object.keys(s)) if (key.startsWith(`${projectId}/`)) delete s[key];
   }));
   setDrafts(produce((s) => {
+    for (const key of Object.keys(s)) if (key.startsWith(`${projectId}/`)) delete s[key];
+  }));
+  setDivbloxEvents(produce((s) => {
     for (const key of Object.keys(s)) if (key.startsWith(`${projectId}/`)) delete s[key];
   }));
 }
