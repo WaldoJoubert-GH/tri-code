@@ -1,6 +1,8 @@
 mod agents;
 #[cfg(windows)]
 mod altspace;
+#[cfg(windows)]
+mod filedrop;
 mod appearance;
 mod browser;
 mod cli;
@@ -196,6 +198,8 @@ pub fn run() {
             let _main = window.add_child(main, LogicalPosition::new(0.0, 0.0), size)?;
             #[cfg(windows)]
             altspace::forward(app.handle(), &_main);
+            #[cfg(windows)]
+            filedrop::install(app.handle(), &_main);
             #[cfg(target_os = "linux")]
             if !browser::gtk::framed() {
                 browser::gtk::install(&_main)?;

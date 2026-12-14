@@ -3,6 +3,7 @@
 // what Remote Control and Agent Worktrees read from a session.
 
 export { startAgentWindows } from "./agentwin";
+export { startFileDrop } from "./filedrop";
 export {
   applyTerminalClear, applyTerminalLook, askDemo, closeSession, ensureSession, focusSession, followAfterTurn, hasSelection,
   mountSession, moveSessions, onceExited, onceTurnEnds, pasteText, rehomeSession, screenTail, sendText, setLinkHandler, unmountSession,

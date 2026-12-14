@@ -17,7 +17,7 @@ import { CtxMenu, ctxMenuOpen } from "../shared/ui/ctxmenu";
 import { ClaudeUsage, CommandCodeUsage } from "../modules/usage";
 import { SettingsDialog } from "./settings/Settings";
 import { hotkeysOpen, openSettings, settingsOpen, tabMenuOpen, toggleHotkeys } from "../shared/nav";
-import { startAgentWindows, applyTerminalClear, applyTerminalLook, ensureSession, setLinkHandler } from "../modules/terminal";
+import { startAgentWindows, startFileDrop, applyTerminalClear, applyTerminalLook, ensureSession, setLinkHandler } from "../modules/terminal";
 import { startAgentTools } from "./agenttools/agenttools";
 import { startAgentWorktrees, NewWorktreeDialog, WorktreeDialog, newWorktreeOpen } from "../modules/worktrees";
 import { startAgentSetup, trackAgentFocus, SetupBanner, seedAgentKeys } from "../modules/agents";
@@ -166,6 +166,18 @@ export default function App() {
     void loadThemes();
   });
   window.addEventListener("focus", () => ready() && void loadThemes());
+
+  // A file dropped where nothing takes it would open in place of the app (lib.rs turns the native
+  // drop handler off), with no way back. Places that take files (an issue's images, a terminal
+  // window: startFileDrop) handle it first.
+  const filesOnly = (e: DragEvent) => !e.defaultPrevented && !!e.dataTransfer?.types.includes("Files");
+  window.addEventListener("dragover", (e) => {
+    if (!filesOnly(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "none";
+  });
+  window.addEventListener("drop", (e) => filesOnly(e) && e.preventDefault());
+  startFileDrop();
 
   // Warm the active project's `.dev/` so the toolbar chips and sidebar bar have data.
   createEffect(() => {
