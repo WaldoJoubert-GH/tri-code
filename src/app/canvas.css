@@ -507,6 +507,26 @@
 .cimgs button:hover { border-color: var(--accent); }
 .cimgs img { display: block; height: 116px; max-width: min(100%, 240px); object-fit: cover; }
 .cnone { padding: 6px 0 2px; color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
+/* Divblox tickets (read-only): points, a markdown description, checklists, and the history as one-line events */
+.pts { flex: none; display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); font: 600 calc(10.5px * var(--fk, 1)) var(--mono); color: var(--muted); }
+.dmd { min-width: 0; line-height: 1.55; overflow-wrap: anywhere; user-select: text; }
+.dmd > :first-child { margin-top: 0; }
+.dmd h1, .dmd h2, .dmd h3, .dmd h4 { margin: 14px 0 6px; font-size: calc(13.5px * var(--fk, 1)); }
+.dmd p, .dmd ul, .dmd ol { margin: 0 0 8px; }
+.dmd ul, .dmd ol { padding-left: 20px; }
+.dmd code { font: calc(11.5px * var(--fk, 1)) var(--mono); background: var(--canvas); padding: 0 3px; border-radius: 3px; }
+.dmd pre { overflow-x: auto; background: var(--canvas); padding: 8px 10px; border-radius: calc(6px * var(--rk, 1)); }
+.dmd a { color: var(--accent); }
+.dchecks { display: grid; gap: 10px; margin-top: 14px; }
+.dcheck h4 { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; font-size: calc(11px * var(--fk, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.dcheck h4 span { font: calc(10.5px * var(--fk, 1)) var(--mono); letter-spacing: 0; }
+.dcheck ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.dcheck li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 7px; align-items: start; line-height: 1.45; overflow-wrap: anywhere; user-select: text; }
+.dcheck li svg { margin-top: 3px; color: var(--muted); }
+.dcheck li.done span { color: var(--muted); text-decoration: line-through; }
+.evt { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: calc(12px * var(--fk, 1)); color: var(--muted); }
+.evt span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.evt span:last-child { flex: none; }
 .ccompose { margin-top: 8px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--bg); }
 .ccompose:focus-within { border-color: var(--accent); }
 .ccompose.over { border-style: dashed; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); }
@@ -695,13 +715,16 @@ body.tl-sizing, body.tl-sizing * { cursor: ew-resize !important; }
 .isetup b { font-size: calc(14px * var(--fk, 1)); }
 .isetup p { margin: 0; color: var(--muted); font-size: calc(12px * var(--fk, 1)); line-height: 1.5; }
 .isetup p.ok { color: var(--ok); }
+.isetup p.bad { color: var(--bad); }
 .isetup code { font: calc(11px * var(--fk, 1)) var(--mono); color: var(--text); }
 .isetup label { display: grid; gap: 3px; font-size: calc(11px * var(--fk, 1)); color: var(--muted); }
-.isetup input {
+.isetup input, .isetup select {
   font: calc(12px * var(--fk, 1)) var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--line);
   border-radius: calc(4px * var(--rk, 1)); padding: 5px 8px; outline: none; user-select: text;
 }
-.isetup input:focus { border-color: var(--accent); }
+.isetup input:focus, .isetup select:focus { border-color: var(--accent); }
+.isetup label.icheck { display: flex; gap: 6px; align-items: center; font-size: calc(12px * var(--fk, 1)); cursor: pointer; }
+.isetup label.icheck input { margin: 0; }
 .isetup .go { justify-self: start; margin-top: 2px; padding: 5px 14px; border-radius: calc(5px * var(--rk, 1)); background: var(--accent); color: var(--bg-solid); font-weight: 600; }
 .isetup .files { font: calc(10.5px * var(--fk, 1))/1.7 var(--mono); color: var(--muted); }
 /* The Sources form: one fieldset per Source, its fields shown while ticked */

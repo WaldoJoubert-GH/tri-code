@@ -22,6 +22,12 @@ export type Span = { start: number; end: number; startSet: boolean; endSet: bool
 
 export function spanOf(state: DevState | undefined, issue: UnifiedIssue, today: number): Span | null {
   if (issue.source === "sentry") return null;
+  // A Divblox ticket has no created date to start a bar from: it shows only a set due date.
+  if (issue.source === "divblox") {
+    if (!issue.due_at) return null;
+    const due = dayOf(issue.due_at);
+    return { start: due, end: due, startSet: false, endSet: true };
+  }
   const start = issue.source === "plane" && issue.start_date ? issue.start_date : undefined;
   const target = issue.source === "plane" && issue.target_date ? issue.target_date : undefined;
   const created = issue.created_at ?? issue.updated_at;
