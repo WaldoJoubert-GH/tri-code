@@ -441,6 +441,8 @@ export type Settings = {
   claudeDailyTarget?: number;
   /** How that pace line moves: "smooth" by the minute. Unset jumps once a day. */
   claudePace?: "smooth";
+  /** The sound the target warning plays (warn.ts), as a signal's sound is named (NotifySettings). Unset is "chime". */
+  claudeTargetSound?: string;
   /** false hides Command Code's limits in the status line. Unset shows them, when there is a login. */
   commandCodeUsage?: boolean;
   /** Remote Control (phone.ts): the signals that push to a phone (unset: all of them). Whether
@@ -1148,6 +1150,11 @@ export function setClaudeDailyTarget(pct: number | undefined) {
 /** Whether the pace line jumps once a day or moves smoothly. */
 export function setClaudePace(pace: "day" | "smooth") {
   setApp("settings", "claudePace", pace === "smooth" ? "smooth" : undefined);
+}
+
+/** The target warning's sound: a sound id, "off", or the default ("chime"). */
+export function setClaudeTargetSound(id: string) {
+  setApp("settings", "claudeTargetSound", id === "chime" ? undefined : id);
 }
 
 /** Show or hide Command Code's usage in the status line. */

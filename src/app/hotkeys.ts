@@ -36,6 +36,7 @@ import { closeThemeDialog, closeThemeSwitch, themeDialogOpen, themeSwitchOpen, t
 import { cycleLayout, makeMain, maximize, minimise, restoreLast, sendWindow, stepGap, stepProject, stepWorkspace, workspace } from "./commands";
 import { nextSignal, closeSignals, signalsOpen } from "../modules/signals";
 import { closeFeedback, feedbackOpen } from "./Feedback";
+import { closeUsagePop, usagePopOpen } from "../modules/usage";
 import { closeLeftovers, leftoversOpen } from "../modules/leftovers";
 import { closeMediaPop, mediaPlayPause, mediaPopOpen, mediaSkip } from "../modules/media";
 import { flash } from "../shared/ui/ui";
@@ -247,6 +248,7 @@ function onKey(e: KeyboardEvent) {
     else if (settingsOpen()) escapeSettings();
     else if (signalsOpen()) closeSignals();
     else if (feedbackOpen()) closeFeedback();
+    else if (usagePopOpen()) closeUsagePop();
     else if (leftoversOpen()) closeLeftovers();
     else if (tabMenuOpen()) closeTabMenu();
     else if (favEditOpen()) closeFavEdit();

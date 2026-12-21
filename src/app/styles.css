@@ -744,6 +744,96 @@ h4 > .muted { color: var(--muted); text-transform: none; letter-spacing: 0; font
 .usage .meter[data-level="warn"] { --lvl: var(--warn); }
 .usage .meter[data-level="bad"] { --lvl: var(--bad); }
 .usage .meter[data-level="bad"] b { color: var(--bad); }
+/* Usage.tsx: the meter's popover, verdict first (design/usage-popover-prototype.html, variant C). It sits
+   inside the status line in the DOM, so it sets back the type the status line narrows (11px, nowrap). */
+.pop.usage-pop {
+  --claude: #d97757;
+  width: 340px; padding: 0; gap: 0; font-size: calc(13px * var(--fk, 1)); white-space: normal; border-radius: calc(10px * var(--rk, 1));
+}
+.usage-pop .uv { --lvl: var(--ok); display: grid; gap: 6px; padding: 16px 16px 14px; border-bottom: 1px solid var(--line);
+  background: radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--lvl) 30%, var(--panel)), var(--panel) 70%); }
+.usage-pop .uv[data-level="warn"] { --lvl: var(--warn); }
+.usage-pop .uv[data-level="bad"] { --lvl: var(--bad); }
+.usage-pop .uv[data-level="out"] { --lvl: var(--violet); border-bottom: 0; }
+.usage-pop .uv-top { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.usage-pop .uv-badge { display: inline-flex; align-items: center; gap: 7px; font-size: calc(11px * var(--fk, 1)); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--lvl); }
+.usage-pop .uv-badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--lvl); box-shadow: 0 0 0 4px color-mix(in oklab, var(--lvl) 25%, transparent); }
+.usage-pop .uv-refresh { margin-inline-start: auto; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: calc(6px * var(--rk, 1)); color: var(--muted); }
+.usage-pop .uv-refresh:hover { color: var(--text); background: var(--hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .usage-pop .uv-refresh.spin svg { animation: usage-spin .8s linear infinite; }
+}
+@keyframes usage-spin { to { transform: rotate(360deg); } }
+.usage-pop .uv h2 { margin: 0; font-size: calc(18px * var(--fk, 1)); line-height: 1.25; font-weight: 650; color: var(--text); text-wrap: balance; }
+.usage-pop .uv p { margin: 0; color: var(--muted); text-wrap: pretty; }
+.usage-pop .uv p b { color: var(--text); font-weight: 600; }
+.usage-pop .uv .uv-err { color: var(--bad); font-size: calc(11.5px * var(--fk, 1)); }
+.usage-pop .uv code { font: calc(11.5px * var(--fk, 1)) var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); padding: 0 4px; }
+.usage-pop .uv-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.usage-pop .uv-cta {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: calc(7px * var(--rk, 1)); font-weight: 600; color: #fff;
+  background: linear-gradient(135deg, var(--claude), color-mix(in oklab, var(--claude) 60%, var(--violet))); box-shadow: 0 6px 16px -8px var(--claude);
+}
+.usage-pop .uv-cta:hover { filter: brightness(1.08); }
+/* The limits, small: one cell each, hairlines between */
+.usage-pop .uv-minis { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+.usage-pop .uv-mini { --lvl: var(--ok); display: grid; gap: 5px; align-content: start; padding: 10px 14px; background: var(--panel); }
+.usage-pop .uv-mini[data-level="warn"] { --lvl: var(--warn); }
+.usage-pop .uv-mini[data-level="bad"] { --lvl: var(--bad); }
+.usage-pop .uv-mini .k { display: flex; align-items: center; gap: 6px; font-size: calc(10.5px * var(--fk, 1)); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.usage-pop .uv-mini .k::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tint); }
+.usage-pop .uv-mini .v { font: 700 calc(16px * var(--fk, 1)) var(--mono); color: var(--lvl); font-variant-numeric: tabular-nums; }
+.usage-pop .uv-mini .v small { margin-inline-start: 5px; font: 400 calc(11px * var(--fk, 1)) var(--ui); color: var(--muted); }
+.usage-pop .uv-mini i {
+  position: relative; height: 4px; border-radius: calc(2px * var(--rk, 1)); background: var(--raised);
+  background-image: linear-gradient(var(--lvl), var(--lvl)); background-size: var(--p) 100%; background-repeat: no-repeat;
+}
+.usage-pop .uv-mini i.paced::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--t) - 1px); width: 2px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1px var(--panel); }
+/* The settings, folded: what they're set to shows on the fold */
+.usage-pop .uv-set summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: var(--muted); }
+.usage-pop .uv-set summary::-webkit-details-marker { display: none; }
+.usage-pop .uv-set summary::before { content: "›"; font-size: calc(15px * var(--fk, 1)); line-height: 1; transition: rotate .15s; }
+.usage-pop .uv-set[open] summary::before { rotate: 90deg; }
+.usage-pop .uv-set summary:hover { color: var(--text); }
+.usage-pop .uv-set .now { margin-inline-start: auto; padding: 1px 8px; border-radius: 99px; font: calc(11px * var(--fk, 1)) var(--mono); color: var(--violet); background: color-mix(in oklab, var(--violet) 18%, transparent); }
+.usage-pop .uv-body { display: grid; gap: 8px; padding: 0 14px 12px; }
+.usage-pop .uv-body small { color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); line-height: 1.45; text-wrap: pretty; }
+.usage-pop .uv-lbl { font-size: calc(12px * var(--fk, 1)); }
+.usage-pop .uv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.usage-pop .uv-row .px { margin: 0; }
+.usage-pop .uv-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.usage-pop .uv-chips button { padding: 2px 9px; border: 1px solid var(--line); border-radius: 99px; font: calc(11.5px * var(--fk, 1)) var(--mono); color: var(--muted); }
+.usage-pop .uv-chips button:hover { color: var(--text); border-color: var(--violet); }
+.usage-pop .uv-chips button[aria-pressed="true"] { background: var(--violet); border-color: var(--violet); color: var(--panel); font-weight: 700; }
+.usage-pop .uv-foot { display: flex; justify-content: flex-end; padding: 6px 10px; border-top: 1px solid var(--line); }
+.usage-pop .quiet { padding: 4px 8px; border-radius: calc(5px * var(--rk, 1)); color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
+.usage-pop .quiet:hover { color: var(--text); background: var(--hover); }
+.usage-pop .uv-sound { max-width: 170px; font: inherit; font-size: calc(12px * var(--fk, 1)); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); padding: 2px 6px; }
+/* The daily target warning (warn.ts): a dot on the meter while near or past, and a toast when it gets there */
+.usage .usage-tdot { --lvl: var(--warn); width: 7px; height: 7px; border-radius: 50%; background: var(--lvl); box-shadow: 0 0 0 3px color-mix(in oklab, var(--lvl) 25%, transparent); }
+.usage .usage-tdot[data-level="bad"] { --lvl: var(--bad); }
+.pop.usage-toast { width: 330px; padding: 0; gap: 0; font-size: calc(13px * var(--fk, 1)); white-space: normal; border-radius: calc(10px * var(--rk, 1)); }
+.usage-toast .ut {
+  --lvl: var(--warn); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 12px 10px;
+  border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lvl) 45%, transparent);
+  background-image: linear-gradient(100deg, color-mix(in oklab, var(--lvl) 18%, transparent), transparent 60%);
+}
+.usage-toast .ut[data-level="bad"] { --lvl: var(--bad); }
+@media (prefers-reduced-motion: no-preference) {
+  .usage-toast .ut { animation: usage-rise .25s ease-out; }
+  @keyframes usage-rise { from { translate: 0 12px; opacity: 0; } }
+}
+.usage-toast .ut-ic { grid-row: span 2; display: grid; place-items: center; inline-size: 30px; block-size: 30px; border-radius: calc(8px * var(--rk, 1)); color: var(--panel); background: var(--lvl); }
+.usage-toast h3 { margin: 0; font-size: calc(13.5px * var(--fk, 1)); color: var(--text); align-self: center; }
+.usage-toast .ut-x { display: grid; place-items: center; inline-size: 22px; block-size: 22px; border-radius: calc(5px * var(--rk, 1)); color: var(--muted); }
+.usage-toast .ut-x:hover { color: var(--text); background: var(--hover); }
+.usage-toast p { grid-column: 2 / -1; margin: 0; color: var(--muted); text-wrap: pretty; }
+.usage-toast p b { color: var(--text); font-weight: 600; }
+.usage-toast .ut-acts { grid-column: 2 / -1; display: flex; gap: 6px; margin-top: 6px; }
+.usage-toast .ut-acts button { padding: 4px 11px; border-radius: calc(6px * var(--rk, 1)); font-size: calc(12px * var(--fk, 1)); border: 1px solid var(--line); color: var(--text); }
+.usage-toast .ut-acts button:hover { background: var(--hover); }
+.usage-toast .ut-acts .ut-open { background: var(--lvl); border-color: var(--lvl); color: var(--panel); font-weight: 600; }
+.usage-toast .ut-acts .ut-open:hover { filter: brightness(1.08); background: var(--lvl); }
 
 /* Toast */
 .toast {
@@ -1246,11 +1336,11 @@ aside h2 .env-lock.on { opacity: 1; color: var(--warn); }
 .settings-dlg .set-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); color: var(--text); font-size: calc(12px * var(--fk, 1)); white-space: nowrap; }
 .settings-dlg .set-btn:hover:not(:disabled) { background: var(--hover); }
 .settings-dlg .set-btn:disabled { opacity: .45; cursor: default; }
-.settings-dlg .set-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); overflow: hidden; background: var(--panel); }
-.settings-dlg .set-seg button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: calc(12px * var(--fk, 1)); color: var(--muted); white-space: nowrap; }
-.settings-dlg .set-seg button + button { border-left: 1px solid var(--line); }
-.settings-dlg .set-seg button:hover:not([aria-checked="true"]) { color: var(--text); }
-.settings-dlg .set-seg button[aria-checked="true"] { background: var(--raised); color: var(--text); }
+:is(.pop, .settings-dlg) .set-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); overflow: hidden; background: var(--panel); }
+:is(.pop, .settings-dlg) .set-seg button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: calc(12px * var(--fk, 1)); color: var(--muted); white-space: nowrap; }
+:is(.pop, .settings-dlg) .set-seg button + button { border-left: 1px solid var(--line); }
+:is(.pop, .settings-dlg) .set-seg button:hover:not([aria-checked="true"]) { color: var(--text); }
+:is(.pop, .settings-dlg) .set-seg button[aria-checked="true"] { background: var(--raised); color: var(--text); }
 .set-select, .set-input, .set-text {
   height: 26px; padding: 0 6px; font: calc(12px * var(--fk, 1)) var(--ui); color: var(--text); background: var(--panel);
   border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); outline: none; user-select: text;

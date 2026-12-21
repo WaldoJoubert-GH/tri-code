@@ -9,10 +9,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { For, Show, batch, createMemo, createResource, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
-import { AgentState, DRAFT_COMMAND, envIcon, envName, isLocalHost, GAP_MAX, GIT_TINT, GitColor, app, setSettings, setDraftCommand, setDiffDefault, setFont, setGap, setGitColor, setGitTint, setMonoGutter, setPreview, setClaudeUsage, setClaudeDailyTarget, setMedia, setLinkedFolders, setEnvHeaders, setClaudePace, setCommandCodeUsage, setSignalColor, setSkipFolders, setWorktreeAgent, skipFolders, worktreeAgent } from "../../shared/state/state";
+import { AgentState, DRAFT_COMMAND, envIcon, envName, isLocalHost, GAP_MAX, GIT_TINT, GitColor, app, setSettings, setDraftCommand, setDiffDefault, setFont, setGap, setGitColor, setGitTint, setMonoGutter, setPreview, setClaudeUsage, setClaudeDailyTarget, setMedia, setLinkedFolders, setEnvHeaders, setClaudePace, setClaudeTargetSound, setCommandCodeUsage, setSignalColor, setSkipFolders, setWorktreeAgent, skipFolders, worktreeAgent } from "../../shared/state/state";
 import { type FontKind, fontMissing } from "../../shared/look";
 import { AppearanceBody } from "./ThemeSettings";
-import { applySignalColors, SignalsForm } from "../../modules/signals";
+import { applySignalColors, playSound, SignalsForm, SoundSelect } from "../../modules/signals";
 import { keyOf } from "../../shared/keys/keymap";
 import { Icon } from "../../shared/ui/lucide";
 import { Modal } from "../../shared/ui/Modal";
@@ -414,6 +414,16 @@ function WindowsPage() {
         </Setting>
         <Setting label="Pace line moves" desc="Per day, it jumps to each day's full allowance at the day boundary; smoothly, it creeps forward through the day." keywords="claude daily target">
           <Seg label="Pace line moves" value={app.settings.claudePace ?? "day"} items={[["day", "Per day"], ["smooth", "Smoothly"]]} set={setClaudePace} />
+        </Setting>
+        <Setting label="Target warning sound" desc="A warning pops up above Claude's meter when the week gets within 5% of your daily target, and again when it passes it: once each a day, none after Not today. This is the sound it plays; Do not disturb silences it." keywords="claude daily target alert pace">
+          <SoundSelect
+            label="Target warning sound"
+            value={app.settings.claudeTargetSound ?? "chime"}
+            onPick={(id) => {
+              setClaudeTargetSound(id);
+              playSound(id);
+            }}
+          />
         </Setting>
         <Setting label="Command Code usage" desc="Command Code's 5-hour and weekly limits, read with its own login every 5 minutes. It shows nothing until you're signed in there, and is not fetched when hidden." keywords="limits quota meter">
           <OnOff label="Command Code usage" on={app.settings.commandCodeUsage !== false} set={setCommandCodeUsage} names={["Show", "Hide"]} />
