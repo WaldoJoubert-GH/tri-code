@@ -2,6 +2,13 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## 0.2.3 — 2026-12-21
+
+- A click on Claude's usage meter opens a popover that says in one line how the week is going, with a small card for each limit and the pace target folded beneath. Escape closes it.
+- A warning pops up above Claude's meter when the week gets within 5% of your daily target, and again when it passes it: once each a day, with a sound. Not today stops it until the next day, Do not disturb silences it, and Settings › Target warning sound picks the sound.
+- Files dropped on a terminal window type their quoted paths into it, so an agent can be handed a PDF or a screenshot by dragging it in. Files dropped anywhere else no longer open in the app window, which left no way back.
+- On a Mac, the menu bar has a View menu with Toggle Full Screen, so fn+F works again.
+
 ## 0.2.2 — 2026-12-07
 
 - Agents can do much more in tri-code through its MCP server: run anything in the Command Palette (`list_commands`, `run_command`), list every window, open a file in the editor, open, reload and picture browser pages and read their console errors, list, read, create, edit and comment on Issues, change their State and time them, and show you a message. Settings › Agent tools switches each tool on or off, the terminal-window tools included. Palette Commands that remove a worktree, restart to update, import a configuration or close your window stay off until you switch on Risky commands.
