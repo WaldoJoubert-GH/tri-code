@@ -85,7 +85,8 @@ fn build_tray(app: &tauri::App) -> tauri::Result<TrayIcon> {
     tray.build(app)
 }
 
-/// The macOS menu bar: About, Quit and the Edit items that copy and paste in the webview.
+/// The macOS menu bar: About, Quit, the Edit items that copy and paste in the webview, and
+/// View's Toggle Full Screen.
 /// It replaces Tauri's default, whose Close Window (Cmd+W), Minimize (Cmd+M) and Hide (Cmd+H)
 /// would take those chords from the window hotkeys when Settings makes Cmd their modifier.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -117,6 +118,9 @@ fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                     &PredefinedMenuItem::select_all(app, None)?,
                 ],
             )?,
+            // macOS gives Globe+F (fn+F) to whichever menu item sends toggleFullScreen:, so
+            // without this item the shortcut does nothing. Its own Ctrl+Cmd+F works too.
+            &Submenu::with_items(app, "View", true, &[&PredefinedMenuItem::fullscreen(app, None)?])?,
         ],
     )
 }
