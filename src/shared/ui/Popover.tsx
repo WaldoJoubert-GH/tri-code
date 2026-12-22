@@ -12,6 +12,7 @@
 // anchor positioning would do that natively, but older macOS and Linux webviews don't have it,
 // so the script stays the one placement everywhere.
 
+import { onDocuments, onWindows, viewOf } from "../screens";
 import { type JSX, type ParentProps, createEffect, onCleanup, onMount } from "solid-js";
 
 /**
@@ -31,6 +32,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi
 export function placeNear(el: HTMLElement, anchor: Element, side: Side = "below", gap = 6): void {
   const r = anchor.getBoundingClientRect();
   const w = el.offsetWidth, h = el.offsetHeight;
+  const { innerWidth, innerHeight } = viewOf(anchor);
   let left: number, top: number;
   if (side === "below" || side === "below-end") {
     left = side === "below" ? r.left : r.right - w;
@@ -81,22 +83,18 @@ export function Popover(
   onMount(() => {
     el.showPopover?.();
     place();
-    const ro = new ResizeObserver(place);
+    const ro = new (viewOf(el).ResizeObserver)(place);
     ro.observe(el);
     const down = (e: PointerEvent) => {
-      const t = e.target;
-      if (!(t instanceof Node) || el.contains(t) || anchor()?.contains(t)) return;
-      if (props.keep && t instanceof Element && t.closest(props.keep)) return;
+      const t = e.target as Element;
+      if (!t.nodeType || el.contains(t) || anchor()?.contains(t)) return;
+      if (props.keep && t.closest?.(props.keep)) return;
       props.onClose();
     };
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("scroll", place, true);
-    addEventListener("resize", place);
+    const stops = [onDocuments("pointerdown", down, true), onDocuments("scroll", place, true), onWindows("resize", place)];
     onCleanup(() => {
       ro.disconnect();
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("scroll", place, true);
-      removeEventListener("resize", place);
+      for (const stop of stops) stop();
     });
     // An anchor given as a function can change (Issues' dropdown follows the selected row).
     createEffect(place);

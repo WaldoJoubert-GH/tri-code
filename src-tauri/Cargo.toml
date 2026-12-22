@@ -66,9 +66,9 @@ debug = "line-tables-only"
 debug = false
 opt-level = 1
 
+# Thin LTO and the default codegen units: full LTO on one unit took most of each release build.
 [profile.release]
-codegen-units = 1
-lto = true
+lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true

@@ -105,10 +105,10 @@ pub fn on_send(app: &AppHandle, token: &str, rects: Vec<Rect>, vw: f64, mut payl
         }
         let _ = webview.eval("window.__tricodeDone && window.__tricodeDone()");
         // The frontend copies once the images are saved, and the clipboard only takes text from
-        // a focused document: the app's, not the page's, whose session is over.
+        // a focused document: the app's in that window, not the page's, whose session is over.
         if payload.copy {
-            if let Some(main) = tauri::Manager::get_webview(&app, "main") {
-                let _ = main.set_focus();
+            if let Some(page) = tauri::Manager::get_webview(&app, webview.window().label()) {
+                let _ = page.set_focus();
             }
         }
         let _ = app.emit("browser-pick", payload);

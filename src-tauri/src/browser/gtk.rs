@@ -1,7 +1,8 @@
 //! Linux browser panes. Tauri packs every child webview into the window's vertical GtkBox, where
 //! they are stacked and stretched and their bounds are ignored. So the main webview is moved into
 //! a GtkOverlay once (`install`), and each browser pane's webview is moved from the box onto that
-//! overlay (`adopt`), whose `get-child-position` places it at the bounds the frontend last asked
+//! overlay (`adopt`). The Second Window's has one too, and a pane that changes windows changes
+//! overlays (`rehome`). The overlay's `get-child-position` places it at the bounds the frontend last asked
 //! for (`place`). Tauri still owns the webviews (events, navigation, show/hide, close); only where
 //! they are drawn changes here. Each overlay child gets a window of its own size, so clicks outside
 //! the panes still reach the main webview.
@@ -12,6 +13,7 @@
 //! `TRICODE_FRAMED_BROWSERS=1` turns this off and puts the frontend back on iframes.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use gtk::prelude::*;
 use tauri::Webview;
@@ -23,8 +25,8 @@ type Bounds = (i32, i32, i32, i32);
 const BOUNDS: &str = "tricode-bounds";
 
 thread_local! {
-    /// The overlay `install` put the main webview in. Main thread only.
-    static LAYER: RefCell<Option<gtk::Overlay>> = const { RefCell::new(None) };
+    /// The overlay `install` put each window's own webview in, by the window's label. Main thread only.
+    static LAYERS: RefCell<HashMap<String, gtk::Overlay>> = RefCell::new(HashMap::new());
 }
 
 /// Whether browser panes fall back to iframes in the frontend.
@@ -36,10 +38,23 @@ fn bounds(x: f64, y: f64, width: f64, height: f64) -> Bounds {
     (x.round() as i32, y.round() as i32, width.round().max(1.0) as i32, height.round().max(1.0) as i32)
 }
 
-/// Moves the main webview into the overlay browser panes are drawn on. Once, right after the main
-/// webview is made.
-pub fn install(main: &Webview) -> Result<(), String> {
+/// Lets the main page open the Second Window when nobody pressed anything, as it does at launch.
+/// WebKitGTK refuses that by default.
+pub fn allow_window_open(main: &Webview) -> Result<(), String> {
+    use webkit2gtk::{SettingsExt, WebViewExt};
     main.with_webview(|pw| {
+        if let Some(settings) = WebViewExt::settings(&pw.inner()) {
+            settings.set_javascript_can_open_windows_automatically(true);
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Moves a window's own webview into the overlay its browser panes are drawn on. Once, right after
+/// that webview is made.
+pub fn install(main: &Webview) -> Result<(), String> {
+    let window = main.window().label().to_string();
+    main.with_webview(move |pw| {
         let main: gtk::Widget = pw.inner().upcast();
         let Some(parent) = main.parent().and_then(|p| p.downcast::<gtk::Box>().ok()) else {
             eprintln!("browser panes: the main webview isn't in a GtkBox, so pages can't be placed");
@@ -59,7 +74,7 @@ pub fn install(main: &Webview) -> Result<(), String> {
         parent.reorder_child(&overlay, at);
         overlay.show();
         main.grab_focus();
-        LAYER.with(|l| *l.borrow_mut() = Some(overlay));
+        LAYERS.with_borrow_mut(|l| l.insert(window, overlay));
     })
     .map_err(|e| e.to_string())
 }
@@ -69,10 +84,21 @@ pub fn adopt(webview: &Webview, x: f64, y: f64, width: f64, height: f64) -> Resu
     let b = bounds(x, y, width, height);
     webview
         .with_webview(move |pw| {
-            let pane: gtk::Widget = pw.inner().upcast();
             // SAFETY: see `install`.
-            unsafe { pane.set_data(BOUNDS, b) };
-            let Some(overlay) = LAYER.with(|l| l.borrow().clone()) else {
+            unsafe { pw.inner().upcast::<gtk::Widget>().set_data(BOUNDS, b) };
+        })
+        .map_err(|e| e.to_string())?;
+    rehome(webview)
+}
+
+/// Moves a pane onto the overlay of the window it is in now. Tauri's reparenting leaves it in that
+/// window's box.
+pub fn rehome(webview: &Webview) -> Result<(), String> {
+    let window = webview.window().label().to_string();
+    webview
+        .with_webview(move |pw| {
+            let pane: gtk::Widget = pw.inner().upcast();
+            let Some(overlay) = LAYERS.with_borrow(|l| l.get(&window).cloned()) else {
                 eprintln!("browser panes: no overlay to place pages on");
                 return;
             };

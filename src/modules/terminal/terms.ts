@@ -2,6 +2,7 @@
 // tab, created once and kept alive while the tab exists. Switching tabs only
 // toggles visibility, so it is instant and scrollback survives.
 
+import { appFocused, onWindows, viewOf } from "../../shared/screens";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { takeAgentReq } from "./agentwin";
@@ -78,6 +79,8 @@ class TermSession {
   /** Input typed before pty_spawn resolves (e.g. xterm's reply to ConPTY's startup DSR query). */
   private pending: string[] = [];
   private observer = new ResizeObserver(() => this.refit());
+  /** The OS window its element is in. */
+  private view: Window = window;
   /** PTY writes in order: pty_write is async, and the reply to a program's probe must reach it before xterm's DA1 reply. */
   private writes: Promise<unknown> = Promise.resolve();
   /** The tour's sample project: a scripted session in place of the PTY. */
@@ -167,7 +170,7 @@ class TermSession {
       this.write(data);
     });
     this.term.onBell(() => {
-      if (!this.replaying && (!this.visible || !document.hasFocus())) this.update({ attention: true });
+      if (!this.replaying && (!this.visible || !appFocused())) this.update({ attention: true });
     });
     this.term.onTitleChange((title) => this.update({ title }));
 
@@ -314,7 +317,7 @@ class TermSession {
       settleTurn(this.tab.id);
       return;
     }
-    const looking = this.visible && document.hasFocus();
+    const looking = this.visible && appFocused();
     this.update({ agent: { state: state as AgentState, msg, at: prev?.state === state ? prev.at : Date.now(), seen: looking } });
     if (prev?.state !== state) onSignal(this.project.id, this.tab, state as AgentState, msg, looking);
     if (state !== "working" && state !== "blocked") {
@@ -325,7 +328,7 @@ class TermSession {
 
   /** On screen in a focused app: a bell or a finished report has been seen. */
   see() {
-    if (!this.visible || !document.hasFocus()) return;
+    if (!this.visible || !appFocused()) return;
     const l = live[this.tab.id];
     if (l?.attention) this.update({ attention: false });
     if (l?.agent && !l.agent.seen) this.update({ agent: { ...l.agent, seen: true } });
@@ -565,6 +568,18 @@ class TermSession {
     this.update({ status: "exited", agent: undefined, ready: undefined });
   }
 
+  /** Its element may have moved to the other Screen: xterm and the size observer go by that window
+   *  from now on (opening an open terminal again is how xterm is told). */
+  followWindow() {
+    const view = viewOf(this.el);
+    if (view === this.view) return;
+    this.view = view;
+    this.term.open(this.el);
+    this.observer.disconnect();
+    this.observer = new view.ResizeObserver(() => this.refit());
+    this.observer.observe(this.el);
+  }
+
   setVisible(visible: boolean) {
     this.visible = visible;
     this.el.style.display = visible ? "" : "none";
@@ -768,7 +783,7 @@ function parkElement() {
 }
 
 // Coming back to tri-code counts as looking at the windows on screen.
-window.addEventListener("focus", () => {
+onWindows("focus", () => {
   for (const s of sessions.values()) s.see();
 });
 
@@ -804,15 +819,17 @@ export function mountSession(tabId: string, el: HTMLElement): void {
   const s = sessions.get(tabId);
   if (!s) return;
   el.appendChild(s.el);
+  s.followWindow();
   s.setVisible(true);
 }
 
 /** Hide a session and move its element back into the park container (the PTY keeps running). */
-export function unmountSession(tabId: string): void {
+export function unmountSession(tabId: string, from: HTMLElement): void {
   const s = sessions.get(tabId);
-  if (!s) return;
+  if (!s || s.el.parentElement !== from) return;
   s.setVisible(false);
   parkElement().appendChild(s.el);
+  s.followWindow();
 }
 
 /** Is text selected in a tab's terminal? */

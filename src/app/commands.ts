@@ -4,8 +4,10 @@
 
 import {
   GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, spaceLabel, isRemote, live,
-  lastMinimised, minimiseTab, promote, sendTo, setApp, setGap, setLayout, setMedia, setSettings, space, tabIcon, tabName, toggleMono, togglePin,
+  lastMinimised, minimiseTab, promote, sendTo, setApp, setGap, setLayout, setMedia, setSettings, space, tabIcon, tabName, toggleMono, togglePin, wsOf,
 } from "../shared/state/state";
+import { secondOpen } from "../shared/screens";
+import { secondSupported, toggleSecond } from "./second/SecondWindow";
 import { ICON_THEMES, type IconTheme, setPreviewTheme } from "../shared/ui/fileicons";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { requestClose } from "./Canvas";
@@ -125,7 +127,7 @@ export function workspace(p: Project, i: number) {
 
 /** The workspace before or after this one, round from the last to the first. */
 export function stepWorkspace(p: Project, dir: 1 | -1) {
-  workspace(p, (p.ws + dir + SPACES) % SPACES);
+  workspace(p, (wsOf(p) + dir + SPACES) % SPACES);
 }
 
 export function sendWindow(p: Project, f: Tab, i: number) {
@@ -198,12 +200,14 @@ export function commands(p: Project | undefined = activeProject()): Command[] {
     add({ id: "gap-less", group: "Layout", title: "Less gap", hint: `${app.gap}px now`, icon: "fold-horizontal", keys: capsOf("gap-less"), run: () => stepGap(-1) });
     add({ id: "gap-more", group: "Layout", title: "More gap", hint: `${app.gap}px now`, icon: "unfold-horizontal", keys: capsOf("gap-more"), run: () => stepGap(1) });
     for (let i = 0; i < SPACES; i++) {
-      if (i === p.ws) continue;
+      if (i === wsOf(p)) continue;
       const n = p.tabs.filter((t) => t.space === i).length;
       add({ id: `ws:${i}`, group: "Layout", title: `Workspace ${spaceLabel(p, i)}`, hint: n ? `${n} window${n > 1 ? "s" : ""}` : "empty", icon: "square-stack", keys: capsOf(`ws-${i + 1}`), run: () => workspace(p, i) });
     }
     add({ id: "workspace-prev", group: "Layout", title: "Previous workspace", icon: "chevron-left", keys: capsOf("workspace-prev"), run: () => stepWorkspace(p, -1) });
     add({ id: "workspace-next", group: "Layout", title: "Next workspace", icon: "chevron-right", keys: capsOf("workspace-next"), run: () => stepWorkspace(p, 1) });
+
+    if (secondSupported) add({ id: "second-window", group: "Layout", title: secondOpen() ? "Close second window" : "Open second window", hint: "another workspace of the project, on another monitor", icon: "monitor", keys: capsOf("second-window"), run: toggleSecond });
 
     if (linksOn()) add({ id: "link-folder", group: "Project", title: "Link folder…", hint: "show another folder in the editor's tree and Go to File", icon: "folder-symlink", run: () => openLinkDialog(p) });
     add({ id: "new-worktree", group: "Project", title: "New worktree", hint: "another checkout of the repo, on its own branch", icon: "git-branch-plus", keys: capsOf("new-worktree"), run: () => openNewWorktree(p) });
@@ -275,11 +279,11 @@ export function commands(p: Project | undefined = activeProject()): Command[] {
 
   if (p) {
     for (const t of p.tabs) {
-      if (t.id === space(p).focus && t.space === p.ws) continue;
+      if (t.id === space(p).focus && t.space === wsOf(p)) continue;
       const detail = t.kind === "editor" ? t.path : t.kind === "browser" ? activePage(t)?.url : live[t.id]?.title;
       add({
         id: `tab:${t.id}`, group: "Go to window", title: windowTitle(t), icon: tabIcon(t),
-        hint: [t.space === p.ws ? "" : `workspace ${spaceLabel(p, t.space)}`, t.min ? "minimised" : "", detail].filter(Boolean).join(" · ") || undefined,
+        hint: [t.space === wsOf(p) ? "" : `workspace ${spaceLabel(p, t.space)}`, t.min ? "minimised" : "", detail].filter(Boolean).join(" · ") || undefined,
         run: () => focusTab(p.id, t.id),
       });
     }

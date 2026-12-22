@@ -2,6 +2,7 @@
 // one log pane. Picking a stack follows its compose logs, picking a container its own. Streams live
 // as long as the panel is mounted; switching project ends them and coming back picks them up.
 
+import { documentOf, onWindows } from "../../shared/screens";
 import { For, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { type Project, type Tab, isRemote } from "../../shared/state/state";
@@ -500,8 +501,8 @@ export default function DockerPanel(props: { project: Project; tab: Tab; focused
       k: () => move(-1),
       ArrowDown: () => move(1),
       ArrowUp: () => move(-1),
-      "/": () => document.querySelector<HTMLInputElement>(`[data-docker="${props.tab.id}"] .dk-lh .dk-search input`)?.focus(),
-      s: () => document.querySelector<HTMLInputElement>(`[data-docker="${props.tab.id}"] .dk-ph .dk-search input`)?.focus(),
+      "/": () => documentOf().querySelector<HTMLInputElement>(`[data-docker="${props.tab.id}"] .dk-lh .dk-search input`)?.focus(),
+      s: () => documentOf().querySelector<HTMLInputElement>(`[data-docker="${props.tab.id}"] .dk-ph .dk-search input`)?.focus(),
       f: toggleFollow,
       t: () => setV("times", (x) => !x),
       w: () => setV("wrap", (x) => !x),
@@ -517,13 +518,12 @@ export default function DockerPanel(props: { project: Project; tab: Tab; focused
   createEffect(on(() => v.scope, () => void refreshBoxes(), { defer: true }));
 
   onMount(() => {
-    window.addEventListener("keydown", onKey);
     void forwardedPorts(props.tab.id).then((f) => alive && setForwarded(f));
     void refresh();
   });
+  onCleanup(onWindows("keydown", onKey));
   onCleanup(() => {
     alive = false;
-    window.removeEventListener("keydown", onKey);
     clearTimeout(refreshTimer);
     stopEvents?.();
     stopLogs?.();

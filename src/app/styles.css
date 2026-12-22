@@ -86,6 +86,19 @@
    dialogs and terminals included. The thumb is the accent softened toward the background; the track
    is a faint wash of the text colour, so it sits on whatever panel is under it. */
 :root { scrollbar-color: color-mix(in oklab, var(--accent) 72%, var(--bg)) color-mix(in oklab, var(--text) 7%, transparent); }
+/* macOS WebKit before scrollbar-color draws its own light scroller, so a terminal's empty track showed as a
+   white bar there. Give it the same thumb and track by the old pseudo-elements, only where scrollbar-color
+   is not understood: Chromium understands it and keeps the rule above. */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: color-mix(in oklab, var(--text) 7%, transparent); }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--accent) 72%, var(--bg)); border-radius: 5px;
+    border: 2px solid transparent; background-clip: padding-box;
+  }
+  /* The scrollers that set scrollbar-width: none, which this WebKit does not read either. */
+  .top::-webkit-scrollbar, .ftabs::-webkit-scrollbar { display: none; }
+}
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {

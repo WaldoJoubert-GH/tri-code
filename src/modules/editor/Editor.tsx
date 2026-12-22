@@ -8,6 +8,7 @@
 // Each open file is an EditorState, kept per window outside the component, so switching tabs keeps
 // its undo history and a closed window brought back with undo still has its unsaved edits.
 
+import { viewOf } from "../../shared/screens";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { EditorState } from "@codemirror/state";
@@ -176,7 +177,7 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
   };
 
   onMount(() => {
-    view = new EditorView({ parent: host });
+    view = new EditorView({ parent: host, root: viewOf(host).document });
     windows.set(tabId, { update: onUpdate, save: (f) => void save(f) });
   });
   onCleanup(() => {
@@ -274,7 +275,8 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
     if (!props.focused) return;
     touchEditor(tabId);
     requestAnimationFrame(() => {
-      if (document.activeElement && (host.contains(document.activeElement) || treeEl?.contains(document.activeElement))) return;
+      const at = viewOf(host).document.activeElement;
+      if (at && (host.contains(at) || treeEl?.contains(at))) return;
       if (showingEditor()) view?.focus();
       else treeEl?.focus();
     });

@@ -3,13 +3,14 @@
 // on the tab's Live entry; this module turns reports into badges, sounds and desktop notifications.
 // The reports travel in the pty, so they work locally and over ssh and shpool; tmux drops them.
 
+import { onDocuments } from "../../shared/screens";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPermissionGranted, onAction, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { createSignal } from "solid-js";
 import { produce } from "solid-js/store";
 import {
-  AgentState, AlertMode, Project, SoundEvent, Tab, agentOf, app, defaultNotify, focusTab, live, newId, onProjectDropped, projectById, repoOf, setApp, setNotify, space, tabName,
+  AgentState, AlertMode, Project, SoundEvent, Tab, agentOf, app, defaultNotify, focusTab, live, newId, onProjectDropped, projectById, repoOf, screenOf, setApp, setNotify, space, tabName,
 } from "../../shared/state/state";
 import { flash } from "../../shared/ui/ui";
 import { keyOf } from "../../shared/keys/keymap";
@@ -293,7 +294,7 @@ const since = (t: Tab) => askOf(t)?.at ?? live[t.id]?.agent?.at ?? 0;
 export function nextSignal() {
   const active = app.projects.find((p) => p.id === app.activeProject);
   const all = app.projects.flatMap((p) => p.tabs.map((t) => ({ p, t, s: sigOf(t) })))
-    .filter((x) => x.s && x.s !== "working" && !(x.p === active && x.t.space === x.p.ws && space(x.p).focus === x.t.id))
+    .filter((x) => x.s && x.s !== "working" && !(x.p === active && screenOf(x.p, x.t.space) && space(x.p, x.t.space).focus === x.t.id))
     .sort((a, b) => SIG_RANK[b.s!] - SIG_RANK[a.s!] || since(a.t) - since(b.t));
   const hit = all[0];
   if (!hit) return flash("no agent needs you");
@@ -307,7 +308,7 @@ export function toggleDnd() {
 }
 
 // Audio starts suspended until a gesture; unlock it on the first click so a later signal can play.
-document.addEventListener("pointerdown", () => {
+onDocuments("pointerdown", () => {
   ctx ??= new AudioContext();
   void ctx.resume();
 }, { once: true });

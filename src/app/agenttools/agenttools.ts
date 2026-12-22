@@ -8,7 +8,7 @@
 import { createEffect } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { type Project, type Tab, activePage, app, focusTab, projectById, space, spaceLabel, tabName } from "../../shared/state/state";
+import { type Project, type Tab, activePage, app, focusTab, projectById, screenOf, space, spaceLabel, tabName, wsOf } from "../../shared/state/state";
 import { flash } from "../../shared/ui/ui";
 import { commands, windowTitle } from "../commands";
 import { openFile } from "../../modules/editor";
@@ -63,7 +63,7 @@ const ISSUE = text("The issue as list_issues shows it: TRI-12, #7, lo-3, or a ba
 // ── windows ─────────────────────────────────────────────────────────
 
 function where(p: Project, t: Tab): string {
-  const bits = [t.space === p.ws ? "" : `workspace ${spaceLabel(p, t.space)}`, t.min ? "minimised" : "", space(p).focus === t.id && t.space === p.ws ? "focused" : ""];
+  const bits = [screenOf(p, t.space) ? "" : `workspace ${spaceLabel(p, t.space)}`, t.min ? "minimised" : "", space(p, t.space).focus === t.id && screenOf(p, t.space) ? "focused" : ""];
   const detail = t.kind === "editor" ? t.path : t.kind === "browser" ? activePage(t)?.url : undefined;
   return [...bits, detail].filter(Boolean).join(" · ");
 }
@@ -72,8 +72,8 @@ function where(p: Project, t: Tab): string {
 function browserOf(p: Project, id: string): Tab {
   const browsers = p.tabs.filter((t) => t.kind === "browser");
   if (id) return browsers.find((t) => t.id === id) ?? refuse(`no browser window ${id} in this project: list_all_windows lists them`);
-  const focused = browsers.find((t) => t.id === space(p).focus && t.space === p.ws);
-  return focused ?? browsers.filter((t) => t.space === p.ws && !t.min).pop() ?? browsers.pop() ?? refuse("this project has no browser window: open_url opens one");
+  const focused = browsers.find((t) => t.id === space(p).focus && t.space === wsOf(p));
+  return focused ?? browsers.filter((t) => t.space === wsOf(p) && !t.min).pop() ?? browsers.pop() ?? refuse("this project has no browser window: open_url opens one");
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

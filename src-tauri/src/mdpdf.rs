@@ -63,7 +63,9 @@ pub async fn md_pdf(app: AppHandle, html: String, path: Option<String>) -> Resul
     #[cfg(windows)]
     {
         let path = path.ok_or("no file to save the PDF to")?;
+        let making = crate::second::MAKING.lock().await;
         let (window, loaded) = blank_window(&app, false)?;
+        drop(making);
         let result = print_to_file(&window, loaded, &html, &path).await;
         let _ = window.destroy();
         result?;
@@ -73,7 +75,9 @@ pub async fn md_pdf(app: AppHandle, html: String, path: Option<String>) -> Resul
     #[cfg(not(windows))]
     {
         let _ = path;
+        let making = crate::second::MAKING.lock().await;
         let (window, loaded) = blank_window(&app, true)?;
+        drop(making);
         let _ = tokio::time::timeout(Duration::from_secs(5), loaded).await;
         window.eval(format!("{}.then(() => 0)", write_script(&html))).map_err(|e| e.to_string())?;
         // eval can't report back, so give the page a moment for its images.

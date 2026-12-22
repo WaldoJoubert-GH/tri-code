@@ -6,7 +6,8 @@
 // Favourites are offered under the add row. One window per project, but the list is global.
 // Chosen from design/commands.html (variant A), after design/agents.html and design/webapps.html.
 
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { onDocuments } from "../../shared/screens";
+import { For, Show, createSignal, onCleanup } from "solid-js";
 import {
   type Agent, type Fav, type Project, type Scope, type SoundEvent, addAgent, app, envName, isWebApp, moveAgent, profileById,
   removeAgent, restoreAgent, updateAgent,
@@ -275,8 +276,7 @@ export default function AgentsPanel(props: { project: Project }) {
       setPop(null);
     }
   };
-  onMount(() => document.addEventListener("keydown", onEsc));
-  onCleanup(() => document.removeEventListener("keydown", onEsc));
+  onCleanup(onDocuments("keydown", onEsc));
 
   function remove(a: Agent) {
     const index = app.agents.findIndex((x) => x.id === a.id);

@@ -5,18 +5,22 @@
 // those events. Use the async Clipboard API directly instead; it still works in
 // the webview.
 
+import { documentOf, isField, onDocuments, viewOf, windowOf } from "../screens";
 import { isKey } from "../keys/keymap";
+
+/** The clipboard, asked for by the window with the focus: it refuses any other. */
+const clipboard = () => windowOf().navigator.clipboard;
 
 /** Copy text to the system clipboard. Fails quietly when unavailable. */
 export function copyText(text: string): void {
   if (!text) return;
-  navigator.clipboard?.writeText(text).catch(() => {});
+  clipboard()?.writeText(text).catch(() => {});
 }
 
 /** Read text from the system clipboard ("" when unavailable or denied). */
 export async function readText(): Promise<string> {
   try {
-    return (await navigator.clipboard?.readText()) ?? "";
+    return (await clipboard()?.readText()) ?? "";
   } catch {
     return "";
   }
@@ -25,7 +29,7 @@ export async function readText(): Promise<string> {
 /** The clipboard's image as base64 PNG, or "" when it holds none. */
 export async function readImagePng(): Promise<string> {
   try {
-    for (const item of (await navigator.clipboard?.read()) ?? []) {
+    for (const item of (await clipboard()?.read()) ?? []) {
       if (!item.types.includes("image/png")) continue;
       const url = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -48,10 +52,10 @@ let installed = false;
 
 /** Current selection inside a plain input, textarea, or the document. */
 function selectedText(el: HTMLElement | null): string {
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+  if (isField(el)) {
     return el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
   }
-  return window.getSelection()?.toString() ?? "";
+  return (el ? viewOf(el) : window).getSelection()?.toString() ?? "";
 }
 
 /**
@@ -62,7 +66,7 @@ function selectedText(el: HTMLElement | null): string {
 export function installClipboardFallback(): void {
   if (installed) return;
   installed = true;
-  document.addEventListener("keydown", (e) => {
+  onDocuments("keydown", (e) => {
     if (e.altKey || !(e.ctrlKey || e.metaKey)) return;
     const target = e.target as HTMLElement | null;
     // xterm and CodeMirror handle their own keys (an editor's paste spreads lines over its cursors)
@@ -76,16 +80,16 @@ export function installClipboardFallback(): void {
     } else if (isKey("cut", e) && editable(target)) {
       // macOS only cuts through the Edit menu, which a webview doesn't always reach; do it here.
       const text = selectedText(target);
-      const locked = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target.readOnly || target.disabled : false;
+      const locked = isField(target) ? target.readOnly || target.disabled : false;
       if (text && !locked) {
         e.preventDefault();
         copyText(text);
-        document.execCommand("delete"); // keeps the field's undo and fires its input event
+        documentOf().execCommand("delete"); // keeps the field's undo and fires its input event
       }
     } else if (isKey("paste", e) && editable(target)) {
       e.preventDefault();
       readText().then((text) => {
-        if (text) document.execCommand("insertText", false, text);
+        if (text) documentOf().execCommand("insertText", false, text);
       });
     }
   }, true);

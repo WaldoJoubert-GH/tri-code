@@ -1,8 +1,9 @@
-import { createEffect, on } from "solid-js";
+import { createEffect, createSignal, on } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
 import type { DiffMode } from "../text/diff";
 import type { Clear, Fx } from "../backdrop";
+import { type Screen, screen, secondOpen, toScreen } from "../screens";
 import { AGENT_NAMES, WINDOW_NAME_MAX, namesWindows, pickName } from "../agentnames";
 
 export type TabKind = "term" | "browser" | "issues" | "editor" | "git" | "agents" | "db" | "docker" | "monitor" | "news" | "calc" | "workflow";
@@ -232,8 +233,10 @@ export type Project = {
   path: string;
   /** All windows of the project, in tiling order; each lives on one workspace. */
   tabs: Tab[];
-  /** Active workspace index. */
+  /** Active workspace index: the main window's. */
   ws: number;
+  /** The Second Window's workspace, kept per project; read it through `secondWs`. */
+  ws2?: number;
   spaces: Space[];
   /** Accent colour as #rrggbb. */
   accent: string;
@@ -359,6 +362,8 @@ export type Persisted = {
   /** Gap between tiled windows and around the edge, px. */
   gap: number;
   sidebarCollapsed: boolean;
+  /** The Second Window is open, so the next launch opens it again. */
+  second?: true;
   /** App-wide sounds and alerts for agent signals (the bell in the status line). */
   notify: NotifySettings;
   /** The tour was finished or skipped, so a launch with no projects no longer starts it. */
@@ -551,12 +556,27 @@ export const worktreesOf = (projectId: string) => app.projects.filter((p) => p.p
 
 export const activeProject = () => app.projects.find((p) => p.id === app.activeProject);
 export const projectById = (id: string) => app.projects.find((p) => p.id === id);
-export const space = (p: Project) => p.spaces[p.ws];
-/** Tabs on the project's active workspace, in tiling order. */
-export const visibleTabs = (p: Project) => p.tabs.filter((t) => t.space === p.ws);
+
+/** The workspace the Second Window shows. Never the main window's: a terminal has one size, so a
+ *  workspace is on one Screen at a time. Unset, or taken by the main window, it is the next one with
+ *  windows on it, else just the next. */
+export function secondWs(p: Project): number {
+  if (p.ws2 !== undefined && p.ws2 !== p.ws) return p.ws2;
+  const next = Array.from({ length: SPACES - 1 }, (_, d) => (p.ws + d + 1) % SPACES);
+  return next.find((i) => p.tabs.some((t) => t.space === i)) ?? next[0];
+}
+/** The workspace of the project a Screen shows, by default the Screen in use. */
+export const wsOf = (p: Project, on: Screen = screen()) => (on === "second" ? secondWs(p) : p.ws);
+/** The Screen that shows the project's workspace `i` (when the project is the active one), if any does. */
+export const screenOf = (p: Project, i: number): Screen | undefined =>
+  p.ws === i ? "main" : secondOpen() && secondWs(p) === i ? "second" : undefined;
+
+export const space = (p: Project, ws = wsOf(p)) => p.spaces[ws];
+/** Tabs on a workspace of the project (that of the Screen in use), in tiling order. */
+export const visibleTabs = (p: Project, ws = wsOf(p)) => p.tabs.filter((t) => t.space === ws);
 /** Tabs on the active workspace that are tiled: the visible ones that are not minimised. */
-export const canvasTabs = (p: Project) => visibleTabs(p).filter((t) => !t.min);
-export const focusedTab = (p: Project) => canvasTabs(p).find((t) => t.id === space(p).focus);
+export const canvasTabs = (p: Project, ws = wsOf(p)) => visibleTabs(p, ws).filter((t) => !t.min);
+export const focusedTab = (p: Project, ws = wsOf(p)) => canvasTabs(p, ws).find((t) => t.id === space(p, ws).focus);
 
 /** Run a mutation against one project inside a single store update. */
 function edit(projectId: string, fn: (p: Project, s: Persisted) => void) {
@@ -810,7 +830,7 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
   edit(projectId, (p) => {
     const a = opts.agent;
     // Another workspace than the active one gets the window without being gone to.
-    const at = opts.space ?? p.ws;
+    const at = opts.space ?? wsOf(p);
     const tab: Tab = {
       id, kind, space: at,
       ...(kind === "browser" ? { ...newPages(opts.url ?? ""), ...(a ? { agent: a.id, name: a.name } : {}), ...(a?.profile ? { profile: a.profile } : {}), ...(app.settings.pageProfiles ? { profileScope: "page" as const } : {}) } : {}),
@@ -892,12 +912,12 @@ export function moveTab(fromId: string, toId: string, tabId: string) {
       sp.focus = (before ?? same[0])?.id;
     }
     tab.session = name;
-    tab.space = to.ws;
+    tab.space = wsOf(to);
     delete tab.min;
     delete tab.maxHid;
     to.tabs.push(tab);
-    to.spaces[to.ws].focus = tabId;
-    endMono(to, to.ws);
+    to.spaces[tab.space].focus = tabId;
+    endMono(to, tab.space);
   }));
 }
 
@@ -905,12 +925,20 @@ export function moveTab(fromId: string, toId: string, tabId: string) {
 export function restoreTab(projectId: string, tab: Tab, index: number) {
   edit(projectId, (p) => {
     p.tabs.splice(Math.min(index, p.tabs.length), 0, tab);
-    p.ws = tab.space;
+    bringUp(p, tab.space);
     p.spaces[tab.space].focus = tab.id;
   });
 }
 
-/** Focus a tab, switching to its project and workspace if needed. A minimised tab comes back. */
+/** Show workspace `i` if neither Screen does, on the one in use. */
+function bringUp(p: Project, i: number) {
+  if (screenOf(p, i)) return;
+  if (screen() === "second") p.ws2 = i;
+  else p.ws = i;
+}
+
+/** Focus a tab, switching to its project and workspace if needed. A minimised tab comes back.
+ *  One on the other Screen is focused there. */
 export function focusTab(projectId: string, tabId: string) {
   edit(projectId, (p, s) => {
     const t = p.tabs.find((t) => t.id === tabId);
@@ -919,23 +947,61 @@ export function focusTab(projectId: string, tabId: string) {
     if (t.maxHid) endMono(p, t.space);
     delete t.min;
     s.activeProject = projectId;
-    p.ws = t.space;
+    bringUp(p, t.space);
     p.spaces[t.space].focus = tabId;
   });
+  const p = projectById(projectId), t = p?.tabs.find((x) => x.id === tabId);
+  const on = p && t && screenOf(p, t.space);
+  if (on) toScreen(on, true);
   if (live[tabId]?.attention) setLive(tabId, "attention", false);
 }
 
-export function goSpace(projectId: string, i: number) {
-  edit(projectId, (p) => {
-    p.ws = i;
+const NONE: ReadonlySet<string> = new Set();
+const [liftedTabs, setLiftedTabs] = createSignal(NONE);
+/** Tabs on their way from one Screen to the other: neither canvas draws them. */
+export const lifted = liftedTabs;
+
+/** Run `move`, which takes `ids` from one Screen to the other. They leave the one before they come up
+ *  on the other: a window's terminal, editor and webview each exist once. */
+function lift(ids: string[], move: () => void) {
+  setLiftedTabs(new Set(ids));
+  try {
+    move();
+  } finally {
+    setLiftedTabs(NONE);
+  }
+}
+
+/** Show workspace `i` on a Screen, by default the one in use. When the other Screen has it, they swap. */
+export function goSpace(projectId: string, i: number, on: Screen = screen()) {
+  const project = projectById(projectId);
+  if (!project) return;
+  const was = wsOf(project, on), swap = secondOpen() && was !== i && screenOf(project, i) !== undefined;
+  const go = () => edit(projectId, (p) => {
+    if (on === "second") p.ws2 = i;
+    else p.ws = i;
+    if (swap && on === "second") p.ws = was;
+    else if (swap) p.ws2 = was;
     const sp = p.spaces[i];
     if (!p.tabs.some((t) => t.space === i && !t.min && t.id === sp.focus)) sp.focus = p.tabs.find((t) => t.space === i && !t.min)?.id;
   });
+  if (swap) lift(project.tabs.filter((t) => t.space === i || t.space === was).map((t) => t.id), go);
+  else go();
+}
+
+/** Write down the workspace the Second Window shows, so it stays there while windows come and go. */
+export function keepSecondWs(projectId: string) {
+  edit(projectId, (p) => { p.ws2 = secondWs(p); });
+}
+
+/** The Second Window is wanted: it opens again with the app. */
+export function setSecondWanted(on: boolean) {
+  setApp("second", on || undefined);
 }
 
 /** Move a tab to another workspace without following it. */
 export function sendTo(projectId: string, tabId: string, i: number) {
-  edit(projectId, (p) => {
+  lift([tabId], () => edit(projectId, (p) => {
     const t = p.tabs.find((t) => t.id === tabId);
     if (!t || t.space === i) return;
     const fromIndex = t.space, from = p.spaces[fromIndex];
@@ -944,7 +1010,7 @@ export function sendTo(projectId: string, tabId: string, i: number) {
     if (t.maxHid) { delete t.min; delete t.maxHid; }
     if (from.focus === tabId) from.focus = p.tabs.find((x) => x.space === fromIndex && !x.min)?.id;
     if (!t.min) p.spaces[i].focus = tabId;
-  });
+  }));
 }
 
 export function swapTabs(projectId: string, a: string, b: string) {
@@ -952,7 +1018,7 @@ export function swapTabs(projectId: string, a: string, b: string) {
     const i = p.tabs.findIndex((t) => t.id === a), j = p.tabs.findIndex((t) => t.id === b);
     if (i < 0 || j < 0) return;
     [p.tabs[i], p.tabs[j]] = [p.tabs[j], p.tabs[i]];
-    endMono(p, p.ws);
+    endMono(p, p.tabs[i].space);
   });
 }
 
@@ -983,12 +1049,12 @@ export function minimiseTab(projectId: string, tabId: string) {
   });
 }
 
-/** The active workspace's most recently minimised tab, if any. */
-export const lastMinimised = (p: Project) =>
-  visibleTabs(p).filter((t) => t.min).sort((a, b) => b.min! - a.min!)[0];
+/** The workspace's most recently minimised tab, if any. */
+export const lastMinimised = (p: Project, ws = wsOf(p)) =>
+  visibleTabs(p, ws).filter((t) => t.min).sort((a, b) => b.min! - a.min!)[0];
 
-export function setLayout(projectId: string, layout: Layout) {
-  edit(projectId, (p) => { p.spaces[p.ws].layout = layout; endMono(p, p.ws); });
+export function setLayout(projectId: string, layout: Layout, on: Screen = screen()) {
+  edit(projectId, (p) => { const ws = wsOf(p, on); p.spaces[ws].layout = layout; endMono(p, ws); });
 }
 
 /** Longest workspace name kept. */
@@ -1003,22 +1069,23 @@ export function setSpaceName(projectId: string, i: number, name: string) {
 /** How a workspace is written in messages: `2`, or `2 · web` once named. */
 export const spaceLabel = (p: Project, i: number) => (p.spaces[i]?.name ? `${i + 1} · ${p.spaces[i].name}` : `${i + 1}`);
 
-export function setRatio(projectId: string, ratio: number) {
-  edit(projectId, (p) => { p.spaces[p.ws].ratio = Math.min(0.8, Math.max(0.2, ratio)); });
+export function setRatio(projectId: string, ratio: number, on: Screen = screen()) {
+  edit(projectId, (p) => { p.spaces[wsOf(p, on)].ratio = Math.min(0.8, Math.max(0.2, ratio)); });
 }
 
 /** Maximize a window, or restore it. Maximized, it is the only window on its workspace: the others
  *  are minimised (kept in the Tab Strip) and come back when it is restored. */
 export function toggleMono(projectId: string, tabId: string) {
   edit(projectId, (p) => {
-    const sp = p.spaces[p.ws];
+    const ws = p.tabs.find((t) => t.id === tabId)?.space ?? wsOf(p);
+    const sp = p.spaces[ws];
     const was = sp.mono;
-    endMono(p, p.ws);
+    endMono(p, ws);
     if (was !== tabId) {
       sp.mono = tabId;
       const now = Date.now();
       for (const t of p.tabs) {
-        if (t.space !== p.ws || t.id === tabId || t.min) continue;
+        if (t.space !== ws || t.id === tabId || t.min) continue;
         t.min = now;
         t.maxHid = true;
       }
@@ -1611,7 +1678,7 @@ export function migrate(raw: any): Persisted {
     });
     return {
       id: p.id, name: p.name, host: p.host || "local", path: p.path, tabs,
-      ws: p.ws ?? 0, spaces,
+      ws: p.ws ?? 0, ...(Number.isInteger(p.ws2) && p.ws2 >= 0 && p.ws2 < SPACES ? { ws2: p.ws2 } : {}), spaces,
       accent: p.accent ?? ACCENTS[i % ACCENTS.length], bg: p.bg ?? "none", dim: p.dim ?? 0,
       ...(p.fx ? { fx: p.fx } : {}),
       ...(p.clear ? { clear: p.clear } : {}),
@@ -1636,7 +1703,7 @@ export function migrate(raw: any): Persisted {
   return {
     environments, envStyles: raw.envStyles ?? {}, envSsh: raw.envSsh ?? {}, envLocks: raw.envLocks ?? {}, projects, recent: raw.recent ?? [],
     pinned: (raw.pinned ?? []).filter((id: string) => projects.some((p) => p.id === id)),
-    activeProject: raw.activeProject, agents: raw.agents ?? defaultAgents(),
+    activeProject: raw.activeProject, ...(raw.second ? { second: true as const } : {}), agents: raw.agents ?? defaultAgents(),
     // A state.json without commands starts with the defaults, which have their keys.
     ...(raw.agentKeys || !raw.agents ? { agentKeys: true as const } : {}),
     // Browser data from before profiles stays in the default profile.

@@ -1,0 +1,17 @@
+/* The Second Window (SecondWindow.tsx): the toolbar over a canvas, with no sidebar or status line. */
+#second { height: 100%; }
+.app.second { grid-template: "top" 34px "canvas" minmax(0, 1fr) / minmax(0, 1fr); }
+.app.second .top { grid-template-columns: minmax(max-content, 1fr) auto; }
+.second-name { display: flex; align-items: center; gap: 7px; padding: 0 8px 0 12px; font-weight: 600; white-space: nowrap; }
+.second-name i { width: 8px; height: 8px; border-radius: calc(3px * var(--rk, 1)); background: var(--accent); }
+.app.second .flash { align-self: center; padding: 0 12px; color: var(--accent); font: calc(11px * var(--fk, 1)) var(--mono); white-space: nowrap; }
+
+/* The menus and dialogs, which move to the window in use (moveOverlays): the layer has no box of its own. */
+.overlays { display: contents; }
+
+/* The workspace the other window shows: a click swaps the two. */
+.spaces button.elsewhere { border: 1px dashed color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.top .second-btn { display: flex; align-items: center; gap: 5px; }
+.top .second-btn[aria-pressed="true"] { color: var(--text); }
+/* Dragging a window over the other window: let go to move it to the workspace there. */
+.stage.target { outline: 2px dashed var(--accent); outline-offset: -3px; }

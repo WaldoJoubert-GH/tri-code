@@ -2,7 +2,8 @@
 // disks over a live process list you can end things from. Sampling runs while the panel is mounted;
 // switching project stops it and coming back starts it again.
 
-import { Index, For, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { onWindows } from "../../shared/screens";
+import { Index, For, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { type Project, type Tab, isRemote } from "../../shared/state/state";
 import { endProcess, sample } from "./monitor";
@@ -202,10 +203,9 @@ export default function MonitorPanel(props: { project: Project; tab: Tab; focuse
     }
   };
 
-  onMount(() => window.addEventListener("keydown", onKey));
+  onCleanup(onWindows("keydown", onKey));
   onCleanup(() => {
     alive = false;
-    window.removeEventListener("keydown", onKey);
     clearTimeout(retryTimer);
     stop?.();
   });

@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { For, Show, batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { createStore } from "solid-js/store";
 import { type Choice, type Command, commands } from "./commands";
+import { activeElement } from "../shared/screens";
 import { type Project, activeProject, focusTab, focusedTab, isRemote, skipFolders, space, tabName } from "../shared/state/state";
 import { agentTarget } from "../modules/agents";
 import { filesOf, openFile, FileIcon, iconOpts } from "../modules/editor";
@@ -276,7 +277,7 @@ function Box(props: { project?: Project }) {
       // Unless the command focused something (a window, a dialog), give the keys back to the terminal.
       requestAnimationFrame(() => {
         const ap = activeProject(), f = ap && focusedTab(ap);
-        if (f && (!document.activeElement || document.activeElement === document.body)) focusSession(f.id);
+        if (f && (!activeElement() || activeElement()!.tagName === "BODY")) focusSession(f.id);
       });
       return;
     }

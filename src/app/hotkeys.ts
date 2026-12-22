@@ -4,7 +4,9 @@
 // the terminal.
 
 import { listen } from "@tauri-apps/api/event";
-import { Project, Tab, activePage, activeProject, addTab, app, canvasTabs, focusedTab, setRatio, space } from "../shared/state/state";
+import { Project, Tab, activePage, activeProject, addTab, app, canvasTabs, focusedTab, screenOf, setRatio, space } from "../shared/state/state";
+import { activeElement, documentOf, isField, onWindows, toScreen, windowOf } from "../shared/screens";
+import { secondSupported, toggleSecond } from "./second/SecondWindow";
 import { focusDir, requestClose, swapDir } from "./Canvas";
 import { appearanceOpen, closeAppearance, toggleAppearance } from "../modules/appearance";
 import { escapeSettings, closeTabMenu, setHotkeyRunner, settingsOpen, tabMenuOpen, toggleHotkeys } from "../shared/nav";
@@ -52,24 +54,24 @@ const DIRS: Record<string, [number, number]> = { left: [-1, 0], right: [1, 0], u
 /** With Cmd as the modifier, Cmd+C and Cmd+X copy and cut while text is selected. */
 function textChord(e: KeyboardEvent, f: Tab | undefined): boolean {
   if (!e.metaKey || e.shiftKey || e.ctrlKey || (e.code !== "KeyC" && e.code !== "KeyX")) return false;
-  const el = document.activeElement;
-  const field = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.selectionStart !== el.selectionEnd : false;
-  return field || !!window.getSelection()?.toString() || (!!f && hasSelection(f.id));
+  const el = activeElement();
+  const field = isField(el) ? el.selectionStart !== el.selectionEnd : false;
+  return field || !!windowOf().getSelection()?.toString() || (!!f && hasSelection(f.id));
 }
 
 /** A text field (not a terminal's), popover or dialog keeps Cmd+Enter: it sends, runs or commits.
  *  Ctrl+Enter never reaches the Keymap in Cmd mode, so Cmd must not be stolen for New shell either. */
 function fieldEnter(e: KeyboardEvent): boolean {
   if (!e.metaKey || (e.code !== "Enter" && e.code !== "NumpadEnter")) return false;
-  const el = document.activeElement as HTMLElement | null;
+  const el = activeElement() as HTMLElement | null;
   if (!el || el.closest(".xterm")) return false;
-  return !!el.closest(".pop, [role=dialog]") || el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["button", "checkbox", "radio"].includes(el.type));
+  return !!el.closest(".pop, [role=dialog]") || el.isContentEditable || (isField(el) && !["button", "checkbox", "radio"].includes(el.type));
 }
 
 /** The keyboard is in window `f` (its bar or address), or nowhere in particular: not a dialog or popover. */
 function inWindow(f: Tab): boolean {
-  const el = document.activeElement;
-  return !el || el === document.body || !!el.closest(`[data-tab="${f.id}"]`);
+  const el = activeElement();
+  return !el || el.tagName === "BODY" || !!el.closest(`[data-tab="${f.id}"]`);
 }
 
 /** Run one Keymap action for the active project. Returns false to let the key through. */
@@ -191,6 +193,10 @@ function run(id: string, p: Project, f: Tab | undefined): boolean {
       return true;
     case "media-prev":
       mediaSkip("prev");
+      return true;
+    case "second-window":
+      if (!secondSupported) return false;
+      toggleSecond();
       return true;
     case "new-worktree":
       if (newWorktreeOpen()) closeNewWorktree();
@@ -317,7 +323,7 @@ function relayAltSpace(p: { shift: boolean; ctrl: boolean }) {
   if (Date.now() - altSpaceAt.real < SAME_PRESS_MS) return;
   altSpaceAt.relayed = Date.now();
   const init = { code: "Space", key: " ", altKey: true, shiftKey: p.shift, ctrlKey: p.ctrl, bubbles: true, cancelable: true };
-  (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", init));
+  (activeElement() ?? documentOf().body).dispatchEvent(new KeyboardEvent("keydown", init));
 }
 
 /** A real Alt+Space keydown right after the relayed one is the same press: drop it. */
@@ -353,6 +359,9 @@ type PageKey = PageChord & { label: string; repeat: boolean };
  *  in the app. When that leaves another window focused, the app takes the keyboard back. */
 function onPageKey(k: PageKey) {
   const page = pageOfLabel(k.label);
+  // Pressed in a page of the Second Window (or the main one), it acts there.
+  const home = page && activeProject()?.tabs.includes(page.tab) && screenOf(activeProject()!, page.tab.space);
+  if (home) toScreen(home);
   const init = { code: k.code, ctrlKey: k.ctrl, altKey: k.alt, shiftKey: k.shift, metaKey: k.meta, repeat: k.repeat, bubbles: true, cancelable: true };
   const e = new KeyboardEvent("keydown", init);
   const act = page && BROWSER_ACTIONS.find((a) => isKey(a, e));
@@ -370,7 +379,7 @@ export function installHotkeys() {
   if (installed) return;
   installed = true;
   // First, so a duplicate never reaches onKey or a key recorder.
-  window.addEventListener("keydown", dedupeAltSpace, { capture: true });
+  onWindows("keydown", dedupeAltSpace, { capture: true });
   if ("__TAURI_INTERNALS__" in window) void listen<{ shift: boolean; ctrl: boolean }>("alt-space", (e) => relayAltSpace(e.payload));
   if ("__TAURI_INTERNALS__" in window && nativeBrowsers) {
     void listen<PageKey>("browser-key", (e) => onPageKey(e.payload));
@@ -378,8 +387,8 @@ export function installHotkeys() {
       invoke("browser_keys", { keys: pageChords() }).catch((err) => console.warn("browser_keys failed:", err));
     }));
   }
-  window.addEventListener("keydown", onKey, { capture: true });
-  window.addEventListener("keyup", onKeyUp, { capture: true });
+  onWindows("keydown", onKey, { capture: true });
+  onWindows("keyup", onKeyUp, { capture: true });
   // Alt+Tab and the rest take the keyup to another window; leaving the app must not leave hints up.
-  window.addEventListener("blur", hintUp);
+  onWindows("blur", hintUp);
 }

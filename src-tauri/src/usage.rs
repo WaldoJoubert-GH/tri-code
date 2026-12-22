@@ -67,13 +67,42 @@ fn credentials_path() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".claude").join(".credentials.json"))
 }
 
+/// On macOS Claude Code keeps its login in the login Keychain, not in `.credentials.json`: the
+/// same JSON, as the password of a generic item. Read with `security`, the tool that wrote it, so
+/// the item's access list lets it through without a prompt.
+#[cfg(target_os = "macos")]
+fn keychain_credentials() -> Option<String> {
+    let out = Command::new("security")
+        .args(["find-generic-password", "-s", "Claude Code-credentials", "-w"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    (out.status.success() && !text.trim().is_empty()).then(|| text.trim().to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keychain_credentials() -> Option<String> {
+    None
+}
+
+/// The token in Claude Code's credentials JSON, if it holds one.
+fn token_in(text: &str) -> Option<String> {
+    let json: Value = serde_json::from_str(text).ok()?;
+    json["claudeAiOauth"]["accessToken"].as_str().filter(|t| !t.is_empty()).map(String::from)
+}
+
 fn access_token() -> Result<String, String> {
+    // The Keychain first where there is one: a file left from another setup may hold a stale login.
+    if let Some(token) = keychain_credentials().as_deref().and_then(token_in) {
+        return Ok(token);
+    }
     let path = credentials_path().ok_or("no home directory")?;
-    let text = std::fs::read_to_string(&path).map_err(|_| "not signed in to Claude Code".to_string())?;
-    let json: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    json["claudeAiOauth"]["accessToken"]
-        .as_str()
-        .map(String::from)
+    std::fs::read_to_string(&path)
+        .ok()
+        .as_deref()
+        .and_then(token_in)
         .ok_or_else(|| "not signed in to Claude Code".into())
 }
 
@@ -212,6 +241,14 @@ fn command_code_credits(v: &Value, plan_id: Option<&str>) -> Option<Credits> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn token_in_reads_the_oauth_login() {
+        assert_eq!(token_in(r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-x"}}"#).as_deref(), Some("sk-ant-oat01-x"));
+        assert_eq!(token_in(r#"{"claudeAiOauth":{"accessToken":""}}"#), None);
+        assert_eq!(token_in(r#"{"other":1}"#), None);
+        assert_eq!(token_in("not json"), None);
+    }
 
     #[test]
     fn rfc3339_matches_the_wire_shape() {

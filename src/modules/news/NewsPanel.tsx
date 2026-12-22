@@ -3,6 +3,7 @@
 // headlines show the item's picture, and the reading pane shows it over the text. Articles open in
 // the project's browser window. Fetching runs while a News Window is mounted (news.ts).
 
+import { onWindows } from "../../shared/screens";
 import { motionReduced } from "../../shared/look";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
@@ -350,7 +351,6 @@ export default function NewsPanel(props: { project: Project; tab: Tab; focused: 
   };
 
   onMount(() => {
-    window.addEventListener("keydown", onKey);
     const stop = watchNews();
     const ro = new ResizeObserver(([en]) => setNarrow(en.contentRect.width < NARROW));
     if (rootEl) ro.observe(rootEl);
@@ -359,7 +359,7 @@ export default function NewsPanel(props: { project: Project; tab: Tab; focused: 
       ro.disconnect();
     });
   });
-  onCleanup(() => window.removeEventListener("keydown", onKey));
+  onCleanup(onWindows("keydown", onKey));
   createEffect(on(narrow, (n) => !n && setReading(false)));
 
   // ── view ───────────────────────────────────────────────────────────

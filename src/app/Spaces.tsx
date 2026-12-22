@@ -5,8 +5,9 @@
 
 import { For, Show, createSignal } from "solid-js";
 import {
-  SPACES, SPACE_NAME_MAX, focusedTab, goSpace, setSpaceName, spaceLabel, tabName, type Project,
+  SPACES, SPACE_NAME_MAX, focusedTab, goSpace, screenOf, setSpaceName, spaceLabel, tabName, wsOf, type Project,
 } from "../shared/state/state";
+import { useScreen } from "../shared/screens";
 import { SIG_TEXT, sigOf, topSig } from "../modules/signals";
 import { keyOf } from "../shared/keys/keymap";
 import { HoldFace } from "../shared/keys/Keys";
@@ -16,11 +17,16 @@ import { sendWindow } from "./commands";
 
 export function Spaces(props: { project: Project }) {
   const p = () => props.project;
+  const mine = useScreen();
+  /** The workspace this window shows, and the Screen that shows `i`. */
+  const ws = () => wsOf(p(), mine);
+  const elsewhere = (i: number) => i !== ws() && !!screenOf(p(), i);
   const [editing, setEditing] = createSignal<number | null>(null);
 
   const go = (i: number) => {
-    goSpace(p().id, i);
-    flash(`workspace ${spaceLabel(p(), i)}`);
+    const swap = elsewhere(i);
+    goSpace(p().id, i, mine);
+    flash(`workspace ${spaceLabel(p(), i)}${swap ? " · swapped with the other window" : ""}`);
   };
 
   const commit = (i: number, value: string) => {
@@ -35,10 +41,10 @@ export function Spaces(props: { project: Project }) {
 
   const menu = (e: MouseEvent, i: number) => {
     const named = !!p().spaces[i].name;
-    const f = focusedTab(p());
+    const f = focusedTab(p(), ws());
     openCtxMenu(e, [
-      { label: `Go to workspace ${i + 1}`, kbd: keyOf(`ws-${i + 1}`), disabled: i === p().ws, run: () => go(i) },
-      { label: named ? "Rename…" : "Name…", run: () => { if (i !== p().ws) go(i); setEditing(i); } },
+      { label: `Go to workspace ${i + 1}`, kbd: keyOf(`ws-${i + 1}`), disabled: i === ws(), run: () => go(i) },
+      { label: named ? "Rename…" : "Name…", run: () => { if (i !== ws()) go(i); setEditing(i); } },
       ...(named ? [{ label: "Clear name", run: () => { setSpaceName(p().id, i, ""); flash(`workspace ${i + 1} name cleared`); } }] : []),
       "sep",
       { label: f ? `Send ${tabName(f)} here` : "Send focused window here", kbd: keyOf(`send-${i + 1}`), disabled: !f || f.space === i, run: () => f && sendWindow(p(), f, i) },
@@ -50,20 +56,20 @@ export function Spaces(props: { project: Project }) {
       <For each={Array.from({ length: SPACES }, (_, i) => i)}>
         {(i) => {
           const inWs = () => p().tabs.filter((t) => t.space === i);
-          const sig = () => (i === p().ws ? null : topSig(inWs(), true));
+          const sig = () => (screenOf(p(), i) ? null : topSig(inWs(), true));
           const name = () => p().spaces[i].name;
-          const here = () => p().ws === i;
+          const here = () => ws() === i;
           const title = () =>
             `${name() ? `${name()} · workspace ${i + 1}` : `Workspace ${i + 1}`}` +
             `${inWs().length ? ": " + inWs().map((t) => tabName(t) + (sigOf(t) ? ` (${SIG_TEXT[sigOf(t)!]})` : "")).join(", ") : " (empty)"}` +
-            ` · ${keyOf(`ws-${i + 1}`)}${here() ? ` · click to ${name() ? "rename" : "name"}` : ""}`;
+            `${elsewhere(i) ? " · on the other window, click to swap" : ""} · ${keyOf(`ws-${i + 1}`)}${here() ? ` · click to ${name() ? "rename" : "name"}` : ""}`;
           return (
             <Show
               when={editing() === i}
               fallback={
                 <button
                   data-ws={i}
-                  classList={{ used: inWs().length > 0, named: !!name(), att: !!sig(), [`s-${sig()}`]: !!sig() }}
+                  classList={{ used: inWs().length > 0, named: !!name(), elsewhere: elsewhere(i), att: !!sig(), [`s-${sig()}`]: !!sig() }}
                   aria-current={here()}
                   title={title()}
                   onClick={() => (here() ? setEditing(i) : go(i))}

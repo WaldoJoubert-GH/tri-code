@@ -1,7 +1,7 @@
 import "./canvas.css";
 import { type JSX, For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import {
-  type Page, type Project, type Tab, activePage, addPage, agentOf, app, focusTab, isRemote, isTerminal, live, projectById, removePage,
+  lifted, wsOf, type Page, type Project, type Tab, activePage, addPage, agentOf, app, focusTab, isRemote, isTerminal, live, projectById, removePage,
   canvasTabs, minimiseTab, removeTab, repoOf, restoreTab, sendTo, setRatio, showPage, space, spaceLabel, swapTabs, tabIcon, tabName, pageProfile, toggleMono, visibleTabs,
 } from "../shared/state/state";
 import {
@@ -12,6 +12,7 @@ import {
   TunnelBar, TunnelChip, TunnelHeld, FavBar, StartPage, closeFavEdit, favEditFor, starPage, DownloadBar, DownloadButton,
   forgetDownloads, AddressField, HistoryView, historyProfile, pagePicture,
 } from "../modules/browser";
+import { type Screen, screen, screenOfPointer, useScreen, viewOf } from "../shared/screens";
 import { type Rect, neighbour, ratioAt, tile } from "./layout";
 import { clock, flash, showToast } from "../shared/ui/ui";
 import { hintKeys, withKey } from "../shared/keys/keymap";
@@ -74,14 +75,13 @@ const NAV = 32;
 const FAVS = 26;
 const px = (n: number) => `${Math.round(n)}px`;
 
-/** Last measured viewport size, for the keyboard helpers that run outside the component. */
-let lastW = 0;
-let lastH = 0;
+/** Each Screen's last measured viewport size, for the keyboard helpers that run outside the component. */
+const last: Record<Screen, { w: number; h: number }> = { main: { w: 0, h: 0 }, second: { w: 0, h: 0 } };
 
-/** Tiling of a project's active workspace at a given viewport size. Minimised tabs are left out. */
-function layoutOf(p: Project, w: number, h: number) {
-  const tabs = canvasTabs(p);
-  const sp = space(p);
+/** Tiling of a project's workspace on a Screen at a given viewport size. Minimised tabs are left out. */
+function layoutOf(p: Project, { w, h }: { w: number; h: number }, on: Screen = screen()) {
+  const tabs = canvasTabs(p, wsOf(p, on));
+  const sp = space(p, wsOf(p, on));
   const mono = tabs.findIndex((t) => t.id === sp.mono);
   const focus = tabs.findIndex((t) => t.id === sp.focus);
   const t = tile(tabs.length, sp.layout, sp.ratio, w, h, app.gap, mono, focus, app.settings.monoGutter);
@@ -91,6 +91,10 @@ function layoutOf(p: Project, w: number, h: number) {
 type DragState = { id: string; dx: number; dy: number; dropId: string | null; ws: number | null };
 
 export default function Canvas(props: { project: Project }) {
+  /** The OS window this canvas is in, and the workspace and tiling it shows there. */
+  const mine = useScreen();
+  const ws = () => wsOf(props.project, mine);
+  const sp = () => space(props.project, ws());
   let viewport!: HTMLDivElement;
   let splitEl!: HTMLDivElement;
   let ro: ResizeObserver | undefined;
@@ -105,7 +109,7 @@ export default function Canvas(props: { project: Project }) {
   /** Tab whose size readout is showing. */
   const [sized, setSized] = createSignal<string | null>(null);
 
-  const tiling = createMemo(() => layoutOf(props.project, size().w, size().h));
+  const tiling = createMemo(() => layoutOf(props.project, size(), mine));
   const rectById = createMemo(() => {
     const t = tiling();
     const m = new Map<string, Rect>();
@@ -119,9 +123,9 @@ export default function Canvas(props: { project: Project }) {
   /** During a hold, the windows the focused one can jump to, each with the keys that reach it. */
   const holdTargets = createMemo(() => {
     const out: Record<string, { focus: string[]; swap: string[] }> = {};
-    if (!hintsShown() || space(props.project).mono) return out;
+    if (!hintsShown() || screen() !== mine || sp().mono) return out;
     const t = tiling();
-    const i = t.tabs.findIndex((tab) => tab.id === space(props.project).focus);
+    const i = t.tabs.findIndex((tab) => tab.id === sp().focus);
     if (i < 0) return out;
     for (const [d, dx, dy] of [["left", -1, 0], ["up", 0, -1], ["down", 0, 1], ["right", 1, 0]] as const) {
       const to = t.tabs[neighbour(t.rects, i, dx, dy)];
@@ -133,7 +137,7 @@ export default function Canvas(props: { project: Project }) {
     return out;
   });
   /** A stack window can become the main one; it has no button of its own to carry the key. */
-  const canMain = () => space(props.project).layout === "master" && tiling().tabs[0]?.id !== space(props.project).focus && hintKeys("main").length > 0;
+  const canMain = () => sp().layout === "master" && tiling().tabs[0]?.id !== sp().focus && hintKeys("main").length > 0;
 
   const local = (x: number, y: number) => {
     const r = viewport.getBoundingClientRect();
@@ -147,20 +151,20 @@ export default function Canvas(props: { project: Project }) {
   };
 
   onMount(() => {
-    ro = new ResizeObserver(([entry]) => {
+    const view = viewOf(viewport);
+    ro = new view.ResizeObserver(([entry]) => {
       const { width: w, height: h } = entry.contentRect;
-      lastW = w;
-      lastH = h;
+      last[mine] = { w, h };
       setSize({ w, h });
       setSettled(false);
-      cancelAnimationFrame(settleRaf);
-      settleRaf = requestAnimationFrame(() => setSettled(true));
+      view.cancelAnimationFrame(settleRaf);
+      settleRaf = view.requestAnimationFrame(() => setSettled(true));
     });
     ro.observe(viewport);
   });
   onCleanup(() => {
     ro?.disconnect();
-    cancelAnimationFrame(settleRaf);
+    viewOf(viewport).cancelAnimationFrame(settleRaf);
     clearTimeout(sizeTimer);
   });
 
@@ -171,7 +175,7 @@ export default function Canvas(props: { project: Project }) {
     const pid = props.project.id;
     const move = (ev: PointerEvent) => {
       const q = local(ev.clientX, ev.clientY);
-      setRatio(pid, ratioAt(q.x, size().w, app.gap));
+      setRatio(pid, ratioAt(q.x, size().w, app.gap), mine);
       const first = tiling().tabs[0];
       if (first) showSizing(first.id);
     };
@@ -211,14 +215,14 @@ export default function Canvas(props: { project: Project }) {
     let pageRo: ResizeObserver | undefined;
 
     const rect = () => rectById().get(id) ?? { x: 0, y: 0, w: 0, h: 0 };
-    const focused = createMemo(() => space(props.project).focus === id);
-    const mono = createMemo(() => space(props.project).mono === id);
+    const focused = createMemo(() => sp().focus === id);
+    const mono = createMemo(() => sp().mono === id);
     /** Another window is maximized over this one (it keeps its tiled rect underneath). */
-    const buried = createMemo(() => { const m = space(props.project).mono; return !!m && m !== id; });
+    const buried = createMemo(() => { const m = sp().mono; return !!m && m !== id; });
     // Mono (carousel) gives every window a rect: the focused one centered, its neighbours
     // in the gutters, the rest zero-sized. Zero-sized windows are hidden; the neighbours dim.
     const hidden = createMemo(() => { const r = rect(); return r.w <= 0 || r.h <= 0; });
-    const peek = createMemo(() => space(props.project).layout === "mono" && !focused() && !hidden());
+    const peek = createMemo(() => sp().layout === "mono" && !focused() && !hidden());
     const dragging = createMemo(() => drag()?.id === id);
     const dropping = createMemo(() => drag()?.dropId === id);
     const z = () => (dragging() ? 7 : mono() ? 4 : focused() ? 3 : 2);
@@ -317,21 +321,22 @@ export default function Canvas(props: { project: Project }) {
     /** Remote projects: the page's tunnel is opening or failed, so the window shows that instead of the webview. */
     const held = () => (blank() ? undefined : heldBy(pageId()));
     const here = () => !!page()?.here;
-    const place = () => placeBrowser(props.project, tab, blank() || buried() || held() || covering() || hist() ? null : pageEl.getBoundingClientRect());
+    const place = () => placeBrowser(props.project, tab, mine, blank() || buried() || held() || covering() || hist() ? null : pageEl.getBoundingClientRect());
     /** Keep the native webview on the placeholder while the window animates into place. */
     const follow = (ms = 250) => {
-      cancelAnimationFrame(placeRaf);
+      const view = viewOf(pageEl);
+      view.cancelAnimationFrame(placeRaf);
       const end = performance.now() + ms;
       const step = () => {
         place();
-        if (performance.now() < end) placeRaf = requestAnimationFrame(step);
+        if (performance.now() < end) placeRaf = view.requestAnimationFrame(step);
       };
       step();
     };
 
     onMount(() => {
       if (isBrowser) {
-        pageRo = new ResizeObserver(() => place());
+        pageRo = new (viewOf(pageEl).ResizeObserver)(() => place());
         pageRo.observe(pageEl);
         follow();
       } else if (!isPanel) {
@@ -341,9 +346,9 @@ export default function Canvas(props: { project: Project }) {
     });
     onCleanup(() => {
       pageRo?.disconnect();
-      cancelAnimationFrame(placeRaf);
-      if (isBrowser) placeBrowser(props.project, tab, null);
-      else if (!isPanel) unmountSession(id);
+      if (pageEl) viewOf(pageEl).cancelAnimationFrame(placeRaf);
+      if (isBrowser) placeBrowser(props.project, tab, mine, null);
+      else if (!isPanel) unmountSession(id, termEl);
     });
 
     if (isBrowser) {
@@ -368,7 +373,7 @@ export default function Canvas(props: { project: Project }) {
     };
 
     /** This window is focused and the modifier is being held: its bar draws the keys. */
-    const hinting = () => focused() && hintsShown();
+    const hinting = () => focused() && hintsShown() && screen() === mine;
     /** A control only trades its glyph for a key when that action still has one. */
     const hinted = (act: string) => hinting() && hintKeys(act).length > 0;
     const target = () => holdTargets()[id];
@@ -457,7 +462,8 @@ export default function Canvas(props: { project: Project }) {
       setBrowsersSuspended(true);
 
       let dropId: string | null = null;
-      let ws: number | null = null;
+      /** The workspace it would be sent to: a workspace button's, or the one on the other Screen. */
+      let to: number | null = null;
       let btn: HTMLElement | null = null;
       setDrag({ id, dx: 0, dy: 0, dropId: null, ws: null });
 
@@ -470,16 +476,18 @@ export default function Canvas(props: { project: Project }) {
           return x.id !== id && q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h;
         });
         // A workspace button under the pointer is the send target.
-        const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#spaces [data-ws]") ?? null;
-        const target = el && Number(el.dataset.ws) !== props.project.ws ? el : null;
+        const el = barEl.ownerDocument.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#spaces [data-ws]") ?? null;
+        // Or the other Screen's canvas, once the pointer is over that window.
+        const over = screenOfPointer(ev, mine);
+        const target = over ? over.document.querySelector<HTMLElement>(".stage") : el && Number(el.dataset.ws) !== ws() ? el : null;
         if (target !== btn) {
           btn?.classList.remove("target");
           btn = target;
           btn?.classList.add("target");
         }
-        ws = target ? Number(target.dataset.ws) : null;
-        dropId = hit?.id ?? null;
-        setDrag({ id, dx: q.x - start.x, dy: q.y - start.y, dropId, ws });
+        to = over ? wsOf(props.project, over.screen) : target ? Number(target.dataset.ws) : null;
+        dropId = over ? null : hit?.id ?? null;
+        setDrag({ id, dx: q.x - start.x, dy: q.y - start.y, dropId, ws: to });
       };
 
       const up = () => {
@@ -489,9 +497,9 @@ export default function Canvas(props: { project: Project }) {
         btn?.classList.remove("target");
         setBrowsersSuspended(false);
         setDrag(null);
-        if (ws !== null) {
-          sendTo(pid, id, ws);
-          flash(`${tabName(tab)} → workspace ${spaceLabel(props.project, ws)}`);
+        if (to !== null) {
+          sendTo(pid, id, to);
+          flash(`${tabName(tab)} → workspace ${spaceLabel(props.project, to)}`);
         } else if (dropId !== null) {
           const other = tiling().tabs.find((x) => x.id === dropId);
           swapTabs(pid, id, dropId);
@@ -790,7 +798,7 @@ export default function Canvas(props: { project: Project }) {
   return (
     <div class="viewport" classList={{ gap0: app.gap === 0 }} ref={viewport}>
       <div class="world" classList={{ anim: animOn() }}>
-        <For each={tiling().tabs}>{(tab) => <Win tab={tab} />}</For>
+        <For each={tiling().tabs.filter((t) => !lifted().has(t.id))}>{(tab) => <Win tab={tab} />}</For>
         <Show when={splitRect()}>
           {(s) => (
             <div
@@ -805,12 +813,12 @@ export default function Canvas(props: { project: Project }) {
       </div>
       <Show when={tiling().tabs.length === 0}>
         <Show
-          when={visibleTabs(props.project).length}
+          when={visibleTabs(props.project, ws()).length}
           fallback={
             <div class="empty">
-              <b>Workspace {spaceLabel(props.project, props.project.ws)} of {props.project.name} is empty</b>
+              <b>Workspace {spaceLabel(props.project, ws())} of {props.project.name} is empty</b>
               <div><Caps id="term-like" /> opens a shell here</div>
-              <div><Caps id={`send-${props.project.ws + 1}`} /> sends the focused window here</div>
+              <div><Caps id={`send-${ws() + 1}`} /> sends the focused window here</div>
             </div>
           }
         >
@@ -829,7 +837,7 @@ export default function Canvas(props: { project: Project }) {
 
 /** Move focus to the nearest window in direction (dx, dy). Returns false if there is none. */
 export function focusDir(project: Project, dx: number, dy: number): boolean {
-  const { tabs, rects } = layoutOf(project, lastW, lastH);
+  const { tabs, rects } = layoutOf(project, last[screen()]);
   const i = tabs.findIndex((t) => t.id === space(project).focus);
   const n = neighbour(rects, i, dx, dy);
   if (n < 0 || n >= tabs.length) return false;
@@ -839,7 +847,7 @@ export function focusDir(project: Project, dx: number, dy: number): boolean {
 
 /** Swap the focused window with its neighbour in direction (dx, dy). Returns false if there is none. */
 export function swapDir(project: Project, dx: number, dy: number): boolean {
-  const { tabs, rects } = layoutOf(project, lastW, lastH);
+  const { tabs, rects } = layoutOf(project, last[screen()]);
   const i = tabs.findIndex((t) => t.id === space(project).focus);
   if (i < 0) return false;
   const n = neighbour(rects, i, dx, dy);

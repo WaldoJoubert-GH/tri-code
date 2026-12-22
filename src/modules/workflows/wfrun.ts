@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
-import { type Project, activePage, addTab, app, focusTab, isLocalHost, live, projectById, repoOf, setTabWorkflow, showPage, worktreesOf } from "../../shared/state/state";
+import { type Project, activePage, addTab, app, focusTab, isLocalHost, live, projectById, repoOf, screenOf, setTabWorkflow, showPage, space, worktreesOf } from "../../shared/state/state";
 import { type AgentNode, type ShellNode, type Workflow, type WorkflowNode, type WorktreeNode, type YouNode, after, ancestors, agentAsk, fill, firstNode, lastJson, problems, shellCommand, varsIn, worktreeOf } from "./workflow";
 import { type Try, emptyVars, givenText, hintsFor, keptValues, onlyNode, retryBlocked } from "./wfdebug";
 import { onceExited, onceTurnEnds, pasteText, screenTail, sendText } from "../terminal";
@@ -21,6 +21,7 @@ import { openUrlInProject, openUrlOnSpace } from "../browser";
 import { openFile, openFileOnSpace } from "../editor";
 import { type DevState, type UnifiedIssue, issueKey, slugOf } from "../issues";
 import { flash, showToast } from "../../shared/ui/ui";
+import { appFocused } from "../../shared/screens";
 import { openWorkflowPanel } from "./wfstore";
 import { addAsker } from "../../shared/sigs";
 import { onSignal } from "../signals";
@@ -109,7 +110,7 @@ function alertFor(projectId: string, tabId: string, msg: string) {
   const p = projectById(projectId);
   const t = p?.tabs.find((x) => x.id === tabId);
   if (!p || !t) return;
-  const looking = app.activeProject === p.id && t.space === p.ws && !t.min && document.hasFocus();
+  const looking = app.activeProject === p.id && !!screenOf(p, t.space) && !t.min && appFocused();
   onSignal(p.id, t, "blocked", msg, looking);
 }
 
@@ -433,7 +434,7 @@ const inProject = (p: Project, path: string) =>
 function openFor(p: Project, n: YouNode, id: string): Opened | undefined {
   const o = n.open, at = spaceOf(n);
   if (!o) return;
-  const focused = () => projectById(p.id)?.spaces[projectById(p.id)!.ws].focus ?? "";
+  const focused = () => space(p).focus ?? "";
   if (o.window === "git") {
     const tab = at === undefined ? openGitPanel(p) : p.tabs.find((t) => t.kind === "git")?.id ?? addTab(p.id, "git", { space: at });
     return { project: p.id, tab, kind: "git" };

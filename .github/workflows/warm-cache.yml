@@ -1,0 +1,53 @@
+# Compile the Rust dependencies on main and cache them for release.yml. GitHub
+# only lets a tag read caches saved on its own tag or on the default branch, so
+# a cache saved by one release is never seen by the next.
+#
+# Runs when the dependencies change, and twice a week because GitHub drops
+# caches unused for 7 days and a new stable Rust needs a new one.
+
+name: Warm cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - .cargo/config.toml
+      - .github/actions/setup-build/**
+      - .github/workflows/warm-cache.yml
+  schedule:
+    - cron: "23 3 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-cache
+  cancel-in-progress: false
+
+jobs:
+  warm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            target: ""
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+          - platform: macos-latest
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-build
+        with:
+          target: ${{ matrix.target }}
+          save-cache: "true"
+
+      # Through the Tauri CLI, like the release: it sets features and variables
+      # that a plain `cargo build` would not, and the cache would not match.
+      - run: bun tauri build --no-bundle ${{ matrix.target && format('--target {0}', matrix.target) }}

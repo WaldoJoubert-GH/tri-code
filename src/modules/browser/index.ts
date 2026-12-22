@@ -6,7 +6,7 @@
 export {
   addressToUrl, answerPassword, browserBack, browserForward, browserInfo, browserKeys, browserReload, closeBrowser, closePage,
   consoleErrors, debugPortOf, debugSupport, focusApp, focusPage, historyProfile, nativeBrowsers, navigateBrowser, openExternal, openExternalIn,
-  openUrlInProject, openUrlOnSpace, pageOfLabel, pagePicture, passwordPrompts, pickElement, placeBrowser, profilesKey, profilesSupported, screenshotPage,
+  openUrlInProject, openUrlOnSpace, pageOfLabel, pagePicture, pagesCameHome, pagesSettled, passwordPrompts, pickElement, placeBrowser, profilesKey, profilesSupported, screenshotPage,
   setBrowsersCovered, setBrowsersOverlaid, setBrowsersSuspended,
 } from "./browsers";
 export { AddressField, HistoryView } from "./address";

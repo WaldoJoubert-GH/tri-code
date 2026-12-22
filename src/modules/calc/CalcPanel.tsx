@@ -2,6 +2,7 @@
 // with each line's answer in a column on the right. It's a CodeMirror editor, so it has undo,
 // brackets and the Tape's own highlighting (calclang.ts). The text is kept on the project.
 
+import { viewOf } from "../../shared/screens";
 import { For, createEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { EditorState } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap } from "@codemirror/view";
@@ -120,7 +121,7 @@ export default function CalcPanel(props: { project: Project; tab: Tab; focused: 
         }),
       ],
     });
-    view = new EditorView({ state, parent: host });
+    view = new EditorView({ state, parent: host, root: viewOf(host).document });
     summarise(state);
     // The first open keeps the sample, so the next one doesn't bring it back after a clear.
     if (props.project.calc === undefined) save();

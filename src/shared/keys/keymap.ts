@@ -42,6 +42,7 @@ export const ACTIONS: Action[] = [
   { id: "restore-last", group: "Arrange", desc: "Bring back the window minimised last", def: [sh("KeyN")] },
   { id: "close", group: "Arrange", desc: "Close the focused window (undo for 5s)", def: [k("KeyW")] },
   { id: "open-project", group: "Project", desc: "Open a project, or add an environment", def: [k("KeyO")] },
+  { id: "second-window", group: "Project", desc: "Open or close the second window: another workspace of the project", def: [sh("KeyO")] },
   { id: "sidebar", group: "Project", desc: "Collapse or expand the sidebar", def: [k("KeyS")] },
   { id: "new-worktree", group: "Project", desc: "New worktree", def: [sh("KeyW")] },
   { id: "appearance", group: "Project", desc: "Project appearance: name, icon, accent, background", def: [k("KeyP")] },

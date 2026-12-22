@@ -50,6 +50,11 @@ pub fn agent_of(cmd: &str) -> Option<&'static str> {
         "pi" | "pi.cmd" | "pi.exe" => "pi",
         _ => return None,
     };
+    // A claude subcommand (`claude auth login`, `claude mcp list`) is not a session, and refuses
+    // `--settings` and `--resume` with "unknown option": a bare word first is one.
+    if agent == "claude" && cmd.split_whitespace().nth(1).is_some_and(|w| !w.starts_with('-')) {
+        return None;
+    }
     const CHOOSING: [&str; 14] = ["-r", "--resume", "-c", "--continue", "--session", "--session-id", "--settings", "--fork", "--no-session", "-p", "--print", "--export", "--session-dir", "--fork-session"];
     let chooses = |w: &str| w.split('=').next().is_some_and(|f| CHOOSING.contains(&f));
     if words.any(chooses) { None } else { Some(agent) }
@@ -278,7 +283,7 @@ mod tests {
 
     #[test]
     fn commands_it_cannot_safely_extend_run_as_typed() {
-        for cmd in ["claude && echo hi", "claude | tee log", "lazygit", "npm run dev", "claude --resume abc", "claude -p hello", "claude --settings x.json", "pi --no-session", "pi -c", "\"claude\"", "my-claude"] {
+        for cmd in ["claude auth login", "claude mcp list", "claude update", "claude && echo hi", "claude | tee log", "lazygit","npm run dev", "claude --resume abc", "claude -p hello", "claude --settings x.json", "pi --no-session", "pi -c", "\"claude\"", "my-claude"] {
             assert_eq!(build(cmd, Some(&r("claude", ID)), Some("%S%")), cmd, "{cmd}");
         }
     }

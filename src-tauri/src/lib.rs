@@ -19,6 +19,7 @@ mod monitor;
 mod news;
 mod phone;
 mod sbx;
+mod second;
 mod shared;
 mod terminal;
 mod tour;
@@ -34,12 +35,16 @@ use std::sync::Arc;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{LogicalPosition, Manager, WebviewBuilder, WebviewUrl};
+use tauri::{Emitter, LogicalPosition, Manager, WebviewBuilder, WebviewUrl};
 
 /// The tray icon, once it exists. Without one (no tray on this desktop), closing the window quits.
 struct Tray(TrayIcon);
 
 fn show_main(app: &tauri::AppHandle) {
+    // Hidden along with the main window; first, so the main one ends up in front.
+    if let Some(w) = app.get_window(second::LABEL) {
+        let _ = w.show();
+    }
     if let Some(w) = app.get_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -140,13 +145,31 @@ pub fn run() {
     }));
     builder
         .on_window_event(|window, event| {
+            let app = window.app_handle();
+            if let tauri::WindowEvent::Focused(true) = event && matches!(window.label(), "main" | second::LABEL) {
+                let _ = app.emit("screen-focused", window.label());
+            }
+            #[cfg(windows)]
+            if let tauri::WindowEvent::Moved(_) = event {
+                browser::window_moved(window);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let app = window.app_handle();
+                if window.label() == second::LABEL {
+                    api.prevent_close();
+                    second::close_requested(app);
+                    return;
+                }
                 let running = app.state::<Arc<terminal::pty::Ptys>>().running();
                 if window.label() == "main" && running > 0 && let Some(tray) = app.try_state::<Tray>() {
                     api.prevent_close();
                     let _ = tray.0.set_tooltip(Some(format!("tri-code: {running} terminals running")));
                     let _ = window.hide();
+                    if let Some(w) = app.get_window(second::LABEL) {
+                        let _ = w.hide();
+                    }
+                } else if window.label() == "main" && let Some(w) = app.get_window(second::LABEL) {
+                    // The app ends with its last window, and this one is nothing without the main page.
+                    let _ = w.destroy();
                 }
             }
         })
@@ -189,10 +212,16 @@ pub fn run() {
             // Without the native drop handler, HTML drag and drop works on Windows too: reordering
             // commands and favourites, dropping images on an issue.
             // The `devtools` feature is for browser windows (browser/debug.rs); the app's own DevTools stay in debug builds.
+            let opener = app.handle().clone();
             let main = WebviewBuilder::new("main", WebviewUrl::App(Default::default()))
+                .on_new_window(move |url, features| second::on_new_window(&opener, &url, features))
                 .auto_resize()
                 .disable_drag_drop_handler()
                 .devtools(cfg!(debug_assertions));
+            // The Second Window is drawn by this page, so it has to keep going while its own window is
+            // covered or minimised. WebKit would slow its timers down (macOS 14+).
+            #[cfg(target_os = "macos")]
+            let main = main.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
             #[cfg(target_os = "linux")]
             let main = if browser::gtk::framed() {
                 main.initialization_script("window.__TRICODE_FRAMED_BROWSERS__ = true;")
@@ -205,12 +234,16 @@ pub fn run() {
             #[cfg(windows)]
             filedrop::install(app.handle(), &_main);
             #[cfg(target_os = "linux")]
+            browser::gtk::allow_window_open(&_main)?;
+            #[cfg(target_os = "linux")]
             if !browser::gtk::framed() {
                 browser::gtk::install(&_main)?;
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            second::second_close,
+            second::screen_focus,
             terminal::pty::pty_spawn,
             terminal::pty::pty_write,
             terminal::pty::pty_resize,

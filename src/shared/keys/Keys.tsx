@@ -5,6 +5,7 @@
 import { For, type JSX, Show } from "solid-js";
 import { THEN, capsOf, hintKeys, splitKeys } from "./keymap";
 import { hintsShown } from "./hints";
+import { type Screen, screen, useScreen } from "../screens";
 import { ctrlName } from "./modkey";
 
 const SHIFT = { label: "Shift", d: "M12 3l9 10h-5v8H8v-8H3z" };
@@ -45,8 +46,9 @@ export const Caps = (props: { id: string; class?: string }) => (
 export const HintCaps = (props: { id: string; big?: boolean }) => <KeyList keys={hintKeys(props.id)} big={props.big} />;
 
 /** The keys to draw for this control during a hold, if any. `when` limits them to when the key applies here. */
-const heldFace = (props: { id?: string; keys?: string[]; when?: boolean }): string[] => {
-  if (!hintsShown() || props.when === false) return [];
+const heldFace = (props: { id?: string; keys?: string[]; when?: boolean }, on: Screen): string[] => {
+  // The keys act on the Screen in use, so only its controls draw them.
+  if (!hintsShown() || props.when === false || on !== screen()) return [];
   return props.keys ?? (props.id ? hintKeys(props.id) : []);
 };
 
@@ -54,15 +56,21 @@ const heldFace = (props: { id?: string; keys?: string[]; when?: boolean }): stri
  * A control's icon, which turns into its key while the modifier is held (Hold Hints). The key takes
  * the icon's box, so nothing is added to the control or covered.
  */
-export const HoldFace = (props: { id?: string; keys?: string[]; when?: boolean; children: JSX.Element }) => (
-  <Show when={heldFace(props).length} fallback={props.children}>
-    <KeyList keys={heldFace(props)} />
-  </Show>
-);
+export const HoldFace = (props: { id?: string; keys?: string[]; when?: boolean; children: JSX.Element }) => {
+  const on = useScreen();
+  return (
+    <Show when={heldFace(props, on).length} fallback={props.children}>
+      <KeyList keys={heldFace(props, on)} />
+    </Show>
+  );
+};
 
 /** The key beside a control that has only a label, and no icon to turn into it. */
-export const HoldKey = (props: { id: string; when?: boolean }) => (
-  <Show when={heldFace(props).length}>
-    <KeyList keys={heldFace(props)} class="holdkey" />
-  </Show>
-);
+export const HoldKey = (props: { id: string; when?: boolean }) => {
+  const on = useScreen();
+  return (
+    <Show when={heldFace(props, on).length}>
+      <KeyList keys={heldFace(props, on)} class="holdkey" />
+    </Show>
+  );
+};

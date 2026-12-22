@@ -1,0 +1,34 @@
+# The toolchain and Rust cache for a release build. release.yml and
+# warm-cache.yml both use it: the cache key hashes the target, the Rust version
+# and CARGO_* variables, so the two must set up identically to share a cache.
+
+name: Set up a release build
+inputs:
+  target:
+    description: Rust target triple; empty builds for the runner's own
+    default: ""
+  save-cache:
+    description: Whether to save the Rust cache afterwards
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # .cargo/config.toml caps jobs at 2 for small dev machines; runners have more.
+    - shell: bash
+      run: echo "CARGO_BUILD_JOBS=4" >> "$GITHUB_ENV"
+
+    - uses: oven-sh/setup-bun@v2
+
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.target }}
+
+    - uses: swatinem/rust-cache@v2
+      with:
+        workspaces: src-tauri -> target
+        shared-key: release-${{ inputs.target || 'host' }}
+        save-if: ${{ inputs.save-cache }}
+
+    - shell: bash
+      run: bun install --frozen-lockfile

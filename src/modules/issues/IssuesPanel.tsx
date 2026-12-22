@@ -3,6 +3,7 @@
 // the same files pi-todos and dev-hub read and write. Plain HTML, not a
 // terminal, so plain keys drive it while the window is focused.
 
+import { onWindows, viewOf } from "../../shared/screens";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import { type Project, type Tab, focusTab, setTabTimeline, space, tabName } from "../../shared/state/state";
 import { agentTarget } from "../agents";
@@ -160,11 +161,8 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
 
   onMount(() => {
     const id = window.setInterval(() => syncNow(props.project), 5 * 60e3);
-    window.addEventListener("keydown", onKey);
-    onCleanup(() => {
-      clearInterval(id);
-      window.removeEventListener("keydown", onKey);
-    });
+    onCleanup(onWindows("keydown", onKey));
+    onCleanup(() => clearInterval(id));
   });
 
   function openDetailById(issueId: string) {
@@ -1019,12 +1017,13 @@ function Timeline(props: {
     e.preventDefault();
     const grip = ((e.target as HTMLElement).dataset.grip as Grip | undefined) ?? "move";
     setDrag({ key, grip, x0: e.clientX, span, dd: 0 });
-    document.body.classList.add(grip === "move" ? "tl-moving" : "tl-sizing");
+    const { body } = viewOf(e.target as Node).document;
+    body.classList.add(grip === "move" ? "tl-moving" : "tl-sizing");
     const move = (ev: PointerEvent) => setDrag((d) => (d ? { ...d, dd: Math.round((ev.clientX - d.x0) / ppd()) } : d));
     const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      document.body.classList.remove("tl-moving", "tl-sizing");
+      stopMove();
+      stopUp();
+      body.classList.remove("tl-moving", "tl-sizing");
       const d = drag();
       setDrag(null);
       if (!d?.dd) return;
@@ -1033,8 +1032,7 @@ function Timeline(props: {
       void setIssueDates(props.project, issue as PlaneIssue, isoOf(next.start), isoOf(next.end))
         .finally(() => setSending((s) => { const { [key]: _, ...rest } = s; return rest; }));
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    const stopMove = onWindows("pointermove", move), stopUp = onWindows("pointerup", up);
   }
 
   function barTitle(issue: UnifiedIssue, s: { start: number; end: number; startSet: boolean; endSet: boolean }): string {

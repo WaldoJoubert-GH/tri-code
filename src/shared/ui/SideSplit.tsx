@@ -5,6 +5,7 @@
 // The width is the window's own (its Tab's `side`), kept only when a drag ends: while it moves,
 // `onLive` carries it, so the store and state.json aren't written on every pointer move.
 
+import { viewOf } from "../screens";
 import { createSignal, type JSX } from "solid-js";
 
 /** A list dragged this narrow (as a share of its minimum) hides when let go. */
@@ -48,7 +49,8 @@ export function SideResizer(props: {
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const left = pane.getBoundingClientRect().left;
-    document.body.classList.add("side-sizing");
+    const { body } = viewOf(el).document;
+    body.classList.add("side-sizing");
     let last = clamp(e.clientX - left, max);
     let moved = false;
     const move = (ev: PointerEvent) => {
@@ -63,7 +65,7 @@ export function SideResizer(props: {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
-      document.body.classList.remove("side-sizing");
+      body.classList.remove("side-sizing");
       props.onLive(undefined);
       // A press without a drag (half of a double-click) keeps what was there, default included.
       if (hiding()) props.onHide();

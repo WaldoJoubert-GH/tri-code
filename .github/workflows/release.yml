@@ -63,30 +63,20 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: ""
+            target: ""
           - platform: macos-latest
-            args: --target aarch64-apple-darwin
+            target: aarch64-apple-darwin
           - platform: macos-latest
-            args: --target x86_64-apple-darwin
+            target: x86_64-apple-darwin
     runs-on: ${{ matrix.platform }}
-    env:
-      # .cargo/config.toml caps jobs at 2 for small dev machines; runners have more.
-      CARGO_BUILD_JOBS: 4
     steps:
       - uses: actions/checkout@v4
 
-      - uses: oven-sh/setup-bun@v2
-
-      - uses: dtolnay/rust-toolchain@stable
+      # Reads the cache warm-cache.yml saved on main. One saved here would be
+      # visible to this tag only.
+      - uses: ./.github/actions/setup-build
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-          key: ${{ matrix.args }}
-
-      - run: bun install --frozen-lockfile
+          target: ${{ matrix.target }}
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -95,7 +85,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: bun tauri
-          args: ${{ matrix.args }}
+          args: ${{ matrix.target && format('--target {0}', matrix.target) }}
           # A draft until every platform has uploaded, so apps never see a
           # latest.json that is missing a platform.
           releaseId: ${{ needs.create-release.outputs.id }}

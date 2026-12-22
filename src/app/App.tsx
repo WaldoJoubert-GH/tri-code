@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import {
   activeProject, app, isRemote, isTerminal, loadState,
-  persistChanges, repoOf, sessionName, setLayout, space,
+  persistChanges, repoOf, sessionName, wsOf,
 } from "../shared/state/state";
 import { applySignalColors, nextSignal, sigOf, SignalsPopover, signalsOpen, toggleSignals } from "../modules/signals";
 import { FeedbackPopover, feedbackOpen, toggleFeedback } from "./Feedback";
@@ -11,10 +11,12 @@ import { LeftoversChip, LeftoversPopover, leftoversOpen, watchLeftovers } from "
 import { adoptSandboxes } from "../modules/sandbox";
 import Canvas from "./Canvas";
 import Sidebar, { sidebarPeek } from "./Sidebar";
-import { HoldBar, TabMenu, TabStrip } from "./tabs";
-import { Spaces } from "./Spaces";
+import { HoldBar, TabMenu } from "./tabs";
+import { WorkspaceBar } from "./WorkspaceBar";
+import { SecondBar, secondSupported, setOverlayLayer, startSecond, toggleSecond } from "./second/SecondWindow";
+import { onWindows, screen, secondOpen, useScreen } from "../shared/screens";
 import { CtxMenu, ctxMenuOpen } from "../shared/ui/ctxmenu";
-import { ClaudeUsage, CommandCodeUsage } from "../modules/usage";
+import { ClaudeUsage, CommandCodeUsage, usagePopOpen } from "../modules/usage";
 import { SettingsDialog } from "./settings/Settings";
 import { hotkeysOpen, openSettings, settingsOpen, tabMenuOpen, toggleHotkeys } from "../shared/nav";
 import { startAgentWindows, startFileDrop, applyTerminalClear, applyTerminalLook, ensureSession, setLinkHandler } from "../modules/terminal";
@@ -40,7 +42,7 @@ import {
 } from "../modules/browser";
 import { Palette, paletteOpen, togglePalette } from "./Palette";
 import { Tour, startTour, tourOpen } from "../modules/tour";
-import { Welcome, openWelcome } from "../modules/welcome";
+import { Welcome, openWelcome, welcomeOpen } from "../modules/welcome";
 import { applyLook, themeOf } from "../shared/look";
 import { ThemeDialog, ThemeSwitch, loadThemes, themeDialogOpen, themeNow, themeSwitchOpen } from "./settings/ThemeSettings";
 import { clock, closeToast, flashMsg, startClock, toast, undoToast } from "../shared/ui/ui";
@@ -56,6 +58,29 @@ import {
 import {
   dev, formatHm, formatHms, inProgress, issueKey, loadDev, openIssuePanel, runningEntry, slugOf, stateOf, todayTotal,
 } from "../modules/issues";
+
+/** A menu, popover or dialog that can lie over a browser page is open. */
+const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
+
+/** The toast, in the window in use. */
+function Toast() {
+  const mine = useScreen();
+  return (
+    <Show when={screen() === mine && toast()}>
+        {(t) => (
+          <div class="toast">
+            <span>{t().msg}</span>
+            <Show when={t().undo}>
+              <button onClick={undoToast}>Undo</button>
+            </Show>
+            <For each={t().actions ?? []}>
+              {(a) => <button onClick={() => (closeToast(), a.run())}>{a.label}</button>}
+            </For>
+          </div>
+        )}
+    </Show>
+  );
+}
 
 export default function App() {
   const [ready, setReady] = createSignal(false);
@@ -171,12 +196,12 @@ export default function App() {
   // drop handler off), with no way back. Places that take files (an issue's images, a terminal
   // window: startFileDrop) handle it first.
   const filesOnly = (e: DragEvent) => !e.defaultPrevented && !!e.dataTransfer?.types.includes("Files");
-  window.addEventListener("dragover", (e) => {
+  onWindows("dragover", (e) => {
     if (!filesOnly(e)) return;
     e.preventDefault();
     e.dataTransfer!.dropEffect = "none";
   });
-  window.addEventListener("drop", (e) => filesOnly(e) && e.preventDefault());
+  onWindows("drop", (e) => filesOnly(e) && e.preventDefault());
   startFileDrop();
 
   // Warm the active project's `.dev/` so the toolbar chips and sidebar bar have data.
@@ -190,7 +215,7 @@ export default function App() {
   // Native browser windows draw above HTML, so hide them while an overlay is open.
   // Only the ones under an overlay hide; the tour spotlights anything, so it hides them all.
   // A toast with a time of its own needs you, so it must not be under a page. Read first, so both are tracked.
-  createEffect(() => { const needsYou = !!toast()?.ms; const other = (holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen()); setBrowsersOverlaid(needsYou || other); });
+  createEffect(() => { const needsYou = !!toast()?.ms; const other = overlayOpen(); setBrowsersOverlaid(needsYou || other); });
   createEffect(() => setBrowsersSuspended(tourOpen()));
 
   // The backdrop and Transparency are the active project's repo's.
@@ -199,6 +224,20 @@ export default function App() {
     return p && repoOf(p);
   };
   const see = () => clearLook(repo()?.clear);
+  /** What the Second Window draws. */
+  const second = () => (
+    <div class="app second" classList={{ holding: hintsShown(), ...see().classes }} style={see().vars}>
+      <Backdrop project={repo()} />
+      <SecondBar />
+      <div class="stage">
+        <Show when={activeProject()} keyed>
+          {(p) => <Show when={!envLocked(p.host)} fallback={<div class="empty">Unlock {p.host} in the main window</div>}><Canvas project={p} /></Show>}
+        </Show>
+        <Toast />
+      </div>
+    </div>
+  );
+  createEffect(on(ready, (r) => r && startSecond(second, () => overlayOpen() || welcomeOpen() || tourOpen() || usagePopOpen()), { defer: true }));
   createEffect(() => applyTerminalClear());
 
   return (
@@ -211,47 +250,38 @@ export default function App() {
           {(p) => <Show when={!envLocked(p.host)} fallback={<PinPad host={p.host} />}><Canvas project={p} /></Show>}
         </Show>
         <SetupBanner />
-        <Show when={toast()}>
-          {(t) => (
-            <div class="toast">
-              <span>{t().msg}</span>
-              <Show when={t().undo}>
-                <button onClick={undoToast}>Undo</button>
-              </Show>
-              <For each={t().actions ?? []}>
-                {(a) => <button onClick={() => (closeToast(), a.run())}>{a.label}</button>}
-              </For>
-            </div>
-          )}
-        </Show>
+        <Toast />
       </div>
       <StatusBar />
-      <TabMenu />
-      <CtxMenu />
-      <AppearancePopover />
-      <MediaPopover />
-      <SettingsDialog />
-      <ThemeSwitch />
-      <ThemeDialog />
-      <FavPopover />
-      <TunnelPopover />
-      <ProfileMenu />
-      <DebugMenu />
-      <DownloadMenu />
-      <Palette />
-      <OpenProjectDialog />
-      <LinkFolderDialog />
-      <EnvDialog />
-      <NewWorktreeDialog />
-      <WorktreeDialog />
-      <AboutDialog />
-      <RestartDialog />
-      <SignalsPopover />
-      <FeedbackPopover />
-      <LeftoversPopover />
-      <IconPicker />
-      <Tour />
-      <Welcome />
+      {/* Drawn in whichever window is in use (second/SecondWindow.tsx). */}
+      <div class="overlays" ref={setOverlayLayer}>
+        <TabMenu />
+        <CtxMenu />
+        <AppearancePopover />
+        <MediaPopover />
+        <SettingsDialog />
+        <ThemeSwitch />
+        <ThemeDialog />
+        <FavPopover />
+        <TunnelPopover />
+        <ProfileMenu />
+        <DebugMenu />
+        <DownloadMenu />
+        <Palette />
+        <OpenProjectDialog />
+        <LinkFolderDialog />
+        <EnvDialog />
+        <NewWorktreeDialog />
+        <WorktreeDialog />
+        <AboutDialog />
+        <RestartDialog />
+        <SignalsPopover />
+        <FeedbackPopover />
+        <LeftoversPopover />
+        <IconPicker />
+        <Tour />
+        <Welcome />
+      </div>
     </div>
   );
 }
@@ -278,21 +308,7 @@ function Toolbar() {
         <Show when={activeProject()} keyed>
           {(p) => (
             <>
-              <Spaces project={p} />
-              <div class="sep" />
-              <div class="seg" role="group" aria-label="Tiling layout">
-                <button aria-label="Main + stack" aria-pressed={space(p).layout === "master"} title={withKey("Main + stack", "layout")} onClick={() => setLayout(p.id, "master")}>
-                  <HoldFace id="layout" when={space(p).layout === "master"}><Icon name="layout-panel-left" size={14} /></HoldFace>
-                </button>
-                <button aria-label="Grid" aria-pressed={space(p).layout === "grid"} title={withKey("Grid", "layout")} onClick={() => setLayout(p.id, "grid")}>
-                  <HoldFace id="layout" when={space(p).layout === "grid"}><Icon name="layout-grid" size={14} /></HoldFace>
-                </button>
-                <button aria-label="Mono (centered column)" aria-pressed={space(p).layout === "mono"} title={withKey("Mono", "layout")} onClick={() => setLayout(p.id, "mono")}>
-                  <HoldFace id="layout" when={space(p).layout === "mono"}><Icon name="columns-3" size={14} /></HoldFace>
-                </button>
-              </div>
-              <div class="sep" />
-              <TabStrip project={p} />
+              <WorkspaceBar project={p} />
             </>
           )}
         </Show>
@@ -318,6 +334,14 @@ function Toolbar() {
           <button class="tool theme-btn" id="themeBtn" title={withKey("Project appearance", "appearance")} aria-label="Project appearance" onClick={(e) => toggleAppearance(e.currentTarget)}>
             <HoldFace id="appearance"><Icon name="palette" size={14} /></HoldFace>
           </button>
+        </Show>
+        <Show when={secondSupported && activeProject()}>
+          {(p) => (
+            <button class="tool second-btn" aria-pressed={secondOpen()} aria-label="Second window" title={withKey(secondOpen() ? "Close the second window" : "Second window: another workspace of this project", "second-window")} onClick={toggleSecond}>
+              <HoldFace id="second-window"><Icon name="monitor" size={14} /></HoldFace>
+              <Show when={secondOpen()}>on {wsOf(p(), "second") + 1}</Show>
+            </button>
+          )}
         </Show>
         <button class="tool" id="palBtn" title={withKey("Command palette", "palette")} aria-label="Command palette" onClick={togglePalette}>
           <HoldFace id="palette"><Icon name="square-chevron-right" size={14} /></HoldFace>

@@ -3,6 +3,7 @@
 // picked from a list, never typed. Edits save themselves (wfstore.ts). Run starts a run (wfrun.ts),
 // shown on the graph and in the run card above the inspector.
 
+import { activeElement, documentOf, onDocuments, viewOf } from "../../shared/screens";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { type Project, type Tab, app, repoOf, setTabWorkflow } from "../../shared/state/state";
@@ -33,7 +34,7 @@ const anchored = typeof CSS !== "undefined" && CSS.supports("position-area: bloc
 function menuKeys(e: KeyboardEvent) {
   if ("focusGroup" in HTMLElement.prototype || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
   const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  const i = items.indexOf(activeElement() as HTMLButtonElement);
   const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
   e.preventDefault();
   items[next]?.focus();
@@ -361,14 +362,14 @@ export default function WorkflowPanel(props: { project: Project; tab: Tab; focus
             // ArrowDown opens the menu and goes into it; Enter and Space are the browser's.
             if (e.key !== "ArrowDown") return;
             e.preventDefault();
-            const m = document.getElementById(newMenuId);
+            const m = documentOf().getElementById(newMenuId);
             if (m && !m.matches(":popover-open")) e.currentTarget.click();
             m?.querySelector<HTMLButtonElement>("button")?.focus();
           }}>
           <Icon name="plus" size={12} />New<Icon name="chevron-down" size={12} />
         </button>
         <div id={newMenuId} class="wf-menu" popover="auto"
-          onToggle={(e) => document.getElementById(`${newMenuId}-btn`)?.setAttribute("aria-expanded", String(e.newState === "open"))}
+          onToggle={(e) => e.currentTarget.ownerDocument.getElementById(`${newMenuId}-btn`)?.setAttribute("aria-expanded", String(e.newState === "open"))}
           onClick={(e) => { const v = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-new]")?.dataset.new; if (v) { e.currentTarget.hidePopover(); onNew(v); } }}>
           <div {...attrs({ focusgroup: "menu nomemory" })} {...menuRole()} aria-labelledby={`${newMenuId}-btn`} onKeyDown={menuKeys}>
             <button type="button" data-new="blank" {...itemRole()}><Icon name="file" size={13} />Blank</button>
@@ -632,11 +633,10 @@ function ChipField(props: {
   });
 
   const track = () => {
-    const s = getSelection();
+    const s = viewOf(el).getSelection();
     if (s?.rangeCount && el.contains(s.anchorNode)) caret = s.getRangeAt(0).cloneRange();
   };
-  document.addEventListener("selectionchange", track);
-  onCleanup(() => document.removeEventListener("selectionchange", track));
+  onCleanup(onDocuments("selectionchange", track));
 
   function insert(v: string) {
     const tpl = document.createElement("template");
@@ -647,11 +647,12 @@ function ChipField(props: {
       caret.insertNode(tpl.content);
     } else el.append(tpl.content);
     el.focus();
-    const r = document.createRange();
+    const r = el.ownerDocument.createRange();
     r.setStartAfter(after);
     r.collapse(true);
-    getSelection()?.removeAllRanges();
-    getSelection()?.addRange(r);
+    const picked = viewOf(el).getSelection();
+    picked?.removeAllRanges();
+    picked?.addRange(r);
     const text = fromChips(el);
     props.onChange(text);
     drawn = { text, sig: varsIn(text).map((x) => `${x}:${typeAt(props.wf, props.node, x) ?? "!"}`).join("|") };

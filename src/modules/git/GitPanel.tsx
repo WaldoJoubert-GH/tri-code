@@ -8,6 +8,7 @@
 // A folder that is not itself a repo gets an accordion of its nested repos and an active repo;
 // the active repo owns the commit box, commits, PR and push (design/diff.html, folder of repos).
 
+import { onDocuments } from "../../shared/screens";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { type Project, type Tab, diffModeOf, isRemote, setProjectDiffMode, setSidePane } from "../../shared/state/state";
 import { SideResizer, useSideWidth } from "../../shared/ui/SideSplit";
@@ -157,8 +158,7 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
   };
   // A new status (refresh, another repo) closes what pointed at the old one.
   createEffect(on(() => g().status, () => { setCtx(null); setConfirm(null); }, { defer: true }));
-  onMount(() => document.addEventListener("pointerdown", onDown));
-  onCleanup(() => document.removeEventListener("pointerdown", onDown));
+  onCleanup(onDocuments("pointerdown", onDown));
 
   const stagedList = () => (s()?.files ?? []).filter(isStaged);
   const unstagedList = () => (s()?.files ?? []).filter(isUnstaged);

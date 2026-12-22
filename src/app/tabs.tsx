@@ -5,7 +5,8 @@
 // was already open.
 
 import { For, Show, createMemo } from "solid-js";
-import { Project, Tab, TabKind, activePage, activeProject, addTab, agentOf, focusTab, lastMinimised, live, projectById, space, tabName, tabProfile, visibleTabs } from "../shared/state/state";
+import { Project, Tab, TabKind, activePage, activeProject, addTab, agentOf, focusTab, lastMinimised, live, projectById, space, tabName, tabProfile, visibleTabs, wsOf } from "../shared/state/state";
+import { documentOf, useScreen } from "../shared/screens";
 import { profileColor, profilesInUse, nativeBrowsers } from "../modules/browser";
 import { openEditor } from "../modules/editor";
 import { openIssuePanel } from "../modules/issues";
@@ -91,7 +92,7 @@ export function TabMenu() {
     const open = tabMenu();
     if (open) return open;
     const p = holdMenuShown() ? activeProject() : undefined;
-    const anchor = p && document.querySelector<HTMLElement>(".tab-add");
+    const anchor = p && documentOf().querySelector<HTMLElement>(".tab-add");
     return p && anchor ? { projectId: p.id, anchor } : null;
   });
 
@@ -164,17 +165,19 @@ export function HoldBar() {
 
 /** The workspace's windows, in tiling order, plus `+`. */
 export function TabStrip(props: { project: Project }) {
+  const mine = useScreen();
+  const ws = () => wsOf(props.project, mine);
   return (
     <div class="tabs" role="group" aria-label="Windows on this workspace">
-      <For each={visibleTabs(props.project)}>
+      <For each={visibleTabs(props.project, ws())}>
         {(t) => (
           <button
             class="tab"
             classList={{ min: !!t.min, "by-agent": t.by === "agent" }}
-            aria-pressed={!t.min && space(props.project).focus === t.id}
-            title={`${tabName(t)}${hint(t) ? " · " + hint(t) : ""}${sigOf(t) ? " · " + SIG_TEXT[sigOf(t)!] : ""}${t.min ? " · minimised, click to bring back" : ""} · ${t.kind === "term" && !t.min && space(props.project).focus === t.id ? " · click to rename" : ""} · middle-click to close`}
+            aria-pressed={!t.min && space(props.project, ws()).focus === t.id}
+            title={`${tabName(t)}${hint(t) ? " · " + hint(t) : ""}${sigOf(t) ? " · " + SIG_TEXT[sigOf(t)!] : ""}${t.min ? " · minimised, click to bring back" : ""} · ${t.kind === "term" && !t.min && space(props.project, ws()).focus === t.id ? " · click to rename" : ""} · middle-click to close`}
             // A click on the focused terminal's tab renames it, as its title bar's name does.
-            onClick={() => (t.kind === "term" && !t.min && space(props.project).focus === t.id ? setRenaming(t.id) : focusTab(props.project.id, t.id))}
+            onClick={() => (t.kind === "term" && !t.min && space(props.project, ws()).focus === t.id ? setRenaming(t.id) : focusTab(props.project.id, t.id))}
             // Middle-click closes the window, as the title bar's × does (with the same undo toast).
             // The press is stopped too, or Windows starts its autoscroll over the strip.
             onMouseDown={(e) => e.button === 1 && e.preventDefault()}
@@ -184,7 +187,7 @@ export function TabStrip(props: { project: Project }) {
               requestClose(props.project.id, t.id);
             }}
           >
-            <HoldFace id="restore-last" when={lastMinimised(props.project)?.id === t.id}><Glyph tab={t} /></HoldFace>
+            <HoldFace id="restore-last" when={lastMinimised(props.project, ws())?.id === t.id}><Glyph tab={t} /></HoldFace>
             {label(t)}
             <Show when={t.kind === "browser" && nativeBrowsers && profilesInUse()}>
               <span class="tab-pf" style={{ background: profileColor(tabProfile(props.project, t)) }} title={tabProfile(props.project, t).name} />

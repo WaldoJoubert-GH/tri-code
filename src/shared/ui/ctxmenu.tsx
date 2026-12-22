@@ -2,7 +2,8 @@
 // (the editor's Cut / Copy / Paste and the rest, the file tree's New File). Drawn like the New
 // window menu. Arrow keys move, Enter runs, Escape closes (hotkeys.ts).
 
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { activeElement, onDocuments, onWindows, viewOf } from "../screens";
+import { For, Show, createSignal, onCleanup, type JSX } from "solid-js";
 import { KeyText } from "../keys/Keys";
 
 export type CtxItem = { label: string; kbd?: string; disabled?: boolean; run: () => void } | "sep";
@@ -21,9 +22,9 @@ export function openCtxMenu(e: MouseEvent, items: CtxItem[]) {
 
 /** Kept inside the window: flipped left or up when it would run off an edge. */
 function place(el: HTMLElement, m: Menu) {
-  const w = el.offsetWidth, h = el.offsetHeight;
-  const left = m.x + w + 8 > window.innerWidth ? Math.max(8, m.x - w) : m.x;
-  const top = m.y + h + 8 > window.innerHeight ? Math.max(8, m.y - h) : m.y;
+  const w = el.offsetWidth, h = el.offsetHeight, view = viewOf(el);
+  const left = m.x + w + 8 > view.innerWidth ? Math.max(8, m.x - w) : m.x;
+  const top = m.y + h + 8 > view.innerHeight ? Math.max(8, m.y - h) : m.y;
   el.style.left = left + "px";
   el.style.top = top + "px";
   // It grows out of the pointer (motion.css).
@@ -39,22 +40,15 @@ export function CtxMenu(): JSX.Element {
   const onScroll = (e: Event) => {
     if (menu() && !(e.target as Element).closest?.(".ctxmenu")) closeCtxMenu();
   };
-  onMount(() => {
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("scroll", onScroll, true);
-    window.addEventListener("blur", closeCtxMenu);
-  });
-  onCleanup(() => {
-    document.removeEventListener("pointerdown", onDown, true);
-    document.removeEventListener("scroll", onScroll, true);
-    window.removeEventListener("blur", closeCtxMenu);
-  });
+  onCleanup(onDocuments("pointerdown", onDown, true));
+  onCleanup(onDocuments("scroll", onScroll, true));
+  onCleanup(onWindows("blur", closeCtxMenu));
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const btns = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-    const i = btns.indexOf(document.activeElement as HTMLButtonElement);
+    const i = btns.indexOf(activeElement() as HTMLButtonElement);
     btns[(i + (e.key === "ArrowDown" ? 1 : -1) + btns.length) % btns.length]?.focus();
   };
 

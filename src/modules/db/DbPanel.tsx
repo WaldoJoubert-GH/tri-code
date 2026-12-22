@@ -2,6 +2,7 @@
 // schema tree on the left; Data (a paged grid with Pending Edits), Query and Structure on the
 // right. Without a Connection the window shows the project's Connections and the form.
 
+import { activeElement, onWindows, viewOf } from "../../shared/screens";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { EditorState, Compartment } from "@codemirror/state";
@@ -329,8 +330,7 @@ function Main(props: { project: Project; tab: Tab; conn: DbConn; win: Win | unde
       cancelQuery(id);
     }
   };
-  onMount(() => window.addEventListener("keydown", onKey));
-  onCleanup(() => window.removeEventListener("keydown", onKey));
+  onCleanup(onWindows("keydown", onKey));
   /** The Data view shows the Query Result, not the table's rows. */
   const resultShown = () => w()?.view === "data" && w()?.source === "query";
   const objLabel = () => (w()?.obj ? (homeGroup(props.conn, w()) !== undefined && w()!.obj!.group !== homeGroup(props.conn, w()) ? `${w()!.obj!.group}.` : "") + w()!.obj!.name : "");
@@ -632,10 +632,9 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
     const k = keys[e.key];
     if (k) { e.preventDefault(); k(); }
   };
-  onMount(() => window.addEventListener("keydown", onKey));
-  onCleanup(() => window.removeEventListener("keydown", onKey));
+  onCleanup(onWindows("keydown", onKey));
   createEffect(() => {
-    if (props.focused && w()?.view === "data" && !editing()) requestAnimationFrame(() => { if (!document.activeElement?.closest(".db-filter")) gridEl?.focus({ preventScroll: true }); });
+    if (props.focused && w()?.view === "data" && !editing()) requestAnimationFrame(() => { if (!activeElement()?.closest(".db-filter")) gridEl?.focus({ preventScroll: true }); });
   });
 
   const openNested = () => {
@@ -911,6 +910,7 @@ function QueryView(props: { project: Project; tabId: string; conn: DbConn; win: 
     const doc = w()?.query || STARTER[props.conn.kind](qname(w()?.obj));
     view = new EditorView({
       parent: host,
+      root: viewOf(host).document,
       state: EditorState.create({
         doc,
         extensions: [
@@ -1049,7 +1049,7 @@ function ExportMenu(props: { tabId: string; set: ResultSet; name: string; disabl
   const onMenuKey = (e: KeyboardEvent) => {
     if (nativeFocusgroup || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     const list = items();
-    const i = list.indexOf(document.activeElement as HTMLButtonElement);
+    const i = list.indexOf(activeElement() as HTMLButtonElement);
     const next = e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (i + (e.key === "ArrowUp" ? -1 : 1) + list.length) % list.length;
     e.preventDefault();
     list[next]?.focus({ preventScroll: true });

@@ -3,7 +3,7 @@
 // runs as a command. Pure apart from the store, for bun test.
 
 import { createEffect, createRoot } from "solid-js";
-import { type Project, type Tab, app, live, space } from "../../shared/state/state";
+import { type Project, type Tab, app, live, space, wsOf } from "../../shared/state/state";
 import { AGENT_CLI } from "../../shared/agentnames";
 
 /** A terminal running an agent: it answered the signal probe or reported, has a conversation to
@@ -35,7 +35,7 @@ export function agentTarget(p: Project, focus: string | undefined): Tab | undefi
   const agents = agentWindows(p);
   return agents.find((t) => t.id === focus)
     ?? agents.find((t) => t.id === lastAgent.get(p.id))
-    ?? agents.find((t) => t.space === p.ws)
+    ?? agents.find((t) => t.space === wsOf(p))
     ?? agents[agents.length - 1];
 }
 

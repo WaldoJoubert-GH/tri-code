@@ -2,6 +2,7 @@
 // tri-code's CSS variables (so it follows light / dark and the project accent with no JS),
 // languages loaded per file type, and the line ending, BOM and indent a file is saved back with.
 
+import { activeElement } from "../screens";
 import { Compartment, EditorState, type Extension, RangeSet, type StateCommand, StateEffect, StateField, Text, type TransactionSpec } from "@codemirror/state";
 import {
   EditorView, GutterMarker, crosshairCursor, drawSelection, dropCursor, gutter, highlightActiveLine, highlightActiveLineGutter,
@@ -329,7 +330,7 @@ let pending: Chord | undefined;
 /** Run the Editor action this key press finishes for the focused editor, or hold the first key of
  *  a two-key chord. True when the key was the editor's; hotkeys.ts asks before any window hotkey. */
 function editorKey(e: KeyboardEvent): boolean {
-  const dom = document.activeElement?.closest<HTMLElement>(".cm-editor");
+  const dom = activeElement()?.closest<HTMLElement>(".cm-editor");
   const view = dom && EditorView.findFromDOM(dom);
   if (!view) return !!(pending = undefined);
   if (MODIFIERS.has(e.key)) return !!pending;

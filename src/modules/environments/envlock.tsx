@@ -4,8 +4,9 @@
 // of the canvas and its terminals don't start. An unlock lasts `minutes`, then it
 // locks again.
 
+import { onWindows } from "../../shared/screens";
 import { invoke } from "@tauri-apps/api/core";
-import { For, createSignal, onCleanup, onMount } from "solid-js";
+import { For, createSignal, onCleanup } from "solid-js";
 import { createStore } from "solid-js/store";
 import { app, envName } from "../../shared/state/state";
 import { clock } from "../../shared/ui/ui";
@@ -106,8 +107,7 @@ export function PinPad(props: { host: string }) {
     else return;
     e.preventDefault();
   };
-  onMount(() => window.addEventListener("keydown", onKey));
-  onCleanup(() => window.removeEventListener("keydown", onKey));
+  onCleanup(onWindows("keydown", onKey));
 
   return (
     <div class="pin-wrap">

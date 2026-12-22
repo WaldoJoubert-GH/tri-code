@@ -13,6 +13,7 @@ import {
   type Agent, DEFAULT_PROFILE, activePage, addPage, addTab, app, focusTab, isRemote, isWebApp, live, onProjectDropped, Page, pageProfile, Profile, Project,
   profileById, projectById, setFavIcon, setPageUrl, space, Tab, tabIcon, tabName, visibleTabs,
 } from "../../shared/state/state";
+import { type Screen, documentOf, screen, secondOpen } from "../../shared/screens";
 import { looksLikeUrl, agentTarget, agentWindows, rememberAgent, setupStatus } from "../agents";
 import { normalizeUrl } from "../../shared/urls";
 import { offeredIn } from "../../shared/scope";
@@ -82,6 +83,8 @@ const loadedUrl = new Map<string, string>();
 const gens = new Map<string, number>();
 /** Pages whose native webview is currently shown. */
 const shown = new Set<string>();
+/** The Screen each page's window was last placed on: its webview is a child of that OS window. */
+const placedOn = new Map<string, Screen>();
 /** Latest rect requested by the canvas per page; null means hidden. */
 const latest = new Map<string, Box | null>();
 /** Last box sent to the native side, to skip redundant bounds calls. */
@@ -89,12 +92,12 @@ const lastSent = new Map<string, string>();
 /** Last use per browser window (tab id), to pick the one a terminal's Ctrl+click opens in. */
 const lastUsed = new Map<string, number>();
 let suspended = false;
-/** The peeked sidebar floats over the canvas from the window's left edge to here; webviews reaching under it hide. */
+/** The main window's peeked sidebar floats over the canvas from the left edge to here; webviews reaching under it hide. */
 let coveredTo = 0;
-/** Where the open HTML overlays (menus, popovers, dialogs) are; webviews they overlap hide. */
-let overlays: Box[] = [];
+/** Where the open HTML overlays (menus, popovers, dialogs) are, per Screen; webviews they overlap hide. */
+let overlays: Record<Screen, Box[]> = { main: [], second: [] };
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-const covered = (b: Box) => b.x < coveredTo || overlays.some((o) => overlaps(o, b));
+const covered = (b: Box, on: Screen) => (on === "main" && b.x < coveredTo) || overlays[on].some((o) => overlaps(o, b));
 
 /** A profile's remote debugging port, where this system and profile can have one. */
 export const debugPortOf = (prof: Profile) => (debugSupport().protocol && prof.id !== DEFAULT_PROFILE ? prof.debugPort : undefined);
@@ -198,6 +201,23 @@ function patchInfo(pageId: string, patch: Partial<BrowserInfo>) {
   setBrowserInfo(pageId, (prev) => ({ ...{ url: "", title: "New tab", loading: false }, ...prev, ...patch }));
 }
 
+const screenOfPage = (pageId: string): Screen => placedOn.get(pageId) ?? "main";
+const sentKey = (b: Box, on: Screen) => `${on}:${key(b)}`;
+
+/** The Second Window is closing: its pages' webviews go back to the main window natively, hidden, so
+ *  the next time one is placed it is sent its bounds again. */
+export function pagesCameHome(): void {
+  for (const [id, on] of placedOn) {
+    if (on !== "second") continue;
+    placedOn.set(id, "main");
+    lastSent.delete(id);
+    shown.delete(id);
+  }
+}
+
+/** Every page's native calls so far are done. */
+export const pagesSettled = () => Promise.all(queues.values());
+
 function hide(pageId: string) {
   if (!shown.delete(pageId)) return;
   send(pageId, "browser_hide");
@@ -210,15 +230,15 @@ function show(pageId: string) {
 }
 
 function syncBounds(pageId: string, b: Box) {
-  const k = key(b);
+  const on = screenOfPage(pageId), k = sentKey(b, on);
   if (lastSent.get(pageId) === k) return;
   lastSent.set(pageId, k);
-  send(pageId, "browser_bounds", b);
+  send(pageId, "browser_bounds", { ...b, screen: on });
 }
 
 /** Put a shown page's webview at `b`; native webviews draw above all HTML, so a covered one hides. */
 function apply(pageId: string, b: Box) {
-  if (covered(b)) return hide(pageId);
+  if (covered(b, screenOfPage(pageId))) return hide(pageId);
   syncBounds(pageId, b);
   show(pageId);
 }
@@ -464,9 +484,10 @@ function create(page: Page, b: Box, prof: Profile) {
   created.add(page.id);
   madeIn.set(page.id, profKey(prof));
   setBrowserInfo(page.id, { url: page.url, title: page.url ? hostOf(page.url) : "New tab", loading: !!page.url });
-  const args = { ...b, hidden: true, profile: prof.id, ...autofillOf(prof), debugPort: debugPortOf(prof) };
+  const on = screenOfPage(page.id);
+  const args = { ...b, screen: on, hidden: true, profile: prof.id, ...autofillOf(prof), debugPort: debugPortOf(prof) };
   send(page.id, "browser_open", localOf(page.id, page.url).then((url) => ({ url, ...args })));
-  lastSent.set(page.id, key(b));
+  lastSent.set(page.id, sentKey(b, on));
 }
 
 /** Close a page's webview so the next placeBrowser makes it again (in another profile). Its
@@ -532,9 +553,12 @@ export async function restartProfile(profileId: string, change: () => void): Pro
  * it is not visible (or blank). Pages in the background stay hidden, but load at the same rect
  * so switching to one is instant.
  */
-export function placeBrowser(project: Project, tab: Tab, rect: DOMRect | null): void {
+export function placeBrowser(project: Project, tab: Tab, on: Screen, rect: DOMRect | null): void {
   const active = activePage(tab);
   if (!active) return;
+  // Going from one Screen to the other, the canvas it left lets go after the new one placed it.
+  if (!rect && (tab.pages ?? []).some((pg) => screenOfPage(pg.id) !== on)) return;
+  if (rect) for (const pg of tab.pages ?? []) placedOn.set(pg.id, on);
   if (!nativeBrowsers) {
     if (!browserInfo[active.id]) touch(tab.id);
     for (const page of tab.pages ?? []) initFramed(page);
@@ -750,7 +774,7 @@ export function focusPage(pageId: string): void {
 
 /** Give the app's own webview the keyboard back from a page. */
 export function focusApp(): void {
-  if (nativeBrowsers) invoke("browser_focus_app").catch((e) => console.warn("browser_focus_app failed:", e));
+  if (nativeBrowsers) invoke("browser_focus_app", { screen: screen() }).catch((e) => console.warn("browser_focus_app failed:", e));
 }
 
 /** Each browser window's Browser keys (keymap BROWSER_ACTIONS), by window id; Canvas.tsx fills it.
@@ -766,6 +790,7 @@ export function closePage(pageId: string): void {
   forgetPage(pageId);
   shown.delete(pageId);
   latest.delete(pageId);
+  placedOn.delete(pageId);
   lastSent.delete(pageId);
   madeIn.delete(pageId);
   gens.delete(pageId);
@@ -821,9 +846,12 @@ export function setBrowsersOverlaid(on: boolean): void {
   overlayRo?.disconnect();
   overlayRo = undefined;
   const measure = () => {
-    const els = on ? [...document.querySelectorAll<HTMLElement>(OVERLAYS)] : [];
+    const find = (s: Screen) => (on && (s === "main" || secondOpen()) ? [...documentOf(s).querySelectorAll<HTMLElement>(OVERLAYS)] : []);
+    const main = find("main"), second = find("second"), els = [...main, ...second];
+    const boxes = (of: HTMLElement[]) => of.map((el) => box(el.getBoundingClientRect()));
     // Open but not rendered yet: keep every page out of its way until it can be measured.
-    overlays = on && !els.length ? [{ x: -1e6, y: -1e6, width: 2e6, height: 2e6 }] : els.map((el) => box(el.getBoundingClientRect()));
+    const everywhere = [{ x: -1e6, y: -1e6, width: 2e6, height: 2e6 }];
+    overlays = on && !els.length ? { main: everywhere, second: everywhere } : { main: boxes(main), second: boxes(second) };
     reapply();
     return els;
   };

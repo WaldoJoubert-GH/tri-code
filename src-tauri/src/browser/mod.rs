@@ -151,8 +151,37 @@ fn set_bounds(webview: &Webview, x: f64, y: f64, width: f64, height: f64) -> Res
 
 #[cfg(not(target_os = "linux"))]
 fn set_bounds(webview: &Webview, x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
-    webview.set_position(LogicalPosition::new(x, y)).map_err(|e| e.to_string())?;
-    webview.set_size(LogicalSize::new(width, height)).map_err(|e| e.to_string())
+    // Both at once: `set_size` alone keeps the position it reads back, and for a page that changed
+    // windows wry measures that from the old one, which put the page off the screen.
+    let bounds = tauri::Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(width, height).into() };
+    webview.set_bounds(bounds).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    tell_position(webview)?;
+    Ok(())
+}
+
+/// WebView2 places a page's dropdowns and menus by where it last heard its window was, and wry only
+/// tells a webview that fills its window. So a page is told when it is placed, and when its window moves.
+#[cfg(windows)]
+fn tell_position(webview: &Webview) -> Result<(), String> {
+    webview
+        .with_webview(|pw| {
+            // SAFETY: a COM call on the webview's own controller, on the thread with_webview runs us on.
+            if let Err(e) = unsafe { pw.controller().NotifyParentWindowPositionChanged() } {
+                eprintln!("a page doesn't know its window moved: {e}");
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// One of the app's windows moved: its pages are told.
+#[cfg(windows)]
+pub fn window_moved(window: &tauri::Window) {
+    for webview in window.webviews().iter().filter(|w| w.label().starts_with("browser-")) {
+        if let Err(e) = tell_position(webview) {
+            eprintln!("a page doesn't know its window moved: {e}");
+        }
+    }
 }
 
 /// The Browser Profile that keeps the app's own webview data, so nobody is signed out by profiles.
@@ -283,6 +312,7 @@ fn watch_favicon(app: &AppHandle, webview: &Webview, label: &str) -> Result<(), 
 pub async fn browser_open(
     app: AppHandle,
     label: String,
+    screen: Option<String>,
     url: String,
     x: f64,
     y: f64,
@@ -297,11 +327,12 @@ pub async fn browser_open(
     let url = parse_url(&url)?;
     if let Some(webview) = app.get_webview(&label) {
         webview.navigate(url).map_err(|e| e.to_string())?;
+        move_to(&app, &webview, screen.as_deref())?;
         set_bounds(&webview, x, y, width, height)?;
         let shown = if hidden == Some(true) { webview.hide() } else { webview.show() };
         return shown.map_err(|e| e.to_string());
     }
-    let window = app.get_window("main").ok_or("no main window")?;
+    let window = window_of(&app, screen.as_deref())?;
     let nav_app = app.clone();
     let title_app = app.clone();
     let nav_label = label.clone();
@@ -424,9 +455,11 @@ pub async fn browser_open(
     };
     #[cfg(not(windows))]
     let _ = debug_port;
+    let making = crate::second::MAKING.lock().await;
     let webview = window
         .add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(width, height))
         .map_err(|e| e.to_string())?;
+    drop(making);
     #[cfg(target_os = "linux")]
     crate::browser::gtk::adopt(&webview, x, y, width, height)?;
     set_autofill(&webview, autofill, passwords)?;
@@ -445,17 +478,42 @@ pub async fn browser_open(
     Ok(())
 }
 
-/// Moves and resizes a browser webview (logical pixels).
+/// The window a page belongs in: the Second Window when it is named and still there, else the main one.
+fn window_of(app: &AppHandle, screen: Option<&str>) -> Result<tauri::Window, String> {
+    screen
+        .filter(|s| *s == crate::second::LABEL)
+        .and_then(|s| app.get_window(s))
+        .or_else(|| app.get_window("main"))
+        .ok_or_else(|| "no main window".to_string())
+}
+
+/// Moves a page's webview to another of the app's windows, as it is: nothing reloads.
+pub(crate) fn move_to(app: &AppHandle, webview: &Webview, screen: Option<&str>) -> Result<(), String> {
+    let window = window_of(app, screen)?;
+    if webview.window().label() == window.label() {
+        return Ok(());
+    }
+    webview.reparent(&window).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    crate::browser::gtk::rehome(webview)?;
+    Ok(())
+}
+
+/// Moves and resizes a browser webview (logical pixels), in the main window or the Second Window (`screen`).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn browser_bounds(
     app: AppHandle,
     label: String,
+    screen: Option<String>,
     x: f64,
     y: f64,
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    set_bounds(&find(&app, &label)?, x, y, width, height)
+    let webview = find(&app, &label)?;
+    move_to(&app, &webview, screen.as_deref())?;
+    set_bounds(&webview, x, y, width, height)
 }
 
 #[tauri::command]
@@ -484,6 +542,10 @@ pub async fn browser_close(app: AppHandle, label: String) -> Result<(), String> 
 /// longer knows the old ones, which would stay drawn over the canvas.
 #[tauri::command]
 pub async fn browser_close_all(app: AppHandle) -> Result<(), String> {
+    // The Second Window was drawn by the page that is gone too.
+    if let Some(w) = app.get_window(crate::second::LABEL) {
+        w.destroy().map_err(|e| e.to_string())?;
+    }
     for (label, webview) in app.webviews() {
         if label.starts_with("browser-") {
             #[cfg(target_os = "macos")]
@@ -609,8 +671,9 @@ pub async fn browser_focus(app: AppHandle, label: String) -> Result<(), String> 
 /// Gives the app's own webview the keyboard back from a page: a key pressed in a page moved the
 /// focus to another window, or to the address bar.
 #[tauri::command]
-pub async fn browser_focus_app(app: AppHandle) -> Result<(), String> {
-    app.get_webview("main").ok_or("no main webview")?.set_focus().map_err(|e| e.to_string())
+pub async fn browser_focus_app(app: AppHandle, screen: Option<String>) -> Result<(), String> {
+    let label = window_of(&app, screen.as_deref())?.label().to_string();
+    app.get_webview(&label).ok_or("no app webview")?.set_focus().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
