@@ -2,6 +2,12 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## 0.2.4 — 2026-12-23
+
+- A second window for another monitor: `Alt+Shift+O`, or the monitor button in the toolbar, opens it. It follows the project you are in and shows a different workspace of it, remembered per project. Hotkeys, menus and messages go to the window you are using, and picking the workspace the other one shows swaps the two. Drag a window by its title bar onto the other one to move it there, with its terminal, unsaved text or page as it was (on Wayland, send it with `Alt+Shift+1`–`4`). Closing the second window leaves everything on its workspace, and quitting with it open opens it again at launch.
+- Commands such as `claude auth login`, `claude mcp list` and `claude update` run as typed. tri-code added its session options to them, which they refuse.
+- On a Mac, Claude's usage meter finds your Claude Code login in the Keychain, where Claude Code keeps it.
+
 ## 0.2.3 — 2026-12-21
 
 - A click on Claude's usage meter opens a popover that says in one line how the week is going, with a small card for each limit and the pace target folded beneath. Escape closes it.
