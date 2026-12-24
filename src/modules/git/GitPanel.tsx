@@ -7,6 +7,8 @@
 // Continue / Abort banner (design/git-sync.html).
 // A folder that is not itself a repo gets an accordion of its nested repos and an active repo;
 // the active repo owns the commit box, commits, PR and push (design/diff.html, folder of repos).
+// The left column's Actions tab lists the repo's GitHub Actions runs, and the diff pane shows the
+// picked one (ActionsView.tsx; design/git-actions-prototype.html, variant B).
 
 import { onDocuments } from "../../shared/screens";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
@@ -14,10 +16,13 @@ import { type Project, type Tab, diffModeOf, isRemote, setProjectDiffMode, setSi
 import { SideResizer, useSideWidth } from "../../shared/ui/SideSplit";
 import {
   type Change, type CtxId, type Drawer, type RepoStatus, type Sel, type Stash, closeStash, commit, copyFinding, discard, draftCommit, draftPr, fetchRemotes,
-  finishOp, gitOf, ignore, isStaged, isUnstaged, linkedIssue, loadBranches, loadPr, markOf, merge, openDrawer, openPr, pull, push, refresh,
+  finishOp, gitOf, ignore, isStaged, isUnstaged, linkedIssue, loadBranches, loadPr, markOf, merge, openDrawer, openPr, pull, push, pushes, refresh,
   repoRoot, review, select, selectCommit, selectRepo, selectStash, setBase, setField, setOpt, setPushTarget, stage, stashOp, stashPush, stepOf,
   toggleCtx, unpushed, unstage, untrack, upstreamOf,
 } from "./git";
+import { RunIcon, RunList, RunView } from "./ActionsView";
+import { actionsOf, branchRun, expectRun, listOf, loadRuns, pollActions, runOf, showSide, sideOf } from "./actions";
+import { active } from "./runs";
 import { copyText } from "../../shared/ui/clipboard";
 import { openFile } from "../editor";
 import { openUrlInProject } from "../browser";
@@ -142,6 +147,27 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
     const t = window.setTimeout(() => void loadPr(p()), 15_000);
     onCleanup(() => clearTimeout(t));
   });
+  // GitHub Actions: read with the repo, then every 15s while a run is going (or one is expected
+  // after a push), every minute while the tab is open, and otherwise only on a refresh.
+  const inActions = () => sideOf(p()) === "actions";
+  createEffect(on(() => [p().id, g().repo, g().status?.branch, g().status?.commits[0]?.sha] as const, () => { if (s()) void loadRuns(p()); }));
+  createEffect(on(pushes, () => { if (props.focused) { expectRun(p()); void loadRuns(p(), true); } }, { defer: true }));
+  const pollEvery = createMemo(() => {
+    const list = listOf(p());
+    if (!list || list.error) return 0;
+    const soon = actionsOf(p()).expect > Date.now() || [branchRun(p()), runOf(p()), ...(inActions() ? list.runs ?? [] : [])].some((r) => r && active(r));
+    return (soon ? 15_000 : inActions() ? 60_000 : 0) * (isRemote(p()) ? 2 : 1);
+  });
+  createEffect(on(pollEvery, (ms) => {
+    if (!ms) return;
+    const t = window.setInterval(() => { if (!document.hidden) void pollActions(p()); }, ms);
+    onCleanup(() => clearInterval(t));
+  }));
+  const refreshAll = () => {
+    void refresh(p(), true);
+    void pollActions(p());
+  };
+
   const onDown = (e: PointerEvent) => {
     const el = e.target as Element;
     if (!el.closest(".g-split")) setMenu(false);
@@ -956,14 +982,23 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
             <Icon name="folder-x" size={13} /><span class="lbl">Remove worktree</span>
           </button>
         </Show>
-        <button class="g-icon" title="Refresh" aria-label="Refresh" classList={{ spin: g().loading }} onClick={() => refresh(p())}><Icon name="refresh-cw" /></button>
+        <button class="g-icon" title="Refresh" aria-label="Refresh" classList={{ spin: g().loading }} onClick={refreshAll}><Icon name="refresh-cw" /></button>
       </div>
 
       <OpBanner />
       <Show when={!g().error} fallback={<div class="g-note bad">{g().error}</div>}>
-        <div class="g-main" classList={{ noside: !side() }} style={{ "--gside": sideW.width() ? `min(${sideW.width()}px, calc(100% - 200px))` : undefined }}>
+        <div class="g-main" classList={{ noside: !side(), run: side() && inActions() && !!runOf(p()) }} style={{ "--gside": sideW.width() ? `min(${sideW.width()}px, calc(100% - 200px))` : undefined }}>
           <Show when={side()}>
           <div class="g-left" ref={(el) => (leftEl = el)}>
+            <div class="a-tabs" role="tablist" aria-label="Changes or Actions">
+              <button role="tab" aria-selected={!inActions()} onClick={() => showSide(p(), "changes")}>
+                <Icon name="file-diff" size={13} />Changes<Show when={s()?.files.length}><span class="g-count">{s()!.files.length}</span></Show>
+              </button>
+              <button role="tab" aria-selected={inActions()} onClick={() => showSide(p(), "actions")}>
+                <Show when={branchRun(p())} fallback={<Icon name="workflow" size={13} />}>{(r) => <RunIcon of={r()} />}</Show>Actions
+              </button>
+            </div>
+            <Show when={!inActions()} fallback={<RunList project={p()} />}>
             <div class="g-cbox">
               <Show when={nestedRepo()}>
                 <div class="g-cbox-repo">Commit to <b>{repoName()}</b><span class="k">{s()?.branch ?? g().repo}</span></div>
@@ -1006,6 +1041,7 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
                 <For each={g().repos ?? []}>{(r) => <RepoSection r={r} />}</For>
               </Show>
             </div>
+            </Show>
           </div>
           <SideResizer
             pane={() => leftEl}
@@ -1018,6 +1054,7 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
           />
           </Show>
           <div class="g-right" ref={(el) => (rightEl = el)}>
+            <Show when={!(inActions() && side())} fallback={<RunView project={p()} tab={props.tab} />}>
             <Show when={!g().stash} fallback={<StashView />}>
             <Show when={g().commit} fallback={
               <>
@@ -1066,6 +1103,7 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
               </>
             }>
               {(c) => <CommitView sha={c().key} />}
+            </Show>
             </Show>
             </Show>
             <DrawerView />

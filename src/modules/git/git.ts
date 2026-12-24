@@ -5,12 +5,14 @@
 // the context the user has switched on (the "context chips").
 
 import { invoke } from "@tauri-apps/api/core";
+import { createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { type DraftKind, type Project, addTab, draftCommand, focusTab, repoOf } from "../../shared/state/state";
 import { copyText } from "../../shared/ui/clipboard";
 import { devOf, inProgress, slugOf } from "../issues";
 import { flash, showToast } from "../../shared/ui/ui";
 import { bumpRepoEpoch, invalidateRepos } from "./repos";
+import { moved } from "./staging";
 
 /** `index` / `work`: lines added and removed on each side (absent for untracked or binary);
  *  `orig`: a rename's original path. */
@@ -260,7 +262,21 @@ export function markAt(m: FileMarks, path: string, dir = false): FileMark | unde
 
 // ── loading ─────────────────────────────────────────────────────────
 
-export async function refresh(p: Project): Promise<void> {
+/** Bumped by each refresh and each row moved ahead of git, so a status read before it is dropped. */
+const reads = new Map<string, number>();
+const nextRead = (p: Project): number => {
+  const n = (reads.get(p.id) ?? 0) + 1;
+  reads.set(p.id, n);
+  return n;
+};
+
+/** Read the status, then the diff and what else the window shows. `pr` looks the PR up again even
+ *  when it was a moment ago (after a push, or the refresh button). */
+export async function refresh(p: Project, pr = false): Promise<void> {
+  const read = nextRead(p);
+  const stale = () => reads.get(p.id) !== read;
+  // Kept for the refresh that takes over from this one.
+  if (pr) prRead.delete(p.id);
   set(p, (g) => { g.loading = true; });
   let repos: RepoStatus[] = [];
   try {
@@ -269,11 +285,13 @@ export async function refresh(p: Project): Promise<void> {
   } catch (rootError) {
     try {
       repos = await invoke<RepoStatus[]>("folder_status", args(p));
+      if (stale()) return;
       if (!repos.length) throw new Error(`No git repositories in ${p.path}`);
       // The editor finds a file's repo from its own list: a repo cloned into the folder since joins it.
       const known = gitOf(p.id).repos?.map((r) => r.repo).join("\n");
       if (known !== undefined && known !== repos.map((r) => r.repo).join("\n")) invalidateRepos(p);
     } catch (e) {
+      if (stale()) return;
       set(p, (g) => {
         g.error = String(e);
         g.loading = false;
@@ -289,6 +307,8 @@ export async function refresh(p: Project): Promise<void> {
       return;
     }
   }
+
+  if (stale()) return;
 
   const active = (g: GitUi, list: RepoStatus[]): RepoStatus => {
     const keep = list.find((r) => r.repo === g.repo);
@@ -323,7 +343,6 @@ export async function refresh(p: Project): Promise<void> {
       const first = list(true)[0] ?? list(false)[0];
       g.sel = first ? { repo: g.repo, path: first.path, staged: isStaged(first) } : undefined;
     }
-    g.diff = undefined;
   });
 
   if (repos.length === 1 && repos[0].repo === "") {
@@ -337,7 +356,7 @@ export async function refresh(p: Project): Promise<void> {
   await loadDiff(p);
   void loadStashes(p);
   if (gitOf(p.id).drawer === "pull") void loadIncoming(p);
-  if (gitOf(p.id).status?.branch) void loadPr(p);
+  if (gitOf(p.id).status?.branch) void loadPrSoon(p);
   if (gitOf(p.id).terms === undefined) void loadTerms(p);
 }
 
@@ -394,8 +413,21 @@ function checksOf(raw: any[] | undefined): Check[] {
   });
 }
 
+/** When each project's PR was last looked up, and for which branch: gh takes most of a second. */
+const prRead = new Map<string, { of: string; at: number }>();
+const prOf = (p: Project) => `${gitOf(p.id).repo}|${gitOf(p.id).status?.branch}`;
+const PR_FRESH = 30_000;
+
+/** Look the PR up unless it was within 30s: a refresh after staging a file can't have changed it. */
+async function loadPrSoon(p: Project): Promise<void> {
+  const last = prRead.get(p.id);
+  if (last && last.of === prOf(p) && Date.now() - last.at < PR_FRESH && gitOf(p.id).pr !== undefined) return;
+  await loadPr(p);
+}
+
 export async function loadPr(p: Project): Promise<void> {
   const repo = gitOf(p.id).repo;
+  prRead.set(p.id, { of: prOf(p), at: Date.now() });
   try {
     const raw = await invoke<any | null>("gh_pr_view", argsAt(p, repo));
     set(p, (g) => {
@@ -430,15 +462,16 @@ export async function loadDiff(p: Project): Promise<void> {
     ?? (sel.repo === g.repo ? g.status : undefined);
   const change = status?.files.find((c) => c.path === sel.path);
   const key = `${sel.repo}|${sel.staged ? "i" : "w"}:${sel.path}`;
-  set(p, (g) => { g.diff = { key }; });
+  // The same file read again keeps its diff until the new one is here, so it doesn't blink.
+  set(p, (g) => { if (g.diff?.key !== key) g.diff = { key }; });
   try {
     const text = await invoke<string>("git_diff", {
       ...argsAt(p, sel.repo), file: sel.path, staged: sel.staged, untracked: !sel.staged && change?.x === "?",
       orig: sel.staged ? change?.orig ?? null : null,
     });
-    set(p, (g) => { if (g.diff?.key === key) g.diff.text = text; });
+    set(p, (g) => { if (g.diff?.key === key) g.diff = { key, text }; });
   } catch (e) {
-    set(p, (g) => { if (g.diff?.key === key) g.diff.error = String(e); });
+    set(p, (g) => { if (g.diff?.key === key) g.diff = { key, error: String(e) }; });
   }
 }
 
@@ -494,8 +527,19 @@ async function loadCommit(p: Project, sha: string): Promise<void> {
 
 // ── actions ─────────────────────────────────────────────────────────
 
+/** Actions that write git's index: one at a time per project, as git's own lock wants it. */
+const INDEX = new Set<GitUi["working"]>(["stage", "commit", "discard", "stash"]);
+const indexQueue = new Map<string, Promise<unknown>>();
+
 /** Run one git/gh action with the window's working flag; errors are flashed, not thrown. */
-async function act(p: Project, what: NonNullable<GitUi["working"]>, fn: () => Promise<unknown>): Promise<boolean> {
+function act(p: Project, what: NonNullable<GitUi["working"]>, fn: () => Promise<unknown>): Promise<boolean> {
+  if (!INDEX.has(what)) return actNow(p, what, fn);
+  const next = (indexQueue.get(p.id) ?? Promise.resolve()).then(() => actNow(p, what, fn));
+  indexQueue.set(p.id, next);
+  return next;
+}
+
+async function actNow(p: Project, what: NonNullable<GitUi["working"]>, fn: () => Promise<unknown>): Promise<boolean> {
   set(p, (g) => { g.working = what; });
   try {
     await fn();
@@ -508,17 +552,34 @@ async function act(p: Project, what: NonNullable<GitUi["working"]>, fn: () => Pr
   }
 }
 
-export async function stage(p: Project, files: string[]): Promise<void> {
-  if (!files.length) return;
-  const g = gitOf(p.id);
-  if (await act(p, "stage", () => invoke("git_stage", { ...argsAt(p, g.repo), files }))) await refresh(p);
+/** Show the files in the other list now; the refresh after git answers has the last word. */
+function moveRows(p: Project, files: string[], toStaged: boolean): void {
+  nextRead(p);
+  set(p, (g) => {
+    if (!g.status) return;
+    const was = g.status.files.find((c) => c.path === g.sel?.path);
+    g.status.files = moved(g.status.files, files, toStaged);
+    const now = g.status.files.find((c) => c.path === g.sel?.path);
+    if (!g.sel || !was || !now || !files.includes(g.sel.path) || g.sel.staged === toStaged) return;
+    if (!(toStaged ? isStaged : isUnstaged)(now)) return;
+    // Changed on one side only: the other list shows the very same diff.
+    const whole = !(isStaged(was) && isUnstaged(was)) && was.x !== "?" && now.x !== "?";
+    g.sel = { ...g.sel, staged: toStaged };
+    g.diff = whole && g.diff?.text !== undefined ? { key: `${g.sel.repo}|${toStaged ? "i" : "w"}:${g.sel.path}`, text: g.diff.text } : undefined;
+  });
 }
 
-export async function unstage(p: Project, files: string[]): Promise<void> {
+async function setStaged(p: Project, files: string[], toStaged: boolean): Promise<void> {
   if (!files.length) return;
-  const g = gitOf(p.id);
-  if (await act(p, "stage", () => invoke("git_unstage", { ...argsAt(p, g.repo), files }))) await refresh(p);
+  const { repo } = gitOf(p.id);
+  moveRows(p, files, toStaged);
+  await act(p, "stage", () => invoke(toStaged ? "git_stage" : "git_unstage", { ...argsAt(p, repo), files }));
+  // Read again even when git refused: that puts the rows back.
+  await refresh(p);
 }
+
+export const stage = (p: Project, files: string[]): Promise<void> => setStaged(p, files, true);
+export const unstage = (p: Project, files: string[]): Promise<void> => setStaged(p, files, false);
 
 /** Commit the index; then optionally push, and open the PR drawer. */
 export async function commit(p: Project, then: "push" | "pr" | null = null): Promise<void> {
@@ -538,6 +599,9 @@ export async function commit(p: Project, then: "push" | "pr" | null = null): Pro
   if (then === "pr" && !gitOf(p.id).pr) openDrawer(p, "pr");
 }
 
+/** Counts pushes made here, so the Actions tab looks for the runs one starts. */
+export const [pushes, setPushes] = createSignal(0);
+
 /** Push to the upstream (origin, tracked, when there is none). `to`: the Push drawer's target. */
 export async function push(p: Project, to?: { remote: string; branch: string; track: boolean }): Promise<boolean> {
   const s = gitOf(p.id).status;
@@ -551,7 +615,8 @@ export async function push(p: Project, to?: { remote: string; branch: string; tr
   }));
   if (!ok) return false;
   flash(`pushed ${s.branch}${target ? ` to ${target.remote}/${target.branch.trim()}` : ""}`);
-  await refresh(p);
+  setPushes((n) => n + 1);
+  await refresh(p, true);
   return true;
 }
 
@@ -737,7 +802,7 @@ export async function setBase(p: Project, base: string): Promise<void> {
   if (!ok) return;
   set(p, (g) => { g.review = undefined; });
   flash(`${s.branch} now merges into ${base}`);
-  await refresh(p);
+  await refresh(p, true);
 }
 
 export async function loadRemotes(p: Project): Promise<void> {

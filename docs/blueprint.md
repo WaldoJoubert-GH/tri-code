@@ -42,7 +42,7 @@ Done in step 2. `preview.test.ts` tests the preview flag through `sandbox.ts` (`
 | `browser/` | `browsers.ts`, `profiles.tsx`, `debugmenu.tsx`, `downloads.tsx`, `favs.tsx`, `tunnels.ts`, `tunnelmap.ts`, `tunnelui.tsx`, `shots.ts` |
 | `editor/` | `Editor.tsx`, `FileList.tsx`, `files.ts`, `MdPaper.tsx`, `mdexport.ts`, then its part of `files.css` once that is split |
 | `linked-folders/` | `LinkFolder.tsx` (`links.ts` went to `shared/` in step 4) |
-| `git/` | `git.ts`, `repos.ts`, `GitPanel.tsx`, `git.css`, `gitmarks.test.ts`, `marks.test.ts` |
+| `git/` | `git.ts`, `staging.ts`, `repos.ts`, `actions.ts`, `runs.ts`, `GitPanel.tsx`, `ActionsView.tsx`, `git.css`, `gitmarks.test.ts`, `marks.test.ts`, `runs.test.ts`, `staging.test.ts` |
 | `issues/` | `issues.ts`, `timeline.ts`, `IssuesPanel.tsx` |
 | `db/` | `db.ts`, `dbsql.ts`, `DbPanel.tsx`, `SheetView.tsx`, `db.css`, `sheet.css` |
 | `docker/` | `docker.ts`, `dockerdata.ts`, `DockerPanel.tsx`, `docker.css` |

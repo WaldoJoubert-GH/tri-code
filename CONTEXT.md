@@ -205,6 +205,10 @@ _Avoid_: Settings page, preferences.
 A canvas Window, one per project, that takes the current branch from changes to a merged PR: stage, commit, push, open a PR, merge. New `TabKind` `"git"`, addressed with `Alt+C`. Runs git and gh on the project's host. Chosen from design/git.html (variant B); its diff reads Unified or Split and drills into the Editor Window (design/diff.html, variant A).
 _Avoid_: Source control panel, VCS view.
 
+**Actions Tab**:
+The Git Window's other left column, beside Changes: the repo's GitHub Actions **Runs**, all of them or the branch's, and Run workflow for those with `workflow_dispatch`. The picked Run takes the diff pane: its jobs as a graph (from the `needs` in the workflow file at the Run's commit; a plain row when that file isn't here), the picked job's steps, and its log. A failed job shows the lines around its first error, whose `file:line` opens the Editor Window, and Send to agent types them into the project's agent. The tab's icon is the state of the branch's last commit with Runs. Read through `gh api` on the project's host with ETags (`git/actions.rs`, model in `runs.ts`). Chosen from design/git-actions-prototype.html (variant B).
+_Avoid_: Pipelines, CI panel, builds; Workflow alone (that is tri-code's own graph, see Workflow).
+
 **Folder of Repos**:
 A Project whose folder is not itself a repo but holds nested repos (`folder_repos`, outermost only). One Git Window shows them in an accordion with an active repo; the active repo owns the commit box, commits, PR and push, while the editor finds a file's repo by the longest path prefix. The status line shows one repo as before, several as `n repos · n changed`. Not called a workspace, which is one of the four window spaces.
 

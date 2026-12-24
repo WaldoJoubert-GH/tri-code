@@ -2,6 +2,7 @@
 //! the ✦ drafts' commands (Settings › Git). Remote calls that need several git commands run them in one
 //! ssh round trip (see `multi`).
 
+pub(crate) mod actions;
 pub(crate) mod folders;
 pub(crate) mod ignored;
 
@@ -175,20 +176,37 @@ pub(crate) fn exec(host: &str, path: &str, program: &str, args: &[&str], input: 
     run(command(host, path, program, args)?, input, &[])
 }
 
-/// Several read-only git commands. Locally each is its own process; remotely they share one
-/// ssh call, each followed by `RS <exit code> RS` so the outputs can be split apart again.
+/// Before a read: `status` and `diff` otherwise take the index lock to save what they learnt, and a
+/// `git add` or commit running at that moment (from here, or an agent's) fails on it.
+const NO_LOCKS: &str = "--no-optional-locks";
+
+fn reading<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    std::iter::once(NO_LOCKS).chain(args.iter().copied()).collect()
+}
+
+/// How many git processes `multi` runs at once: a whole status batch.
+const AT_ONCE: usize = 10;
+
+/// Several git commands that don't depend on each other. Locally each is its own process, run
+/// side by side (starting one is most of its cost on Windows); remotely they share one ssh call,
+/// each followed by `RS <exit code> RS` so the outputs can be split apart again.
 fn multi(host: &str, path: &str, cmds: &[&[&str]]) -> Result<Vec<Result<String, i32>>, String> {
     if matches!(host, "" | "local") {
-        return Ok(cmds
-            .iter()
-            .map(|args| command(host, path, "git", args).and_then(|c| run(c, None, &[])).map_err(|_| 1))
-            .collect());
+        let one = |args: &[&str]| command(host, path, "git", &reading(args)).and_then(|c| run(c, None, &[])).map_err(|_| 1);
+        let mut outs = Vec::with_capacity(cmds.len());
+        for chunk in cmds.chunks(AT_ONCE) {
+            std::thread::scope(|sc| {
+                let jobs: Vec<_> = chunk.iter().map(|args| sc.spawn(|| one(args))).collect();
+                outs.extend(jobs.into_iter().map(|j| j.join().unwrap_or(Err(-1))));
+            });
+        }
+        return Ok(outs);
     }
     Ok(split_multi(&remote::run(host, &multi_script(path, cmds))?))
 }
 
 fn multi_script(path: &str, cmds: &[&[&str]]) -> String {
-    let body: Vec<String> = cmds.iter().map(|args| format!("{} 2>/dev/null; printf '\\036%d\\036' $?", line("git", args))).collect();
+    let body: Vec<String> = cmds.iter().map(|args| format!("{} 2>/dev/null; printf '\\036%d\\036' $?", line("git", &reading(args)))).collect();
     format!("cd {} || exit 1; {}", remote_path(path), body.join("; "))
 }
 
@@ -352,10 +370,10 @@ fn folder_statuses(host: &str, path: &str) -> Result<Vec<RepoStatus>, String> {
     }
     let n = STATUS_CMDS.len();
     let outs = if matches!(host, "" | "local") {
-        // Locally each command is a process: run the repos side by side, a few at a time.
+        // Each repo's commands already run side by side (`multi`), so only two repos at a time.
         let base = std::path::PathBuf::from(expand_home(path));
         let mut outs = Vec::with_capacity(repos.len() * n);
-        for chunk in repos.chunks(6) {
+        for chunk in repos.chunks(2) {
             let done: Vec<Vec<Result<String, i32>>> = std::thread::scope(|sc| {
                 let jobs: Vec<_> = chunk
                     .iter()
@@ -453,10 +471,10 @@ pub async fn git_diff(host: String, path: String, file: Option<String>, staged: 
     blocking(move || {
         if untracked {
             let f = file.unwrap_or_default();
-            let args = ["diff", "--no-color", "--no-index", "--", "/dev/null", f.as_str()];
+            let args = [NO_LOCKS, "diff", "--no-color", "--no-index", "--", "/dev/null", f.as_str()];
             return run(command(&host, &path, "git", &args)?, None, &[1]);
         }
-        let mut args = vec!["diff", "--no-color"];
+        let mut args = vec![NO_LOCKS, "diff", "--no-color"];
         if staged {
             args.push("--cached");
         }

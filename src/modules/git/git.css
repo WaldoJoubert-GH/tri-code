@@ -399,3 +399,76 @@ button.g-commit:focus-visible { outline-offset: -1px; }
   .g-head .g-btn.sm { padding: 0 5px; }
 }
 .g-revhead { display: inline-flex; align-items: center; gap: 4px; } .g-revhead > .lucide { color: var(--violet); }
+
+/* The Actions tab (ActionsView.tsx; design/git-actions-prototype.html, variant B). */
+.a-tabs { flex: none; display: flex; height: 30px; border-bottom: 1px solid var(--line); }
+.a-tabs button { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); border-bottom: 2px solid transparent; font-size: calc(12px * var(--fk, 1)); }
+.a-tabs button:hover { color: var(--text); }
+.a-tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.a-tabs button:focus-visible, .a-run:focus-visible, .a-node:focus-visible, .a-log:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.a-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.a-st { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; color: var(--muted); }
+.a-st.pass { color: var(--ok); }
+.a-st.fail { color: var(--bad); }
+.a-st.run::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--warn); border-right-color: transparent; animation: g-spin .8s linear infinite; }
+:where(:root[data-motion="reduce"]) .a-st.run::before { animation: none; }
+.a-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.a-bar .g-seg { min-width: 0; }
+.a-bar .g-seg button { min-width: 0; }
+.a-bar .g-seg button:first-child { flex: none; }
+.g-split .a-start:first-child { border-radius: calc(6px * var(--rk, 1)); }
+.a-bar .g-menu { width: 250px; }
+.a-on { padding: 4px 8px; text-transform: none; letter-spacing: 0; }
+.a-none { padding: 4px 8px 6px; white-space: normal; }
+.a-run { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 3px 10px; text-align: start; cursor: default; }
+.a-run:hover { background: var(--hover); }
+.a-run.sel { background: color-mix(in srgb, var(--accent) 15%, transparent); box-shadow: inset 2px 0 var(--accent); }
+.win:not(.focused) .a-run.sel { background: var(--hover); box-shadow: inset 2px 0 var(--muted); }
+.a-run .two { flex: 1; min-width: 0; display: grid; }
+.a-run small { color: var(--muted); font-size: calc(11px * var(--fk, 1)); }
+.a-run .t, .a-node .t, .a-step .t { flex: none; color: var(--muted); font-size: calc(10.5px * var(--fk, 1)); font-variant-numeric: tabular-nums; }
+
+.a-head { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
+.a-head h3 { margin: 0; font-size: calc(13.5px * var(--fk, 1)); font-weight: 600; }
+.a-head .sha { font: calc(11px * var(--fk, 1)) var(--mono); color: var(--accent); }
+.a-back { display: none; }
+.a-track { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.a-track i { display: block; height: 100%; background: var(--warn); }
+.a-graph { flex: none; display: flex; align-items: center; gap: 22px; max-height: 40%; padding: 12px; overflow: auto; border-bottom: 1px solid var(--line); }
+.a-graph.flat { flex-wrap: wrap; gap: 6px; }
+.a-col { position: relative; display: grid; gap: 5px; margin-block: auto; flex: none; }
+.a-col + .a-col::before { content: ""; position: absolute; left: -22px; top: 50%; width: 22px; border-top: 1px solid var(--muted); opacity: .6; }
+.a-node { display: flex; align-items: center; gap: 7px; height: 28px; max-width: 290px; padding: 0 9px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--panel); white-space: nowrap; }
+.a-node:hover { background: var(--hover); }
+.a-node .t { margin-left: auto; }
+.a-node[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.a-jobbar { flex: none; display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--line); }
+.a-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(150px, 32%) minmax(0, 1fr); }
+.a-split > * { min-height: 0; overflow: auto; }
+.a-steps { padding: 4px 0; border-right: 1px solid var(--line); }
+.a-step { display: flex; align-items: center; gap: 8px; min-height: 23px; padding: 0 10px 0 12px; }
+.a-step .t { margin-left: auto; }
+.a-log { font: calc(11px * var(--fk, 1))/1.6 var(--mono); user-select: text; padding-bottom: 8px; }
+.a-log .g-note { font-family: var(--ui); }
+.a-log .l { display: grid; grid-template-columns: 5ch minmax(0, 1fr); gap: 1.5ch; padding-right: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.a-lines { min-width: calc(var(--cols) * 1ch + 9ch); }
+.a-log .l > i { color: var(--muted); font-style: normal; text-align: right; user-select: none; }
+.a-log .l.e { background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.a-log .l.e > span { color: var(--bad); }
+.a-link { display: inline; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; user-select: text; white-space: inherit; }
+.a-why { position: sticky; left: 0; padding: 8px 12px; font: 600 calc(12px * var(--fk, 1))/1.45 var(--ui); overflow-wrap: anywhere; }
+.a-gap { padding: 2px 12px 2px 6.5ch; color: var(--muted); }
+/* 100 lines of 17.6px; the browser remembers a block's real height once drawn. */
+.a-chunk { content-visibility: auto; contain-intrinsic-size: auto none auto calc(1760px * var(--fk, 1)); }
+
+/* A narrow window shows the run instead of the list, with a way back. */
+@container gitwin (max-width: 760px) {
+  .g-main.run { grid-template-columns: minmax(0, 1fr); }
+  .g-main.run > :not(.g-right) { display: none; }
+  .a-back { display: inline-grid; }
+  .a-close { display: none; }
+}
+@container (max-width: 560px) {
+  .a-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, max-content) minmax(0, 1fr); }
+  .a-steps { max-height: 120px; border-right: 0; border-bottom: 1px solid var(--line); }
+}
