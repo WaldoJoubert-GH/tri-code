@@ -59,6 +59,8 @@
 .win.focused .bar { color: var(--text); }
 .bar .kind { font-weight: 600; }
 /* A terminal's name: a click renames it (winname.tsx). */
+/* A Shared Workspace: whose window it is */
+.bar .from { color: var(--muted); font-size: calc(11px * var(--fk, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; flex: 0 1 auto; }
 .bar .win-name { cursor: text; border-radius: calc(4px * var(--rk, 1)); padding: 1px 4px; margin: 0 -4px; white-space: nowrap; }
 .bar .win-name:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
 .bar .win-name-edit {

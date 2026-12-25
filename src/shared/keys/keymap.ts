@@ -11,6 +11,7 @@ export type Action = { id: string; group: string; desc: string; def: Chord[]; te
 const k = (code: string, more: Partial<Chord> = {}): Chord => ({ code, ...more });
 const sh = (code: string) => k(code, { shift: true });
 const ct = (code: string) => k(code, { ctrl: true });
+const cs = (code: string) => k(code, { ctrl: true, shift: true });
 /** A text key: Cmd first on a Mac, where Ctrl works too; Ctrl elsewhere. */
 const tx = (code: string) => (isMac ? [k(code, { bare: true, meta: true }), k(code, { bare: true, ctrl: true })] : [k(code, { bare: true, ctrl: true })]);
 /** VS Code's two-key editor chord: Cmd+K then Cmd+<code> on a Mac, Ctrl elsewhere. */
@@ -20,17 +21,20 @@ const vs = (code: string): Chord[] => {
 };
 
 const DIRS = [["left", "H", "ArrowLeft", "to the left"], ["down", "J", "ArrowDown", "below"], ["up", "K", "ArrowUp", "above"], ["right", "L", "ArrowRight", "to the right"]] as const;
-const WS = [1, 2, 3, 4] as const;
+/** 1 to 4 are the project's, 5 and 6 every project's (state.ts SPACES, ALL_SPACES). */
+const WS = [1, 2, 3, 4, 5, 6] as const;
+const wsName = (i: number) => `${i > 4 ? "shared " : ""}workspace ${i}`;
 
 export const ACTIONS: Action[] = [
   ...DIRS.map(([d, l, a, w]) => ({ id: `focus-${d}`, group: "Focus", desc: `Focus the window ${w}`, def: [k("Key" + l), k(a)] })),
-  ...WS.map((i) => ({ id: `ws-${i}`, group: "Focus", desc: `Go to workspace ${i}`, def: [k("Digit" + i)] })),
+  ...WS.map((i) => ({ id: `ws-${i}`, group: "Focus", desc: `Go to ${wsName(i)}`, def: [k("Digit" + i)] })),
   { id: "workspace-prev", group: "Focus", desc: "Previous workspace", def: [sh("BracketLeft")] },
   { id: "workspace-next", group: "Focus", desc: "Next workspace", def: [sh("BracketRight")] },
   { id: "project-prev", group: "Focus", desc: "Previous project", def: [k("BracketLeft")] },
   { id: "project-next", group: "Focus", desc: "Next project", def: [k("BracketRight")] },
   ...DIRS.map(([d, l, a, w]) => ({ id: `swap-${d}`, group: "Arrange", desc: `Swap with the window ${w}`, def: [sh("Key" + l), sh(a)] })),
-  ...WS.map((i) => ({ id: `send-${i}`, group: "Arrange", desc: `Send the focused window to workspace ${i}`, def: [sh("Digit" + i)] })),
+  ...WS.map((i) => ({ id: `move-${i}`, group: "Arrange", desc: `Move to ${wsName(i)} with the focused window`, def: [sh("Digit" + i)] })),
+  ...WS.map((i) => ({ id: `send-${i}`, group: "Arrange", desc: `Send the focused window to ${wsName(i)} and stay here`, def: [cs("Digit" + i)] })),
   { id: "split-left", group: "Arrange", desc: "Move the main / stack split left", def: [ct("KeyH"), ct("ArrowLeft")] },
   { id: "split-right", group: "Arrange", desc: "Move the main / stack split right", def: [ct("KeyL"), ct("ArrowRight")] },
   { id: "main", group: "Arrange", desc: "Make the focused window the main one (Main + stack)", def: [sh("KeyM")] },

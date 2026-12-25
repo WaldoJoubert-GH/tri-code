@@ -1,8 +1,8 @@
 import "./canvas.css";
 import { type JSX, For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import {
-  lifted, wsOf, type Page, type Project, type Tab, activePage, addPage, agentOf, app, focusTab, isRemote, isTerminal, live, projectById, removePage,
-  canvasTabs, minimiseTab, removeTab, repoOf, restoreTab, sendTo, setRatio, showPage, space, spaceLabel, swapTabs, tabIcon, tabName, pageProfile, toggleMono, visibleTabs,
+  lifted, wsOf, type Page, type Project, type Tab, activePage, addPage, agentOf, app, focusTab, isRemote, isTerminal, live, removePage,
+  canvasTabs, minimiseTab, removeTab, repoOf, restoreTab, isShared, ownerOf, setRatio, showPage, space, spaceLabel, swapTabs, tabIcon, tabName, pageProfile, toggleMono, visibleTabs,
 } from "../shared/state/state";
 import {
   ProfileAvatar, profileColor, profilesInUse, toggleProfileMenu, browserInfo, nativeBrowsers, closeBrowser, closePage,
@@ -13,6 +13,7 @@ import {
   forgetDownloads, AddressField, HistoryView, historyProfile, pagePicture,
 } from "../modules/browser";
 import { type Screen, screen, screenOfPointer, useScreen, viewOf } from "../shared/screens";
+import { sendWindow } from "./send";
 import { type Rect, neighbour, ratioAt, tile } from "./layout";
 import { clock, flash, showToast } from "../shared/ui/ui";
 import { hintKeys, withKey } from "../shared/keys/keymap";
@@ -194,6 +195,9 @@ export default function Canvas(props: { project: Project }) {
   const Win = (wp: { tab: Tab }) => {
     const tab = wp.tab;
     const id = tab.id;
+    /** The project it belongs to: on a Shared Workspace, not always the active one. Kept once the window
+     *  is gone, for what still lets go of it then. */
+    const owner = createMemo<Project>((was) => ownerOf(id) ?? was, props.project);
     const isBrowser = tab.kind === "browser";
     const isIssues = tab.kind === "issues";
     const isEditor = tab.kind === "editor";
@@ -241,7 +245,7 @@ export default function Canvas(props: { project: Project }) {
       const r = rect();
       if (bare()) return <>{Math.round(r.w)} × {Math.max(0, Math.round(r.h - BAR))} <span>px</span></>;
       if (isBrowser) {
-        const favs = props.project.favs.length ? FAVS : 0;
+        const favs = owner().favs.length ? FAVS : 0;
         return <>{Math.round(r.w)} × {Math.max(0, Math.round(r.h - BAR - NAV - favs))} <span>px</span></>;
       }
       if (isPanel) {
@@ -254,18 +258,18 @@ export default function Canvas(props: { project: Project }) {
 
     const title = () =>
       isBrowser ? (browserInfo[pageId()]?.title ?? "")
-      : isIssues ? panelTitle(repoOf(props.project))
-      : isEditor ? (tab.path ? `${tab.path.split("/").pop()}${dirtyCount(id) ? ` · ${dirtyCount(id)} modified` : ""}` : props.project.name)
-      : isGit ? `${props.project.name} · ${gitOf(props.project.id).status?.branch ?? ""}`
+      : isIssues ? panelTitle(repoOf(owner()))
+      : isEditor ? (tab.path ? `${tab.path.split("/").pop()}${dirtyCount(id) ? ` · ${dirtyCount(id)} modified` : ""}` : owner().name)
+      : isGit ? `${owner().name} · ${gitOf(owner().id).status?.branch ?? ""}`
       : isAgents ? "the + menu, for every project"
-      : isDb ? dbTitle(props.project, tab)
+      : isDb ? dbTitle(owner(), tab)
       : (live[id]?.title ?? "");
 
     /** Browser windows: the shown page. Back, reload, the address and the star act on it. */
     const page = () => activePage(tab);
     const pageId = () => page()?.id ?? "";
     /** Browser windows: the shown page's Browser Profile (the window's, unless Page Profiles let it pick its own). */
-    const profile = () => pageProfile(props.project, tab, page());
+    const profile = () => pageProfile(owner(), tab, page());
     /** Page Profiles are on and worth showing: each page tab carries its profile's colour. */
     const pageDots = () => tab.profileScope === "page" && nativeBrowsers && profilesInUse();
     const url = () => browserInfo[pageId()]?.url ?? page()?.url ?? "";
@@ -278,16 +282,16 @@ export default function Canvas(props: { project: Project }) {
     );
     /** Close one page; closing the last one closes the window. */
     const closeTabPage = (pg: string) => {
-      if ((tab.pages?.length ?? 0) < 2) return requestClose(props.project.id, id);
-      removePage(props.project.id, id, pg);
+      if ((tab.pages?.length ?? 0) < 2) return requestClose(id);
+      removePage(owner().id, id, pg);
       closePage(pg);
     };
-    const newPage = () => addPage(props.project.id, id, "", { show: true });
+    const newPage = () => addPage(owner().id, id, "", { show: true });
 
     const blank = () => !url() || url() === "about:blank";
     /** The shown page's address, for the address field. */
     const address = () => (blank() ? "" : url());
-    const isFav = () => !blank() && props.project.favs.some((f) => f.url === url());
+    const isFav = () => !blank() && owner().favs.some((f) => f.url === url());
     /**
      * A blank browser shows the start page (favourite tiles), so its webview stays hidden until it has an address.
      * Native webviews draw above all HTML, so one under a maximized window is hidden too.
@@ -321,7 +325,7 @@ export default function Canvas(props: { project: Project }) {
     /** Remote projects: the page's tunnel is opening or failed, so the window shows that instead of the webview. */
     const held = () => (blank() ? undefined : heldBy(pageId()));
     const here = () => !!page()?.here;
-    const place = () => placeBrowser(props.project, tab, mine, blank() || buried() || held() || covering() || hist() ? null : pageEl.getBoundingClientRect());
+    const place = () => placeBrowser(owner(), tab, mine, blank() || buried() || held() || covering() || hist() ? null : pageEl.getBoundingClientRect());
     /** Keep the native webview on the placeholder while the window animates into place. */
     const follow = (ms = 250) => {
       const view = viewOf(pageEl);
@@ -340,19 +344,19 @@ export default function Canvas(props: { project: Project }) {
         pageRo.observe(pageEl);
         follow();
       } else if (!isPanel) {
-        ensureSession(props.project, tab);
+        ensureSession(owner(), tab);
         mountSession(id, termEl);
       }
     });
     onCleanup(() => {
       pageRo?.disconnect();
       if (pageEl) viewOf(pageEl).cancelAnimationFrame(placeRaf);
-      if (isBrowser) placeBrowser(props.project, tab, mine, null);
+      if (isBrowser) placeBrowser(owner(), tab, mine, null);
       else if (!isPanel) unmountSession(id, termEl);
     });
 
     if (isBrowser) {
-      createEffect(on([rect, anyDrag, blank, pageId, buried, () => profilesKey(props.project, tab), () => !!held(), () => fwdOfPage(pageId())?.state, covering, hist], () => follow(), { defer: true }));
+      createEffect(on([rect, anyDrag, blank, pageId, buried, () => profilesKey(owner(), tab), () => !!held(), () => fwdOfPage(pageId())?.state, covering, hist], () => follow(), { defer: true }));
       createEffect(on(pageId, () => { setHist(false); setPicture(undefined); }, { defer: true }));
       // A blank page has nothing to do but take an address.
       createEffect(() => {
@@ -367,7 +371,7 @@ export default function Canvas(props: { project: Project }) {
 
     const doMax = () => {
       const wasMax = mono();
-      toggleMono(props.project.id, id);
+      toggleMono(owner().id, id);
       flash(wasMax ? "restore" : "maximize");
       showSizing(id);
     };
@@ -384,7 +388,7 @@ export default function Canvas(props: { project: Project }) {
     const star = () => {
       const s = favEditFor();
       if (s?.anchor === starEl) closeFavEdit();
-      else starPage(props.project.id, pageId(), url(), starEl);
+      else starPage(owner().id, pageId(), url(), starEl);
     };
     const open = (u: string, here?: boolean) => {
       setHist(false);
@@ -392,7 +396,7 @@ export default function Canvas(props: { project: Project }) {
     };
     const toggleHist = () => {
       setHist(!hist());
-      if (hist()) focusTab(props.project.id, id);
+      if (hist()) focusTab(owner().id, id);
     };
 
     /** The Browser keys (hotkeys.ts runs them), pressed in the window's bar or in its page (`inPage`, which has the keyboard). */
@@ -402,7 +406,7 @@ export default function Canvas(props: { project: Project }) {
         if (pages.length < 2) return;
         const i = pages.findIndex((pg) => pg.id === pageId());
         const next = pages[(i + d + pages.length) % pages.length].id;
-        showPage(props.project.id, id, next);
+        showPage(owner().id, id, next);
         // The page that was shown hides: the shown one takes the keyboard once it is placed.
         if (inPage) requestAnimationFrame(() => focusPage(next));
       };
@@ -455,7 +459,7 @@ export default function Canvas(props: { project: Project }) {
       if (e.button !== 0 || (e.target as Element).closest("button, .ptab, .win-name, .win-name-edit")) return;
       if (!rectById().get(id)) return;
       e.preventDefault();
-      const pid = props.project.id;
+      const pid = owner().id;
       const start = local(e.clientX, e.clientY);
       barEl.setPointerCapture(e.pointerId);
       focusTab(pid, id);
@@ -498,8 +502,7 @@ export default function Canvas(props: { project: Project }) {
         setBrowsersSuspended(false);
         setDrag(null);
         if (to !== null) {
-          sendTo(pid, id, to);
-          flash(`${tabName(tab)} → workspace ${spaceLabel(props.project, to)}`);
+          sendWindow(owner(), tab, to);
         } else if (dropId !== null) {
           const other = tiling().tabs.find((x) => x.id === dropId);
           swapTabs(pid, id, dropId);
@@ -528,7 +531,7 @@ export default function Canvas(props: { project: Project }) {
           hidden: hidden(),
           peek: peek(),
           profiled: isBrowser && nativeBrowsers && profilesInUse(),
-          prod: isDb && isProd(props.project, tab),
+          prod: isDb && isProd(owner(), tab),
         }}
         style={{
           ...(isBrowser ? { "--pc": profileColor(profile()) } : {}),
@@ -538,7 +541,7 @@ export default function Canvas(props: { project: Project }) {
           height: px(rect().h),
           "z-index": z(),
         }}
-        onPointerDown={() => focusTab(props.project.id, id)}
+        onPointerDown={() => focusTab(owner().id, id)}
       >
         <div
           class="bar"
@@ -552,7 +555,7 @@ export default function Canvas(props: { project: Project }) {
             name={tabIcon(tab)}
             class={`mark ${
               isBrowser ? "web"
-              : isIssues ? `plane${dev[repoOf(props.project).id]?.syncing ? " syncing" : ""}`
+              : isIssues ? `plane${dev[repoOf(owner()).id]?.syncing ? " syncing" : ""}`
               : isEditor ? "editor"
               : isGit ? "git"
               : isAgents ? "agents"
@@ -565,7 +568,8 @@ export default function Canvas(props: { project: Project }) {
               : (live[id]?.status ?? "connecting")
             }`}
           />
-          <WinName project={props.project} tab={tab} />
+          <WinName project={owner()} tab={tab} />
+          <Show when={isShared(tab.space)}><span class="from" title={`From ${owner().name}: its folder, favourites and profile`}>{owner().name}</span></Show>
           <Show when={sigOf(tab) === "blocked" && askOf(tab)} fallback={<Show when={live[id]?.agent}>
             {(a) => (
               <span class="ast" classList={{ [`s-${a().state}`]: true, seen: sigOf(tab) !== a().state }} title={a().msg}>
@@ -586,13 +590,13 @@ export default function Canvas(props: { project: Project }) {
                     role="tab"
                     classList={{ on: pg.id === pageId() }}
                     aria-selected={pg.id === pageId()}
-                    title={`${browserInfo[pg.id]?.url || pg.url}${pageDots() ? ` · ${pageProfile(props.project, tab, pg).name}` : ""}`}
-                    onClick={() => showPage(props.project.id, id, pg.id)}
+                    title={`${browserInfo[pg.id]?.url || pg.url}${pageDots() ? ` · ${pageProfile(owner(), tab, pg).name}` : ""}`}
+                    onClick={() => showPage(owner().id, id, pg.id)}
                     onMouseDown={(e) => e.button === 1 && e.preventDefault()}
                     onAuxClick={(e) => e.button === 1 && closeTabPage(pg.id)}
                   >
                     <Show when={pageDots()}>
-                      <i class="pdot" style={{ "--pc": profileColor(pageProfile(props.project, tab, pg)) }} />
+                      <i class="pdot" style={{ "--pc": profileColor(pageProfile(owner(), tab, pg)) }} />
                     </Show>
                     <TabIcon pageId={pg.id} url={pg.url}>
                       <Show when={(consoleErrors[pg.id]?.length ?? 0) > 0 && app.settings.debugMenu && pg.id !== pageId()}>
@@ -621,14 +625,14 @@ export default function Canvas(props: { project: Project }) {
             {(t) => <span class="dh" aria-hidden="true"><For each={t().focus}>{(k) => <HintCaps id={k} />}</For>focus</span>}
           </Show>
           {/* A Sandboxed Worktree's terminal: its agent runs in the sandbox; a shell's claude would. */}
-          <Show when={tab.kind === "term" && sandboxOf(props.project)}>
+          <Show when={tab.kind === "term" && sandboxOf(owner())}>
             <span
               class="sbx-win"
-              classList={{ on: runsInSandbox(props.project, tab.cmd ?? "") }}
+              classList={{ on: runsInSandbox(owner(), tab.cmd ?? "") }}
               title={
-                runsInSandbox(props.project, tab.cmd ?? "")
-                  ? `Sandboxed: this agent runs in ${sandboxOf(props.project)}, a VM that sees only this worktree`
-                  : `This runs ${isRemote(props.project) ? `on ${props.project.host}` : "here"}; claude typed in it runs in sandbox ${sandboxOf(props.project)}`
+                runsInSandbox(owner(), tab.cmd ?? "")
+                  ? `Sandboxed: this agent runs in ${sandboxOf(owner())}, a VM that sees only this worktree`
+                  : `This runs ${isRemote(owner()) ? `on ${owner().host}` : "here"}; claude typed in it runs in sandbox ${sandboxOf(owner())}`
               }
             >
               <Icon name="shield" size={12} />
@@ -638,7 +642,7 @@ export default function Canvas(props: { project: Project }) {
             class="ctl mn"
             classList={{ hk: hinted("minimise") }}
             title={withKey("Minimise", "minimise")}
-            onClick={() => minimiseTab(props.project.id, id)}
+            onClick={() => minimiseTab(owner().id, id)}
           >
             <span class="g"><Icon name="minus" size={13} /></span>
             <Show when={hinting()}><HintCaps id="minimise" /></Show>
@@ -656,7 +660,7 @@ export default function Canvas(props: { project: Project }) {
             class="ctl"
             classList={{ hk: hinted("close") }}
             title={withKey("Close", "close")}
-            onClick={() => requestClose(props.project.id, id)}
+            onClick={() => requestClose(id)}
           >
             <span class="g"><Icon name="x" size={13} /></span>
             <Show when={hinting()}><HintCaps id="close" /></Show>
@@ -669,10 +673,10 @@ export default function Canvas(props: { project: Project }) {
               <button title="Back" onClick={() => (hist() ? setHist(false) : browserBack(pageId()))}><Icon name="arrow-left" size={14} /></button>
               <button title="Forward" onClick={() => { setHist(false); browserForward(pageId()); }}><Icon name="arrow-right" size={14} /></button>
               <button title="Reload" onClick={() => { setHist(false); browserReload(pageId()); }}><Icon name="rotate-cw" size={14} /></button>
-              <span class="addr" classList={{ tunnelled: isRemote(props.project) && !blank() && (here() || !!fwdOfPage(pageId())) }}>
-                <TunnelChip project={props.project} pageId={pageId()} here={here() && !blank()} openExternal={() => openExternalIn(props.project, url(), here())} />
+              <span class="addr" classList={{ tunnelled: isRemote(owner()) && !blank() && (here() || !!fwdOfPage(pageId())) }}>
+                <TunnelChip project={owner()} pageId={pageId()} here={here() && !blank()} openExternal={() => openExternalIn(owner(), url(), here())} />
                 <AddressField
-                  project={props.project}
+                  project={owner()}
                   pageId={pageId()}
                   url={address()}
                   profileId={historyProfile(profile()).id}
@@ -694,22 +698,22 @@ export default function Canvas(props: { project: Project }) {
               </span>
               <button title={withKey("History", "history")} aria-label="History" aria-pressed={hist()} onClick={toggleHist}><Icon name="history" size={14} /></button>
               <Show when={nativeBrowsers && !blank() && !hist()}>
-                <button title="Select element for the agent" onClick={() => pickElement(props.project, pageId())}>
+                <button title="Select element for the agent" onClick={() => pickElement(owner(), pageId())}>
                   <Icon name="crosshair" size={14} />
                 </button>
-                <button title="Screenshot the page and draw on it, for the agent" onClick={() => screenshotPage(props.project, pageId())}>
+                <button title="Screenshot the page and draw on it, for the agent" onClick={() => screenshotPage(owner(), pageId())}>
                   <Icon name="camera" size={14} />
                 </button>
               </Show>
               <Show when={nativeBrowsers && app.settings.debugMenu && debugSupport().devtools}>
-                <DebugButton projectId={props.project.id} tabId={id} pageId={pageId()} port={debugPortOf(profile())} />
+                <DebugButton projectId={owner().id} tabId={id} pageId={pageId()} port={debugPortOf(profile())} />
               </Show>
               <Show when={nativeBrowsers && profilesSupported()}>
                 <button
                   class="avbtn"
                   aria-haspopup="menu"
                   title={`Profile: ${profile().name}${tab.profileScope === "page" ? " · this page" : ""} · cookies, sign-ins and autofill are this profile's`}
-                  onClick={(e) => toggleProfileMenu(props.project.id, id, e.currentTarget)}
+                  onClick={(e) => toggleProfileMenu(owner().id, id, e.currentTarget)}
                 >
                   <ProfileAvatar profile={profile()} />
                 </button>
@@ -717,7 +721,7 @@ export default function Canvas(props: { project: Project }) {
               <Show when={nativeBrowsers}>
                 <DownloadButton tabId={id} />
               </Show>
-              <button title="Open in system browser" onClick={() => openExternalIn(props.project, url(), here())}><Icon name="external-link" size={14} /></button>
+              <button title="Open in system browser" onClick={() => openExternalIn(owner(), url(), here())}><Icon name="external-link" size={14} /></button>
               <Show when={!bare()}>{loadBar()}</Show>
             </div>
             <Show when={passwordPrompts[pageId()]}>
@@ -736,19 +740,19 @@ export default function Canvas(props: { project: Project }) {
             <Show when={fwdOfPage(pageId())}>{(f) => <TunnelBar fwd={f()} />}</Show>
             <DownloadBar tabId={id} />
             <Show when={!bare()}>
-              <FavBar projectId={props.project.id} favs={props.project.favs} url={url()} onOpen={open} />
+              <FavBar projectId={owner().id} favs={owner().favs} url={url()} onOpen={open} />
             </Show>
             <div class="page" ref={pageEl}>
               <Show when={picture()}>{(src) => <img class="pagepic" classList={{ dim: covering() }} src={src()} alt="" />}</Show>
               <Show when={hist()}>
-                <HistoryView project={props.project} profileId={historyProfile(profile()).id} profileName={historyProfile(profile()).name} onOpen={open} onClose={() => setHist(false)} />
+                <HistoryView project={owner()} profileId={historyProfile(profile()).id} profileName={historyProfile(profile()).name} onOpen={open} onClose={() => setHist(false)} />
               </Show>
               <Show when={blank() && !hist()}>
-                <StartPage favs={props.project.favs} onOpen={open} />
-                <RemoteStart project={props.project} onOpen={open} />
+                <StartPage favs={owner().favs} onOpen={open} />
+                <RemoteStart project={owner()} onOpen={open} />
               </Show>
               <Show when={!hist() && held()}>
-                {(f) => <TunnelHeld project={props.project} fwd={f()} url={url()} onHere={() => navigateBrowser(pageId(), url(), true)} />}
+                {(f) => <TunnelHeld project={owner()} fwd={f()} url={url()} onHere={() => navigateBrowser(pageId(), url(), true)} />}
               </Show>
               {/* Framed mode (Linux with TRICODE_FRAMED_BROWSERS=1): the page is framed here instead. */}
               <Show when={!nativeBrowsers && url() && !held() && !hist() ? `${pageId()}|${browserInfo[pageId()]?.rev ?? 0}|${browserInfo[pageId()]?.src ?? url()}` : false} keyed>
@@ -757,25 +761,25 @@ export default function Canvas(props: { project: Project }) {
             </div>
           </>
         ) : isIssues ? (
-          <IssuesPanel project={repoOf(props.project)} home={props.project} tab={tab} focused={focused()} />
+          <IssuesPanel project={repoOf(owner())} home={owner()} tab={tab} focused={focused()} />
         ) : isEditor ? (
-          <Editor project={props.project} tab={tab} focused={focused()} />
+          <Editor project={owner()} tab={tab} focused={focused()} />
         ) : isGit ? (
-          <GitPanel project={props.project} tab={tab} focused={focused()} />
+          <GitPanel project={owner()} tab={tab} focused={focused()} />
         ) : isAgents ? (
-          <AgentsPanel project={props.project} />
+          <AgentsPanel project={owner()} />
         ) : isDb ? (
-          <DbPanel project={props.project} tab={tab} focused={focused()} />
+          <DbPanel project={owner()} tab={tab} focused={focused()} />
         ) : isDocker ? (
-          <DockerPanel project={props.project} tab={tab} focused={focused()} />
+          <DockerPanel project={owner()} tab={tab} focused={focused()} />
         ) : isMonitor ? (
-          <MonitorPanel project={props.project} tab={tab} focused={focused()} />
+          <MonitorPanel project={owner()} tab={tab} focused={focused()} />
         ) : isNews ? (
-          <NewsPanel project={props.project} tab={tab} focused={focused()} />
+          <NewsPanel project={owner()} tab={tab} focused={focused()} />
         ) : isCalc ? (
-          <CalcPanel project={props.project} tab={tab} focused={focused()} />
+          <CalcPanel project={owner()} tab={tab} focused={focused()} />
         ) : isWorkflow ? (
-          <WorkflowPanel project={props.project} tab={tab} focused={focused()} />
+          <WorkflowPanel project={owner()} tab={tab} focused={focused()} />
         ) : (
           <div class="body" ref={termEl} />
         )}
@@ -796,7 +800,7 @@ export default function Canvas(props: { project: Project }) {
   };
 
   return (
-    <div class="viewport" classList={{ gap0: app.gap === 0 }} ref={viewport}>
+    <div class="viewport" classList={{ gap0: app.gap === 0, shared: isShared(ws()) }} ref={viewport}>
       <div class="world" classList={{ anim: animOn() }}>
         <For each={tiling().tabs.filter((t) => !lifted().has(t.id))}>{(tab) => <Win tab={tab} />}</For>
         <Show when={splitRect()}>
@@ -816,9 +820,12 @@ export default function Canvas(props: { project: Project }) {
           when={visibleTabs(props.project, ws()).length}
           fallback={
             <div class="empty">
-              <b>Workspace {spaceLabel(props.project, ws())} of {props.project.name} is empty</b>
+              <Show when={isShared(ws())} fallback={<b>Workspace {spaceLabel(props.project, ws())} of {props.project.name} is empty</b>}>
+                <b>Shared workspace {spaceLabel(props.project, ws())} is empty</b>
+                <div>What you put here stays when you switch project</div>
+              </Show>
               <div><Caps id="term-like" /> opens a shell here</div>
-              <div><Caps id={`send-${ws() + 1}`} /> sends the focused window here</div>
+              <div><Caps id={`move-${ws() + 1}`} /> from another workspace brings its focused window here</div>
             </div>
           }
         >
@@ -858,8 +865,8 @@ export function swapDir(project: Project, dx: number, dy: number): boolean {
 }
 
 /** Close a tab with a 5s undo toast; its session is only ended when the toast expires. */
-export function requestClose(projectId: string, tabId: string): void {
-  const p = projectById(projectId);
+export function requestClose(tabId: string): void {
+  const p = ownerOf(tabId);
   const index = p ? p.tabs.findIndex((t) => t.id === tabId) : -1;
   if (!p || index < 0) return;
   const tab: Tab = { ...p.tabs[index], pages: p.tabs[index].pages?.map((pg) => ({ ...pg })) };
@@ -870,11 +877,11 @@ export function requestClose(projectId: string, tabId: string): void {
     : tab.kind === "git" ? `${p.name} git`
     : isTerminal(tab) ? live[tabId]?.title
     : undefined;
-  removeTab(projectId, tabId);
+  removeTab(p.id, tabId);
   showToast(
     {
       msg: `Closed ${tabName(tab)}${title ? " · " + title : ""}.`,
-      undo: () => restoreTab(projectId, tab, index),
+      undo: () => restoreTab(p.id, tab, index),
     },
     () => (tab.kind === "browser" ? (closeBrowser(tab), forgetDownloads(tabId)) : isTerminal(tab) ? closeSession(tabId) : tab.kind === "editor" ? dropEditor(tabId) : tab.kind === "db" ? closeDbSession(tabId) : tab.kind === "docker" ? closeDockerWindow(tabId) : undefined),
   );

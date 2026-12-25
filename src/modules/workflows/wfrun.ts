@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
-import { type Project, activePage, addTab, app, focusTab, isLocalHost, live, projectById, repoOf, screenOf, setTabWorkflow, showPage, space, worktreesOf } from "../../shared/state/state";
+import { type Project, activePage, addTab, app, focusTab, isLocalHost, live, projectById, repoOf, shownOn, setTabWorkflow, showPage, space, worktreesOf } from "../../shared/state/state";
 import { type AgentNode, type ShellNode, type Workflow, type WorkflowNode, type WorktreeNode, type YouNode, after, ancestors, agentAsk, fill, firstNode, lastJson, problems, shellCommand, varsIn, worktreeOf } from "./workflow";
 import { type Try, emptyVars, givenText, hintsFor, keptValues, onlyNode, retryBlocked } from "./wfdebug";
 import { onceExited, onceTurnEnds, pasteText, screenTail, sendText } from "../terminal";
@@ -110,7 +110,7 @@ function alertFor(projectId: string, tabId: string, msg: string) {
   const p = projectById(projectId);
   const t = p?.tabs.find((x) => x.id === tabId);
   if (!p || !t) return;
-  const looking = app.activeProject === p.id && !!screenOf(p, t.space) && !t.min && appFocused();
+  const looking = !!shownOn(p, t) && !t.min && appFocused();
   onSignal(p.id, t, "blocked", msg, looking);
 }
 

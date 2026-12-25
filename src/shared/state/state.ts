@@ -99,7 +99,7 @@ export type Page = {
 export type Tab = {
   id: string;
   kind: TabKind;
-  /** Workspace index, 0..SPACES-1. */
+  /** Workspace index: 0..SPACES-1 is one of its project's, SPACES..ALL_SPACES-1 a Shared Workspace. */
   space: number;
   /** Browser tabs only: its pages in tab order, at least one. */
   pages?: Page[];
@@ -341,6 +341,8 @@ export type EnvSsh = { identityFile?: string; port?: string; options?: string[] 
 export type EnvLock = { salt: string; hash: string; minutes: number };
 
 export type Persisted = {
+  /** Workspaces 5 and 6, the same ones in every project. */
+  shared: Shared;
   /** Environments in sidebar order: "local" or an ssh destination. Each project's host is one of them. */
   environments: string[];
   /** Per environment, by host: a display name and a lucide icon. The host stays the key, so a rename never changes where projects run. */
@@ -527,7 +529,25 @@ export type AgentReport = { state: AgentState; msg: string; at: number; seen: bo
 /** `ready`: the program answered the signal probe, so it is an agent and reads what is typed. */
 export type Live = { status: TabStatus; attention: boolean; title: string; agent?: AgentReport; pty?: number; ready?: true };
 
+/** A project's own workspaces, 1 to 4. */
 export const SPACES = 4;
+/** With the Shared Workspaces, 5 and 6, which belong to no project. */
+export const ALL_SPACES = 6;
+export const isShared = (i: number) => i >= SPACES;
+
+/** The Shared Workspaces: what is on them stays on screen whichever project is active. Each window on
+ *  them still belongs to a project (it is in its `tabs`, with `space` 4 or 5), which gives it its folder,
+ *  favourites and profile. */
+export type Shared = {
+  /** Their tiling state: 5, then 6. */
+  spaces: Space[];
+  /** Their windows' ids in tiling order, since they come from several projects' lists. */
+  order: string[];
+  /** The one the main window shows in place of the active project's workspace. */
+  at?: number;
+  /** The one the Second Window shows. */
+  at2?: number;
+};
 /** Steps for Alt+, / Alt+. ; any whole px up to GAP_MAX can be typed in Settings or the status line. */
 export const GAPS = [0, 4, 8, 12, 16, 24, 32];
 export const GAP_MAX = 64;
@@ -535,7 +555,11 @@ export const ACCENTS = ["#7aa2f7", "#f7768e", "#9ece6a", "#bb9af7", "#7dcfff", "
 
 const RECENT_MAX = 12;
 
-export const [app, setApp] = createStore<Persisted>({ environments: ["local"], envStyles: {}, envSsh: {}, envLocks: {}, projects: [], pinned: [], recent: [], agents: defaultAgents(), agentKeys: true, profiles: defaultProfiles(), gap: 12, sidebarCollapsed: false, notify: defaultNotify(), toured: false, welcomed: false, settings: defaultSettings() });
+function newSpace(): Space {
+  return { layout: "master", ratio: 0.55 };
+}
+
+export const [app, setApp] = createStore<Persisted>({ environments: ["local"], envStyles: {}, envSsh: {}, envLocks: {}, projects: [], pinned: [], recent: [], agents: defaultAgents(), agentKeys: true, profiles: defaultProfiles(), gap: 12, sidebarCollapsed: false, notify: defaultNotify(), toured: false, welcomed: false, settings: defaultSettings(), shared: { spaces: [newSpace(), newSpace()], order: [] } });
 export const [live, setLive] = createStore<Record<string, Live>>({});
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -546,8 +570,6 @@ export const isLocalHost = (host: string) => host === "local" || host === "";
 /** Stable name of the persistent remote session behind a tab. */
 export const sessionName = (p: Project, t: Tab) => t.session ?? `tri-${p.id}-${t.id}`;
 
-const newSpace = (): Space => ({ layout: "master", ratio: 0.55 });
-
 /** The project that owns the repo: a Worktree's parent, else the project itself. Appearance,
  *  signal settings and the Dev Directory are the repo's. */
 export const repoOf = (p: Project): Project => (p.parent && projectById(p.parent)) || p;
@@ -557,23 +579,54 @@ export const worktreesOf = (projectId: string) => app.projects.filter((p) => p.p
 export const activeProject = () => app.projects.find((p) => p.id === app.activeProject);
 export const projectById = (id: string) => app.projects.find((p) => p.id === id);
 
+/** What the main window shows of a project. A Shared Workspace is shown over the active one only: any
+ *  other project is still on its own. */
+const mainWs = (p: Project) => (p.id === app.activeProject ? app.shared.at : undefined) ?? p.ws;
+
 /** The workspace the Second Window shows. Never the main window's: a terminal has one size, so a
  *  workspace is on one Screen at a time. Unset, or taken by the main window, it is the next one with
  *  windows on it, else just the next. */
 export function secondWs(p: Project): number {
-  if (p.ws2 !== undefined && p.ws2 !== p.ws) return p.ws2;
+  const main = mainWs(p), at2 = p.id === app.activeProject ? app.shared.at2 : undefined;
+  if (at2 !== undefined && at2 !== main) return at2;
+  if (p.ws2 !== undefined && p.ws2 !== main) return p.ws2;
   const next = Array.from({ length: SPACES - 1 }, (_, d) => (p.ws + d + 1) % SPACES);
   return next.find((i) => p.tabs.some((t) => t.space === i)) ?? next[0];
 }
-/** The workspace of the project a Screen shows, by default the Screen in use. */
-export const wsOf = (p: Project, on: Screen = screen()) => (on === "second" ? secondWs(p) : p.ws);
-/** The Screen that shows the project's workspace `i` (when the project is the active one), if any does. */
-export const screenOf = (p: Project, i: number): Screen | undefined =>
-  p.ws === i ? "main" : secondOpen() && secondWs(p) === i ? "second" : undefined;
+/** The workspace of the project a Screen shows, by default the Screen in use: a Shared one while that is up. */
+export const wsOf = (p: Project, on: Screen = screen()) => (on === "second" ? secondWs(p) : mainWs(p));
+/** The Screen that shows workspace `i`, if any does: the project's (when it is the active one) or a Shared one. */
+export function screenOf(p: Project, i: number): Screen | undefined {
+  if (isShared(i)) return app.shared.at === i ? "main" : secondOpen() && app.shared.at2 === i ? "second" : undefined;
+  return mainWs(p) === i ? "main" : secondOpen() && secondWs(p) === i ? "second" : undefined;
+}
+/** The Screen a window's workspace is on now, whichever project is active. */
+export const shownOn = (p: Project, t: Tab): Screen | undefined =>
+  isShared(t.space) || app.activeProject === p.id ? screenOf(p, t.space) : undefined;
 
-export const space = (p: Project, ws = wsOf(p)) => p.spaces[ws];
-/** Tabs on a workspace of the project (that of the Screen in use), in tiling order. */
-export const visibleTabs = (p: Project, ws = wsOf(p)) => p.tabs.filter((t) => t.space === ws);
+/** The project a window belongs to. On a Shared Workspace that needn't be the active one. */
+export const ownerOf = (tabId: string) => app.projects.find((p) => p.tabs.some((t) => t.id === tabId));
+
+/** Whether a host's windows are kept out of sight on the Shared Workspaces (a locked Environment's:
+ *  its projects have the PIN pad, but these are seen from any project). */
+let hostHidden: (host: string) => boolean = () => false;
+export function hideHosts(fn: (host: string) => boolean) {
+  hostHidden = fn;
+}
+
+const spaceIn = (s: Persisted, p: Project, i: number): Space | undefined => (isShared(i) ? s.shared.spaces[i - SPACES] : p.spaces[i]);
+/** Every tab on a workspace, in tiling order. */
+function tabsIn(s: Persisted, p: Project, i: number): Tab[] {
+  if (!isShared(i)) return p.tabs.filter((t) => t.space === i);
+  const at = (t: Tab) => { const k = s.shared.order.indexOf(t.id); return k < 0 ? Infinity : k; };
+  return s.projects.flatMap((q) => q.tabs.filter((t) => t.space === i)).map((t) => ({ t, k: at(t) })).sort((a, b) => (a.k === b.k ? 0 : a.k - b.k)).map((x) => x.t);
+}
+
+export const space = (p: Project, ws = wsOf(p)) => spaceIn(app, p, ws)!;
+/** Tabs on a workspace of the project (that of the Screen in use), in tiling order. On a Shared
+ *  Workspace they are every project's. */
+export const visibleTabs = (p: Project, ws = wsOf(p)) =>
+  isShared(ws) ? tabsIn(app, p, ws).filter((t) => !hostHidden(ownerOf(t.id)?.host ?? "")) : tabsIn(app, p, ws);
 /** Tabs on the active workspace that are tiled: the visible ones that are not minimised. */
 export const canvasTabs = (p: Project, ws = wsOf(p)) => visibleTabs(p, ws).filter((t) => !t.min);
 export const focusedTab = (p: Project, ws = wsOf(p)) => canvasTabs(p, ws).find((t) => t.id === space(p, ws).focus);
@@ -584,6 +637,50 @@ function edit(projectId: string, fn: (p: Project, s: Persisted) => void) {
     const p = s.projects.find((p) => p.id === projectId);
     if (p) fn(p, s);
   }));
+}
+
+/** Run a mutation against a window and the project it belongs to. That is `projectId`, unless the caller
+ *  only knew the active project and the window is another's, on a Shared Workspace. */
+function editOwner(projectId: string, tabId: string, fn: (p: Project, s: Persisted, t: Tab) => void) {
+  setApp(produce((s) => {
+    const has = (p: Project) => p.tabs.some((t) => t.id === tabId);
+    const p = s.projects.find((p) => p.id === projectId && has(p)) ?? s.projects.find(has);
+    if (p) fn(p, s, p.tabs.find((t) => t.id === tabId)!);
+  }));
+}
+
+/** Show workspace `i` on a Screen: a Shared one over the project's, or the project's own. */
+function setWs(s: Persisted, p: Project, on: Screen, i: number) {
+  const shared = on === "second" ? "at2" : "at", own = on === "second" ? "ws2" : "ws";
+  if (isShared(i)) s.shared[shared] = i;
+  else {
+    delete s.shared[shared];
+    p[own] = i;
+  }
+}
+
+/** A project just made comes up on a workspace of its own, not under a Shared one. */
+function leaveShared(s: Persisted) {
+  delete s.shared[screen() === "second" ? "at2" : "at"];
+}
+
+/** Put a window last in the Shared Workspaces' order, or right after `after`; ids of closed windows go. */
+function orderShared(s: Persisted, id: string, after?: string) {
+  const there = new Set(s.projects.flatMap((p) => p.tabs.filter((t) => isShared(t.space)).map((t) => t.id)));
+  const order = s.shared.order.filter((x) => x !== id && there.has(x));
+  const i = after ? order.indexOf(after) : -1;
+  order.splice(i < 0 ? order.length : i + 1, 0, id);
+  s.shared.order = order;
+}
+
+/** After a window left workspace `i` (or was minimised): `was` is the order it was in there. The
+ *  focus moves to the open window before it. */
+function refocus(s: Persisted, p: Project, i: number, tabId: string, was: string[]) {
+  const sp = spaceIn(s, p, i)!;
+  if (sp.focus !== tabId) return;
+  const open = tabsIn(s, p, i).filter((t) => !t.min && t.id !== tabId);
+  const at = was.indexOf(tabId);
+  sp.focus = (open.filter((t) => was.indexOf(t.id) < at).pop() ?? open[0])?.id;
 }
 
 // ---- Linked Folders (links.ts) ----
@@ -637,6 +734,7 @@ export function addProject(name: string, host: string, path: string): string {
       spaces: Array.from({ length: SPACES }, newSpace), accent, bg: "none", dim: 0, favs: [],
     });
     s.activeProject = id;
+    leaveShared(s);
     if (!s.environments.includes(host)) s.environments.push(host);
     s.recent = [{ host, path }, ...s.recent.filter((r) => r.host !== host || r.path !== path)].slice(0, RECENT_MAX);
   }));
@@ -659,6 +757,7 @@ export function addSampleProject(path: string): string {
   setApp(produce((s) => {
     s.projects.push({ id, name: "tour", host: "local", path, tabs, ws: 0, spaces, accent: "#bb9af7", bg: "none", dim: 0, favs: [], sample: true });
     s.activeProject = id;
+    leaveShared(s);
   }));
   return id;
 }
@@ -680,7 +779,9 @@ export function addWorktree(parentId: string, w: { path: string; branch: string;
       parent: parentId, branch: w.branch, ...(w.issue ? { issue: w.issue } : {}), ...(w.copy ? { copy: w.copy } : {}),
       ...(w.sandbox ? { sandbox: w.sandbox } : {}),
     });
-    if (activate) s.activeProject = id;
+    if (!activate) return;
+    s.activeProject = id;
+    leaveShared(s);
   }));
   return id;
 }
@@ -818,16 +919,42 @@ export function onProjectDropped(fn: (p: Project) => void) {
   dropHooks.push(fn);
 }
 
-/** End a project's windows and drop everything stored for it. */
+/** End a project's windows and drop everything stored for it. Its browser windows on the Shared
+ *  Workspaces stay open: another project takes them over. */
 export function dropProject(p: Project) {
+  for (const t of p.tabs.filter((t) => isShared(t.space))) {
+    const heir = [activeProject(), ...app.projects].find((q) => q && q.id !== p.id && !q.sample && canJoin(p, q, t));
+    if (heir) setApp(produce((s) => join(s, p.id, heir.id, t.id)));
+  }
   for (const fn of dropHooks) fn(p);
   removeProject(p.id);
+}
+
+/** An address only the project's own host answers: a dev server or a file. */
+const LOCAL_URL = /^(file:|(https?:\/\/)?(localhost|127\.|0\.0\.0\.0|\[::1?\]))/i;
+
+/** Whether a window can become another project's. A browser window can; the rest are about their
+ *  project's folder, and a running program is known to agents and the sandbox by its project. */
+const canJoin = (from: Project, to: Project, t: Tab) =>
+  t.kind === "browser" && (from.host === to.host || !t.pages?.some((pg) => LOCAL_URL.test(pg.url)));
+
+/** Hand a window to another project, on the workspace it is on. Its pages keep their profile, or they
+ *  would load again signed out. */
+function join(s: Persisted, fromId: string, toId: string, tabId: string) {
+  const from = s.projects.find((p) => p.id === fromId), to = s.projects.find((p) => p.id === toId);
+  const i = from?.tabs.findIndex((t) => t.id === tabId) ?? -1;
+  if (!from || !to || i < 0) return;
+  const profile = tabProfile(from, from.tabs[i]).id;
+  const [tab] = from.tabs.splice(i, 1);
+  if (projectProfile(to).id === profile) delete tab.profile;
+  else tab.profile = profile;
+  to.tabs.push(tab);
 }
 
 /** Add a window on the active workspace and focus it. `after` inserts it right after that tab. */
 export function addTab(projectId: string, kind: TabKind, opts: { url?: string; path?: string; after?: string; agent?: Agent; by?: "agent"; db?: string; once?: true; space?: number } = {}) {
   const id = newId();
-  edit(projectId, (p) => {
+  edit(projectId, (p, s) => {
     const a = opts.agent;
     // Another workspace than the active one gets the window without being gone to.
     const at = opts.space ?? wsOf(p);
@@ -841,8 +968,9 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
     const i = opts.after ? p.tabs.findIndex((t) => t.id === opts.after) : -1;
     if (i >= 0) p.tabs.splice(i + 1, 0, tab);
     else p.tabs.push(tab);
-    p.spaces[at].focus = id;
-    endMono(p, at);
+    if (isShared(at)) orderShared(s, id, opts.after);
+    spaceIn(s, p, at)!.focus = id;
+    endMono(s, p, at);
   });
   return id;
 }
@@ -859,10 +987,7 @@ export const agentNames = () => app.settings.agentNames ?? AGENT_NAMES;
 /** Name a window; blank goes back to its Command's name. */
 export function setTabLabel(projectId: string, tabId: string, name: string) {
   const v = name.trim().slice(0, WINDOW_NAME_MAX);
-  edit(projectId, (p) => {
-    const t = p.tabs.find((x) => x.id === tabId);
-    if (t) { if (v) t.label = v; else delete t.label; }
-  });
+  editTab(projectId, tabId, (t) => { if (v) t.label = v; else delete t.label; });
 }
 
 /** The name list (undefined: the default) and which Commands take names (undefined: the defaults). */
@@ -878,22 +1003,17 @@ export function setNameCommand(id: string, on: boolean | undefined) {
 }
 
 export function removeTab(projectId: string, tabId: string) {
-  edit(projectId, (p) => {
-    const i = p.tabs.findIndex((t) => t.id === tabId);
-    if (i < 0) return;
-    const [tab] = p.tabs.splice(i, 1);
-    const sp = p.spaces[tab.space];
-    if (sp.mono === tabId) endMono(p, tab.space);
-    if (sp.focus === tabId) {
-      const same = p.tabs.filter((t) => t.space === tab.space && !t.min);
-      const before = same.filter((t) => p.tabs.indexOf(t) < i).pop();
-      sp.focus = (before ?? same[0])?.id;
-    }
+  editOwner(projectId, tabId, (p, s, tab) => {
+    const i = tab.space, was = tabsIn(s, p, i).map((t) => t.id);
+    p.tabs.splice(p.tabs.findIndex((t) => t.id === tabId), 1);
+    if (spaceIn(s, p, i)!.mono === tabId) endMono(s, p, i);
+    refocus(s, p, i, tabId, was);
   });
   setLive(produce((l) => delete l[tabId]));
 }
 
-/** Move a tab to another project's active workspace and focus it there. Its terminal keeps running:
+/** Move a tab to another project's active workspace and focus it there; one on a Shared Workspace stays
+ *  on it, and none is put on one. Its terminal keeps running:
  *  it keeps the session name it started with, so a later launch still attaches to it. */
 export function moveTab(fromId: string, toId: string, tabId: string) {
   if (fromId === toId) return;
@@ -903,54 +1023,50 @@ export function moveTab(fromId: string, toId: string, tabId: string) {
     const i = from?.tabs.findIndex((t) => t.id === tabId) ?? -1;
     if (!from || !to || i < 0) return;
     const name = sessionName(from, from.tabs[i]);
+    const at = from.tabs[i].space, was = tabsIn(s, from, at).map((t) => t.id);
     const [tab] = from.tabs.splice(i, 1);
-    const sp = from.spaces[tab.space];
-    if (sp.mono === tabId) endMono(from, tab.space);
-    if (sp.focus === tabId) {
-      const same = from.tabs.filter((t) => t.space === tab.space && !t.min);
-      const before = same.filter((t) => from.tabs.indexOf(t) < i).pop();
-      sp.focus = (before ?? same[0])?.id;
-    }
     tab.session = name;
-    tab.space = wsOf(to);
+    if (isShared(at)) return void to.tabs.push(tab);
+    if (from.spaces[at].mono === tabId) endMono(s, from, at);
+    refocus(s, from, at, tabId, was);
+    const ws = wsOf(to);
+    tab.space = isShared(ws) ? to.ws : ws;
     delete tab.min;
     delete tab.maxHid;
     to.tabs.push(tab);
     to.spaces[tab.space].focus = tabId;
-    endMono(to, tab.space);
+    endMono(s, to, tab.space);
   }));
 }
 
 /** Re-insert a tab removed with removeTab (undo), at its old index. */
 export function restoreTab(projectId: string, tab: Tab, index: number) {
-  edit(projectId, (p) => {
+  edit(projectId, (p, s) => {
     p.tabs.splice(Math.min(index, p.tabs.length), 0, tab);
-    bringUp(p, tab.space);
-    p.spaces[tab.space].focus = tab.id;
+    // Its place among the Shared Workspaces' windows is still in their order.
+    if (isShared(tab.space) && !s.shared.order.includes(tab.id)) orderShared(s, tab.id);
+    bringUp(s, p, tab.space);
+    spaceIn(s, p, tab.space)!.focus = tab.id;
   });
 }
 
 /** Show workspace `i` if neither Screen does, on the one in use. */
-function bringUp(p: Project, i: number) {
-  if (screenOf(p, i)) return;
-  if (screen() === "second") p.ws2 = i;
-  else p.ws = i;
+function bringUp(s: Persisted, p: Project, i: number) {
+  if (!screenOf(p, i)) setWs(s, p, screen(), i);
 }
 
 /** Focus a tab, switching to its project and workspace if needed. A minimised tab comes back.
- *  One on the other Screen is focused there. */
+ *  One on the other Screen is focused there. One on a Shared Workspace leaves the active project as it is. */
 export function focusTab(projectId: string, tabId: string) {
-  edit(projectId, (p, s) => {
-    const t = p.tabs.find((t) => t.id === tabId);
-    if (!t) return;
+  editOwner(projectId, tabId, (p, s, t) => {
     // A window the maximized one hid: bringing it back ends the maximize, and the others return too.
-    if (t.maxHid) endMono(p, t.space);
+    if (t.maxHid) endMono(s, p, t.space);
     delete t.min;
-    s.activeProject = projectId;
-    bringUp(p, t.space);
-    p.spaces[t.space].focus = tabId;
+    if (!isShared(t.space)) s.activeProject = p.id;
+    bringUp(s, p, t.space);
+    spaceIn(s, p, t.space)!.focus = tabId;
   });
-  const p = projectById(projectId), t = p?.tabs.find((x) => x.id === tabId);
+  const p = ownerOf(tabId), t = p?.tabs.find((x) => x.id === tabId);
   const on = p && t && screenOf(p, t.space);
   if (on) toScreen(on, true);
   if (live[tabId]?.attention) setLive(tabId, "attention", false);
@@ -977,21 +1093,22 @@ export function goSpace(projectId: string, i: number, on: Screen = screen()) {
   const project = projectById(projectId);
   if (!project) return;
   const was = wsOf(project, on), swap = secondOpen() && was !== i && screenOf(project, i) !== undefined;
-  const go = () => edit(projectId, (p) => {
-    if (on === "second") p.ws2 = i;
-    else p.ws = i;
-    if (swap && on === "second") p.ws = was;
-    else if (swap) p.ws2 = was;
-    const sp = p.spaces[i];
-    if (!p.tabs.some((t) => t.space === i && !t.min && t.id === sp.focus)) sp.focus = p.tabs.find((t) => t.space === i && !t.min)?.id;
+  const go = () => edit(projectId, (p, s) => {
+    setWs(s, p, on, i);
+    if (swap) setWs(s, p, on === "second" ? "main" : "second", was);
+    const sp = spaceIn(s, p, i)!, open = tabsIn(s, p, i).filter((t) => !t.min);
+    if (!open.some((t) => t.id === sp.focus)) sp.focus = open[0]?.id;
   });
-  if (swap) lift(project.tabs.filter((t) => t.space === i || t.space === was).map((t) => t.id), go);
+  if (swap) lift([...tabsIn(app, project, i), ...tabsIn(app, project, was)].map((t) => t.id), go);
   else go();
 }
 
 /** Write down the workspace the Second Window shows, so it stays there while windows come and go. */
 export function keepSecondWs(projectId: string) {
-  edit(projectId, (p) => { p.ws2 = secondWs(p); });
+  edit(projectId, (p) => {
+    const i = secondWs(p);
+    if (!isShared(i)) p.ws2 = i;
+  });
 }
 
 /** The Second Window is wanted: it opens again with the app. */
@@ -999,53 +1116,65 @@ export function setSecondWanted(on: boolean) {
   setApp("second", on || undefined);
 }
 
-/** Move a tab to another workspace without following it. */
-export function sendTo(projectId: string, tabId: string, i: number) {
-  lift([tabId], () => edit(projectId, (p) => {
-    const t = p.tabs.find((t) => t.id === tabId);
-    if (!t || t.space === i) return;
-    const fromIndex = t.space, from = p.spaces[fromIndex];
+/** Move a tab to another workspace without following it. From a Shared Workspace to one of 1 to 4, a
+ *  browser window joins the active project and any other goes back to its own (canJoin). Returns the
+ *  project it is in then. */
+export function sendTo(projectId: string, tabId: string, i: number): Project | undefined {
+  lift([tabId], () => editOwner(projectId, tabId, (p, s, t) => {
+    if (t.space === i) return;
+    const from = t.space, was = tabsIn(s, p, from).map((x) => x.id);
+    if (spaceIn(s, p, from)!.mono === tabId) endMono(s, p, from);
     t.space = i;
-    if (from.mono === tabId) endMono(p, fromIndex);
     if (t.maxHid) { delete t.min; delete t.maxHid; }
-    if (from.focus === tabId) from.focus = p.tabs.find((x) => x.space === fromIndex && !x.min)?.id;
-    if (!t.min) p.spaces[i].focus = tabId;
+    refocus(s, p, from, tabId, was);
+    if (isShared(i)) orderShared(s, tabId);
+    const active = s.projects.find((q) => q.id === s.activeProject);
+    const to = isShared(from) && !isShared(i) && active && active.id !== p.id && canJoin(p, active, t) ? active : p;
+    if (to !== p) join(s, p.id, to.id, tabId);
+    if (!t.min) spaceIn(s, to, i)!.focus = tabId;
   }));
+  return ownerOf(tabId);
 }
 
+/** Move a tab to another workspace as sendTo does, and go there with it: it comes up focused, in the
+ *  other OS window when that one shows the workspace. */
+export function takeTo(projectId: string, tabId: string, i: number): Project | undefined {
+  const to = sendTo(projectId, tabId, i);
+  if (!to) return;
+  // A maximized window there would cover the one that came.
+  edit(to.id, (p, s) => endMono(s, p, i));
+  focusTab(to.id, tabId);
+  return to;
+}
+
+/** Swap two windows of one workspace in its tiling order. */
 export function swapTabs(projectId: string, a: string, b: string) {
-  edit(projectId, (p) => {
-    const i = p.tabs.findIndex((t) => t.id === a), j = p.tabs.findIndex((t) => t.id === b);
-    if (i < 0 || j < 0) return;
-    [p.tabs[i], p.tabs[j]] = [p.tabs[j], p.tabs[i]];
-    endMono(p, p.tabs[i].space);
+  editOwner(projectId, a, (p, s, t) => {
+    const swap = (list: string[] | Tab[], i: number, j: number) => {
+      if (i >= 0 && j >= 0) [list[i], list[j]] = [list[j], list[i]];
+    };
+    if (isShared(t.space)) swap(s.shared.order, s.shared.order.indexOf(a), s.shared.order.indexOf(b));
+    else swap(p.tabs, p.tabs.findIndex((x) => x.id === a), p.tabs.findIndex((x) => x.id === b));
+    endMono(s, p, t.space);
   });
 }
 
 /** Make a tab the main window of its workspace (first in tiling order). */
 export function promote(projectId: string, tabId: string) {
-  edit(projectId, (p) => {
-    const i = p.tabs.findIndex((t) => t.id === tabId);
-    if (i < 0) return;
-    const [t] = p.tabs.splice(i, 1);
-    p.tabs.unshift(t);
-    endMono(p, t.space);
+  editOwner(projectId, tabId, (p, s, t) => {
+    if (isShared(t.space)) s.shared.order = [tabId, ...s.shared.order.filter((x) => x !== tabId)];
+    else p.tabs.unshift(...p.tabs.splice(p.tabs.findIndex((x) => x.id === tabId), 1));
+    endMono(s, p, t.space);
   });
 }
 
 /** Take a tab off the canvas, keeping its place in tiling order; focus moves to the open tab before it. */
 export function minimiseTab(projectId: string, tabId: string) {
-  edit(projectId, (p) => {
-    const i = p.tabs.findIndex((t) => t.id === tabId);
-    const t = p.tabs[i];
-    if (!t || t.min) return;
-    const sp = p.spaces[t.space];
-    if (sp.mono === tabId) endMono(p, t.space);
+  editOwner(projectId, tabId, (p, s, t) => {
+    if (t.min) return;
+    if (spaceIn(s, p, t.space)!.mono === tabId) endMono(s, p, t.space);
     t.min = Date.now();
-    if (sp.focus === tabId) {
-      const open = p.tabs.filter((x) => x.space === t.space && !x.min);
-      sp.focus = (open.filter((x) => p.tabs.indexOf(x) < i).pop() ?? open[0])?.id;
-    }
+    refocus(s, p, t.space, tabId, tabsIn(s, p, t.space).map((x) => x.id));
   });
 }
 
@@ -1054,7 +1183,7 @@ export const lastMinimised = (p: Project, ws = wsOf(p)) =>
   visibleTabs(p, ws).filter((t) => t.min).sort((a, b) => b.min! - a.min!)[0];
 
 export function setLayout(projectId: string, layout: Layout, on: Screen = screen()) {
-  edit(projectId, (p) => { const ws = wsOf(p, on); p.spaces[ws].layout = layout; endMono(p, ws); });
+  edit(projectId, (p, s) => { const ws = wsOf(p, on); spaceIn(s, p, ws)!.layout = layout; endMono(s, p, ws); });
 }
 
 /** Longest workspace name kept. */
@@ -1063,29 +1192,32 @@ export const SPACE_NAME_MAX = 24;
 /** Name workspace `i`; blank (or only spaces) clears the name. */
 export function setSpaceName(projectId: string, i: number, name: string) {
   const v = name.trim().slice(0, SPACE_NAME_MAX);
-  edit(projectId, (p) => { if (v) p.spaces[i].name = v; else delete p.spaces[i].name; });
+  edit(projectId, (p, s) => { const sp = spaceIn(s, p, i)!; if (v) sp.name = v; else delete sp.name; });
 }
 
 /** How a workspace is written in messages: `2`, or `2 · web` once named. */
-export const spaceLabel = (p: Project, i: number) => (p.spaces[i]?.name ? `${i + 1} · ${p.spaces[i].name}` : `${i + 1}`);
+export const spaceLabel = (p: Project, i: number) => {
+  const name = spaceIn(app, p, i)?.name;
+  return name ? `${i + 1} · ${name}` : `${i + 1}`;
+};
 
 export function setRatio(projectId: string, ratio: number, on: Screen = screen()) {
-  edit(projectId, (p) => { p.spaces[wsOf(p, on)].ratio = Math.min(0.8, Math.max(0.2, ratio)); });
+  edit(projectId, (p, s) => { spaceIn(s, p, wsOf(p, on))!.ratio = Math.min(0.8, Math.max(0.2, ratio)); });
 }
 
 /** Maximize a window, or restore it. Maximized, it is the only window on its workspace: the others
  *  are minimised (kept in the Tab Strip) and come back when it is restored. */
 export function toggleMono(projectId: string, tabId: string) {
-  edit(projectId, (p) => {
-    const ws = p.tabs.find((t) => t.id === tabId)?.space ?? wsOf(p);
-    const sp = p.spaces[ws];
+  editOwner(projectId, tabId, (p, s, tab) => {
+    const ws = tab.space;
+    const sp = spaceIn(s, p, ws)!;
     const was = sp.mono;
-    endMono(p, ws);
+    endMono(s, p, ws);
     if (was !== tabId) {
       sp.mono = tabId;
       const now = Date.now();
-      for (const t of p.tabs) {
-        if (t.space !== ws || t.id === tabId || t.min) continue;
+      for (const t of tabsIn(s, p, ws)) {
+        if (t.id === tabId || t.min) continue;
         t.min = now;
         t.maxHid = true;
       }
@@ -1095,12 +1227,12 @@ export function toggleMono(projectId: string, tabId: string) {
 }
 
 /** End workspace `i`'s maximized window, if it has one: the windows it minimised come back where they were. */
-function endMono(p: Project, i: number) {
-  const sp = p.spaces[i];
+function endMono(s: Persisted, p: Project, i: number) {
+  const sp = spaceIn(s, p, i);
   if (!sp?.mono) return;
   sp.mono = undefined;
-  for (const t of p.tabs) {
-    if (t.space !== i || !t.maxHid) continue;
+  for (const t of tabsIn(s, p, i)) {
+    if (!t.maxHid) continue;
     delete t.min;
     delete t.maxHid;
   }
@@ -1279,10 +1411,7 @@ function newPages(url: string): Pick<Tab, "pages" | "page"> {
 }
 
 function editTab(projectId: string, tabId: string, fn: (t: Tab) => void) {
-  edit(projectId, (p) => {
-    const t = p.tabs.find((t) => t.id === tabId);
-    if (t) fn(t);
-  });
+  editOwner(projectId, tabId, (_, __, t) => fn(t));
 }
 
 /** A terminal whose agent quit carries on as a plain login shell. */
@@ -1667,6 +1796,23 @@ function migrateTab(t: any): Tab {
   return tab;
 }
 
+/** The Shared Workspaces, whole whatever the file has: their order lists every window on them. */
+function migrateShared(raw: any, projects: Project[]): Shared {
+  const tabs = projects.flatMap((p) => p.tabs.filter((t) => isShared(t.space)));
+  const known: string[] = (Array.isArray(raw?.order) ? raw.order : []).filter((id: string) => tabs.some((t) => t.id === id));
+  const spaces = Array.from({ length: ALL_SPACES - SPACES }, (_, k): Space => {
+    const sp: Space = { ...newSpace(), ...(raw?.spaces?.[k] ?? {}) };
+    const on = tabs.filter((t) => t.space === SPACES + k);
+    if (!on.some((t) => t.id === sp.focus)) sp.focus = on[0]?.id;
+    return sp;
+  });
+  const valid = (i: unknown) => Number.isInteger(i) && (i as number) >= SPACES && (i as number) < ALL_SPACES;
+  return {
+    spaces, order: [...known, ...tabs.map((t) => t.id).filter((id) => !known.includes(id))],
+    ...(valid(raw?.at) ? { at: raw.at } : {}), ...(valid(raw?.at2) ? { at2: raw.at2 } : {}),
+  };
+}
+
 /** Fill in fields added after the first release so older state.json files keep working. */
 export function migrate(raw: any): Persisted {
   const projects: Project[] = (raw.projects ?? []).map((p: any, i: number) => {
@@ -1693,6 +1839,8 @@ export function migrate(raw: any): Persisted {
       ...(typeof p.calc === "string" ? { calc: p.calc } : {}),
     };
   });
+  // One saved by a tri-code with more workspaces than this one: to the first, rather than out of sight.
+  for (const p of projects) for (const t of p.tabs) if (!(t.space >= 0 && t.space < ALL_SPACES)) t.space = 0;
   const resumes = new Set<string>();
   for (const p of projects) dropDuplicateResumes(p.tabs, resumes);
   // A Worktree whose repo project is gone stands on its own.
@@ -1702,6 +1850,7 @@ export function migrate(raw: any): Persisted {
   for (const p of projects) if (!environments.includes(p.host)) environments.push(p.host);
   return {
     environments, envStyles: raw.envStyles ?? {}, envSsh: raw.envSsh ?? {}, envLocks: raw.envLocks ?? {}, projects, recent: raw.recent ?? [],
+    shared: migrateShared(raw.shared, projects),
     pinned: (raw.pinned ?? []).filter((id: string) => projects.some((p) => p.id === id)),
     activeProject: raw.activeProject, ...(raw.second ? { second: true as const } : {}), agents: raw.agents ?? defaultAgents(),
     // A state.json without commands starts with the defaults, which have their keys.

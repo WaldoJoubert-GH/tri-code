@@ -2,6 +2,11 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## Unreleased
+
+- `Alt+Shift+1`–`6` now takes you to the workspace along with the focused window. To send the window and stay where you are, as those keys did before, use `Alt+Ctrl+Shift+1`–`6`. Keys you changed yourself in Settings › Hotkeys are kept.
+- Workspaces 5 and 6 are shared by every project (`Alt+5`, `Alt+6`, or the buttons behind the lock). What is on them stays as it is while you switch project, so a browser there keeps its page. `Alt+Shift+5` and `Alt+Shift+6` move a window there, and its title bar says which project it is from. Sent back to 1–4, a browser window joins the project you are in and any other window goes back to its own. Closing a project closes its terminals there but leaves its browser windows open. If a Command of yours uses one of these keys, change one of the two in Settings › Hotkeys or the Commands window.
+
 ## 0.2.4 — 2026-12-23
 
 - A second window for another monitor: `Alt+Shift+O`, or the monitor button in the toolbar, opens it. It follows the project you are in and shows a different workspace of it, remembered per project. Hotkeys, menus and messages go to the window you are using, and picking the workspace the other one shows swaps the two. Drag a window by its title bar onto the other one to move it there, with its terminal, unsaved text or page as it was (on Wayland, send it with `Alt+Shift+1`–`4`). Closing the second window leaves everything on its workspace, and quitting with it open opens it again at launch.

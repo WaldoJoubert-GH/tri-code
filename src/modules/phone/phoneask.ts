@@ -6,7 +6,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { type Agent, type Project, addTab, isWebApp, projectById, sendTo, tabName } from "../../shared/state/state";
+import { type Agent, type Project, addTab, isWebApp, projectById, ALL_SPACES, sendTo, tabName } from "../../shared/state/state";
 import { normalizeUrl } from "../../shared/urls";
 import { envLocked } from "../environments";
 import { offeredIn } from "../../shared/scope";
@@ -65,7 +65,7 @@ async function answer(q: Ask): Promise<unknown> {
       if (!a) throw new Error("That command isn't offered in this project any more");
       const id = isWebApp(a) ? addTab(p.id, "browser", { agent: a, url: normalizeUrl(a.url ?? "") }) : addTab(p.id, "term", a.id ? { agent: a } : {});
       const ws = Math.round(q.ws) - 1;
-      if (ws >= 0 && ws < p.spaces.length) sendTo(p.id, id, ws);
+      if (ws >= 0 && ws < ALL_SPACES) sendTo(p.id, id, ws);
       flash(`${p.name}: your phone opened ${a.name || "a shell"}`);
       return { tab: id };
     }

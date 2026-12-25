@@ -4,6 +4,7 @@ import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import {
   Project, app, dropProject, envHeadersHidden, envIcon, envName, isLocalHost, isPinned, moveProject, projectById, removeEnvironment, renameProject, setApp, setEnvStyle,
   setSidebarCollapsed, togglePin, worktreesOf,
+  isShared,
 } from "../shared/state/state";
 import { setBrowsersCovered } from "../modules/browser";
 import { appearanceOpen, closeAppearance, openAppearance } from "../modules/appearance";
@@ -300,7 +301,7 @@ export default function Sidebar() {
   const remove = async (p: Project) => {
     const wts = worktreesOf(p.id);
     const tabs = [p, ...wts].reduce((n, x) => n + x.tabs.length, 0);
-    if (!await ask(`Remove "${p.name}"${wts.length ? ` and its ${wts.length} worktree(s)` : ""} and end its ${tabs} tab(s)? Worktree folders stay on disk.`)) return;
+    if (!await ask(`Remove "${p.name}"${wts.length ? ` and its ${wts.length} worktree(s)` : ""} and end its ${tabs} tab(s)? Worktree folders stay on disk.${[p, ...wts].some((x) => x.tabs.some((t) => isShared(t.space) && t.kind === "browser")) ? " Its browser windows on workspaces 5 and 6 stay open if another project can take them." : ""}`)) return;
     wts.forEach(dropProject);
     dropProject(p);
   };

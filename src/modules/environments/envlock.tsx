@@ -8,7 +8,7 @@ import { onWindows } from "../../shared/screens";
 import { invoke } from "@tauri-apps/api/core";
 import { For, createSignal, onCleanup } from "solid-js";
 import { createStore } from "solid-js/store";
-import { app, envName } from "../../shared/state/state";
+import { app, envName, hideHosts } from "../../shared/state/state";
 import { clock } from "../../shared/ui/ui";
 import { Icon } from "../../shared/ui/lucide";
 
@@ -17,6 +17,9 @@ const [unlocked, setUnlocked] = createStore<Record<string, number>>({});
 
 /** Reactive: true while `host` has a PIN and no live unlock. */
 export const envLocked = (host: string) => !!app.envLocks[host] && !((unlocked[host] ?? 0) > clock());
+
+// Its windows on the Shared Workspaces, which every project shows, are out of sight too.
+hideHosts(envLocked);
 
 /** Push every environment's ssh options and locks to Rust. Call once after loadState. */
 export async function syncEnvs() {

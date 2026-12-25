@@ -4,7 +4,7 @@
 // the terminal.
 
 import { listen } from "@tauri-apps/api/event";
-import { Project, Tab, activePage, activeProject, addTab, app, canvasTabs, focusedTab, screenOf, setRatio, space } from "../shared/state/state";
+import { Project, Tab, activePage, activeProject, addTab, app, canvasTabs, focusedTab, ownerOf, setRatio, shownOn, space } from "../shared/state/state";
 import { activeElement, documentOf, isField, onWindows, toScreen, windowOf } from "../shared/screens";
 import { secondSupported, toggleSecond } from "./second/SecondWindow";
 import { focusDir, requestClose, swapDir } from "./Canvas";
@@ -35,7 +35,8 @@ import { agentForKey, launchAgent, newShell, openAgentsPanel, recording } from "
 import { closeIconPicker, iconPickerOpen } from "../shared/ui/lucide";
 import { closePalette, paletteOpen, togglePalette } from "./Palette";
 import { closeThemeDialog, closeThemeSwitch, themeDialogOpen, themeSwitchOpen, toggleThemeSwitch } from "./settings/ThemeSettings";
-import { cycleLayout, makeMain, maximize, minimise, restoreLast, sendWindow, stepGap, stepProject, stepWorkspace, workspace } from "./commands";
+import { cycleLayout, makeMain, maximize, minimise, restoreLast, stepGap, stepProject, stepWorkspace, workspace } from "./commands";
+import { sendWindow } from "./send";
 import { nextSignal, closeSignals, signalsOpen } from "../modules/signals";
 import { closeFeedback, feedbackOpen } from "./Feedback";
 import { closeUsagePop, usagePopOpen } from "../modules/usage";
@@ -100,9 +101,9 @@ function run(id: string, p: Project, f: Tab | undefined): boolean {
     workspace(p, Number(arg) - 1);
     return true;
   }
-  if (verb === "send") {
-    if (!f) flash("no window to send");
-    else sendWindow(p, f, Number(arg) - 1);
+  if (verb === "send" || verb === "move") {
+    if (!f) flash(`no window to ${verb}`);
+    else sendWindow(p, f, Number(arg) - 1, verb === "move");
     return true;
   }
 
@@ -149,7 +150,7 @@ function run(id: string, p: Project, f: Tab | undefined): boolean {
       return true;
     case "close":
       if (!f) return false;
-      requestClose(p.id, f.id);
+      requestClose(f.id);
       return true;
     case "maximize":
       if (!f) return false;
@@ -360,7 +361,7 @@ type PageKey = PageChord & { label: string; repeat: boolean };
 function onPageKey(k: PageKey) {
   const page = pageOfLabel(k.label);
   // Pressed in a page of the Second Window (or the main one), it acts there.
-  const home = page && activeProject()?.tabs.includes(page.tab) && screenOf(activeProject()!, page.tab.space);
+  const owner = page && ownerOf(page.tab.id), home = owner && shownOn(owner, page.tab);
   if (home) toScreen(home);
   const init = { code: k.code, ctrlKey: k.ctrl, altKey: k.alt, shiftKey: k.shift, metaKey: k.meta, repeat: k.repeat, bubbles: true, cancelable: true };
   const e = new KeyboardEvent("keydown", init);
