@@ -5,7 +5,7 @@
 // was already open.
 
 import { For, Show, createMemo } from "solid-js";
-import { Project, Tab, TabKind, activePage, activeProject, addTab, agentOf, focusTab, lastMinimised, live, projectById, space, tabName, tabProfile, visibleTabs, wsOf } from "../shared/state/state";
+import { Project, Tab, TabKind, activePage, activeProject, addTab, agentOf, focusTab, lastMinimised, live, ownerOf, projectById, space, tabName, tabProfile, visibleTabs, wsOf } from "../shared/state/state";
 import { documentOf, useScreen } from "../shared/screens";
 import { profileColor, profilesInUse, nativeBrowsers } from "../modules/browser";
 import { openEditor } from "../modules/editor";
@@ -148,7 +148,8 @@ const NO_CONTROL = [
   { label: "workspace", ids: ["workspace-prev", "workspace-next"] },
   { label: "gap", ids: ["gap-less", "gap-more"] },
   { label: "swap", ids: ["swap-left", "swap-down", "swap-up", "swap-right"] },
-  { label: "send", ids: ["send-1", "send-2", "send-3", "send-4"] },
+  { label: "move", ids: ["move-1", "move-2", "move-3", "move-4", "move-5", "move-6"] },
+  { label: "send", ids: ["send-1", "send-2", "send-3", "send-4", "send-5", "send-6"] },
   { label: "split", ids: ["split-left", "split-right"] },
 ];
 
@@ -184,13 +185,13 @@ export function TabStrip(props: { project: Project }) {
             onAuxClick={(e) => {
               if (e.button !== 1) return;
               e.preventDefault();
-              requestClose(props.project.id, t.id);
+              requestClose(t.id);
             }}
           >
             <HoldFace id="restore-last" when={lastMinimised(props.project, ws())?.id === t.id}><Glyph tab={t} /></HoldFace>
             {label(t)}
             <Show when={t.kind === "browser" && nativeBrowsers && profilesInUse()}>
-              <span class="tab-pf" style={{ background: profileColor(tabProfile(props.project, t)) }} title={tabProfile(props.project, t).name} />
+              <span class="tab-pf" style={{ background: profileColor(tabProfile(ownerOf(t.id) ?? props.project, t)) }} title={tabProfile(ownerOf(t.id) ?? props.project, t).name} />
             </Show>
             <Show when={sigOf(t)}>{(s) => <span class={`sg s-${s()}`} aria-hidden="true" />}</Show>
           </button>

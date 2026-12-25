@@ -1,11 +1,12 @@
 // The toolbar's workspace buttons. Clicking another workspace goes there; clicking the one you
 // are on opens a field to name it (design/workspace-rename.html, variant A: `1 api`). The name
 // stays on the project's workspace until it is cleared: an empty field, the field's ×, or the
-// right-click menu.
+// right-click menu. 1 to 4 are the project's; 5 and 6, behind a lock, are the Shared Workspaces, the
+// same in every project (design/shared-workspaces-prototype.html, variant A).
 
 import { For, Show, createSignal } from "solid-js";
 import {
-  SPACES, SPACE_NAME_MAX, focusedTab, goSpace, screenOf, setSpaceName, spaceLabel, tabName, wsOf, type Project,
+  ALL_SPACES, SPACES, SPACE_NAME_MAX, focusedTab, goSpace, isShared, screenOf, setSpaceName, space, spaceLabel, tabName, visibleTabs, wsOf, type Project,
 } from "../shared/state/state";
 import { useScreen } from "../shared/screens";
 import { SIG_TEXT, sigOf, topSig } from "../modules/signals";
@@ -13,7 +14,8 @@ import { keyOf } from "../shared/keys/keymap";
 import { HoldFace } from "../shared/keys/Keys";
 import { flash } from "../shared/ui/ui";
 import { openCtxMenu } from "../shared/ui/ctxmenu";
-import { sendWindow } from "./commands";
+import { Icon } from "../shared/ui/lucide";
+import { sendWindow } from "./send";
 
 export function Spaces(props: { project: Project }) {
   const p = () => props.project;
@@ -32,7 +34,7 @@ export function Spaces(props: { project: Project }) {
   const commit = (i: number, value: string) => {
     if (editing() !== i) return;
     setEditing(null);
-    const was = p().spaces[i].name ?? "";
+    const was = space(p(), i).name ?? "";
     const v = value.trim();
     if (v === was) return;
     setSpaceName(p().id, i, v);
@@ -40,36 +42,40 @@ export function Spaces(props: { project: Project }) {
   };
 
   const menu = (e: MouseEvent, i: number) => {
-    const named = !!p().spaces[i].name;
+    const named = !!space(p(), i).name;
     const f = focusedTab(p(), ws());
     openCtxMenu(e, [
       { label: `Go to workspace ${i + 1}`, kbd: keyOf(`ws-${i + 1}`), disabled: i === ws(), run: () => go(i) },
       { label: named ? "Rename…" : "Name…", run: () => { if (i !== ws()) go(i); setEditing(i); } },
       ...(named ? [{ label: "Clear name", run: () => { setSpaceName(p().id, i, ""); flash(`workspace ${i + 1} name cleared`); } }] : []),
       "sep",
+      { label: f ? `Move ${tabName(f)} here and go with it` : "Move focused window here and go with it", kbd: keyOf(`move-${i + 1}`), disabled: !f || f.space === i, run: () => f && sendWindow(p(), f, i, true) },
       { label: f ? `Send ${tabName(f)} here` : "Send focused window here", kbd: keyOf(`send-${i + 1}`), disabled: !f || f.space === i, run: () => f && sendWindow(p(), f, i) },
     ]);
   };
 
   return (
     <div class="spaces" id="spaces" role="group" aria-label="Workspaces">
-      <For each={Array.from({ length: SPACES }, (_, i) => i)}>
+      <For each={Array.from({ length: ALL_SPACES }, (_, i) => i)}>
         {(i) => {
-          const inWs = () => p().tabs.filter((t) => t.space === i);
+          const inWs = () => visibleTabs(p(), i);
           const sig = () => (screenOf(p(), i) ? null : topSig(inWs(), true));
-          const name = () => p().spaces[i].name;
+          const name = () => space(p(), i).name;
           const here = () => ws() === i;
           const title = () =>
-            `${name() ? `${name()} · workspace ${i + 1}` : `Workspace ${i + 1}`}` +
+            `${name() ? `${name()} · ${isShared(i) ? "shared " : ""}workspace ${i + 1}` : `${isShared(i) ? "Shared workspace" : "Workspace"} ${i + 1}`}` +
             `${inWs().length ? ": " + inWs().map((t) => tabName(t) + (sigOf(t) ? ` (${SIG_TEXT[sigOf(t)!]})` : "")).join(", ") : " (empty)"}` +
             `${elsewhere(i) ? " · on the other window, click to swap" : ""} · ${keyOf(`ws-${i + 1}`)}${here() ? ` · click to ${name() ? "rename" : "name"}` : ""}`;
-          return (
+          return (<>
+            <Show when={i === SPACES}>
+              <span class="shared-mark" title="5 and 6 are shared: what is on them stays when you switch project"><Icon name="lock" size={11} /></span>
+            </Show>
             <Show
               when={editing() === i}
               fallback={
                 <button
                   data-ws={i}
-                  classList={{ used: inWs().length > 0, named: !!name(), elsewhere: elsewhere(i), att: !!sig(), [`s-${sig()}`]: !!sig() }}
+                  classList={{ shared: isShared(i), used: inWs().length > 0, named: !!name(), elsewhere: elsewhere(i), att: !!sig(), [`s-${sig()}`]: !!sig() }}
                   aria-current={here()}
                   title={title()}
                   onClick={() => (here() ? setEditing(i) : go(i))}
@@ -80,7 +86,7 @@ export function Spaces(props: { project: Project }) {
                 </button>
               }
             >
-              <span class="space-edit" data-ws={i}>
+              <span class="space-edit" classList={{ shared: isShared(i) }} data-ws={i}>
                 <span class="n">{i + 1}</span>
                 <input
                   ref={(el) => requestAnimationFrame(() => { el.focus(); el.select(); })}
@@ -116,7 +122,7 @@ export function Spaces(props: { project: Project }) {
                 </button>
               </span>
             </Show>
-          );
+          </>);
         }}
       </For>
     </div>

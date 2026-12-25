@@ -115,7 +115,7 @@ export const TOOLS: AgentTool[] = [
     run: async ({ p, args }) => {
       const q = str(args.query).trim().toLowerCase();
       const risky = toolOn(app.settings.agentTools, RISKY);
-      const lines = commands(p)
+      const lines = commands(p, true)
         .filter((c) => !q || `${c.title} ${c.group} ${c.hint ?? ""}`.toLowerCase().includes(q))
         .map((c) => {
           const extra = [c.hint, c.choices ? `choices: ${c.choices().map((x) => x.id).join(", ")}` : "", RISKY_COMMANDS.has(c.id) && !risky ? "off for agents" : ""];
@@ -130,7 +130,7 @@ export const TOOLS: AgentTool[] = [
     inputSchema: obj({ id: text("The command's id from list_commands, or its exact title."), choice: text("For a command with choices: the choice's id or title.") }, ["id"]),
     run: async ({ p, args }) => {
       const want = str(args.id).trim();
-      const all = commands(p);
+      const all = commands(p, true);
       const c = all.find((x) => x.id === want) ?? all.find((x) => x.title.toLowerCase() === want.toLowerCase())
         ?? refuse(`no command "${want}" here now: list_commands lists what applies`);
       if (RISKY_COMMANDS.has(c.id) && !toolOn(app.settings.agentTools, RISKY)) {

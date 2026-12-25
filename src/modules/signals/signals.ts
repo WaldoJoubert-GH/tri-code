@@ -10,7 +10,7 @@ import { isPermissionGranted, onAction, requestPermission, sendNotification } fr
 import { createSignal } from "solid-js";
 import { produce } from "solid-js/store";
 import {
-  AgentState, AlertMode, Project, SoundEvent, Tab, agentOf, app, defaultNotify, focusTab, live, newId, onProjectDropped, projectById, repoOf, screenOf, setApp, setNotify, space, tabName,
+  AgentState, AlertMode, Project, SoundEvent, Tab, agentOf, app, defaultNotify, focusTab, live, newId, onProjectDropped, projectById, repoOf, shownOn, setApp, setNotify, space, tabName,
 } from "../../shared/state/state";
 import { flash } from "../../shared/ui/ui";
 import { keyOf } from "../../shared/keys/keymap";
@@ -292,9 +292,8 @@ const since = (t: Tab) => askOf(t)?.at ?? live[t.id]?.agent?.at ?? 0;
 
 /** Alt+U: the next agent that needs you, across projects: waiting for input first, then errors, then finished work. */
 export function nextSignal() {
-  const active = app.projects.find((p) => p.id === app.activeProject);
   const all = app.projects.flatMap((p) => p.tabs.map((t) => ({ p, t, s: sigOf(t) })))
-    .filter((x) => x.s && x.s !== "working" && !(x.p === active && screenOf(x.p, x.t.space) && space(x.p, x.t.space).focus === x.t.id))
+    .filter((x) => x.s && x.s !== "working" && !(shownOn(x.p, x.t) && space(x.p, x.t.space).focus === x.t.id))
     .sort((a, b) => SIG_RANK[b.s!] - SIG_RANK[a.s!] || since(a.t) - since(b.t));
   const hit = all[0];
   if (!hit) return flash("no agent needs you");

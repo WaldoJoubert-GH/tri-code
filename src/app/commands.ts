@@ -3,14 +3,15 @@
 // hotkeys.ts run the same code and flash the same message.
 
 import {
-  GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, spaceLabel, isRemote, live,
-  lastMinimised, minimiseTab, promote, sendTo, setApp, setGap, setLayout, setMedia, setSettings, space, tabIcon, tabName, toggleMono, togglePin, wsOf,
+  ALL_SPACES, GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, spaceLabel, isRemote, live,
+  lastMinimised, minimiseTab, promote, setApp, setGap, setLayout, setMedia, setSettings, space, tabIcon, tabName, toggleMono, togglePin, visibleTabs, wsOf,
 } from "../shared/state/state";
 import { secondOpen } from "../shared/screens";
 import { secondSupported, toggleSecond } from "./second/SecondWindow";
 import { ICON_THEMES, type IconTheme, setPreviewTheme } from "../shared/ui/fileicons";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { requestClose } from "./Canvas";
+import { sendWindow } from "./send";
 import { isMac } from "../shared/keys/modkey";
 import { openAppearance, toggleAppearance } from "../modules/appearance";
 import { nextSignal, toggleDnd, toggleSignals } from "../modules/signals";
@@ -127,26 +128,22 @@ export function workspace(p: Project, i: number) {
 
 /** The workspace before or after this one, round from the last to the first. */
 export function stepWorkspace(p: Project, dir: 1 | -1) {
-  workspace(p, (wsOf(p) + dir + SPACES) % SPACES);
-}
-
-export function sendWindow(p: Project, f: Tab, i: number) {
-  if (f.space === i) return flash(`already on workspace ${spaceLabel(p, i)}`);
-  sendTo(p.id, f.id, i);
-  flash(`${tabName(f)} → workspace ${spaceLabel(p, i)}`);
+  workspace(p, (wsOf(p) + dir + ALL_SPACES) % ALL_SPACES);
 }
 
 /** What a window is called in the palette: a file window by its file. */
 export const windowTitle = (t: Tab) => (t.kind === "editor" ? (t.path ?? "").split("/").pop() || "editor" : tabName(t));
 
 /** Every command that makes sense right now, in the order the empty palette lists them. An agent's
- *  run_command asks for its own project's, which needn't be the one on screen. */
-export function commands(p: Project | undefined = activeProject()): Command[] {
+ *  run_command asks for its own project's, which needn't be the one on screen; `own` leaves out
+ *  another project's window that has the focus on a Shared Workspace. */
+export function commands(p: Project | undefined = activeProject(), own = false): Command[] {
   const out: Command[] = [];
   const add = (c: Command) => out.push(c);
 
   if (p) {
-    const f = focusedTab(p);
+    const mine = (t: Tab | undefined) => (own && t && !p.tabs.includes(t) ? undefined : t);
+    const f = mine(focusedTab(p));
     for (const a of offeredIn(p)) {
       const lines = a.command.trim().split("\n");
       add({
@@ -173,7 +170,7 @@ export function commands(p: Project | undefined = activeProject()): Command[] {
     add({ id: "agents", group: "New", title: "Commands", hint: "edit the + menu", icon: "settings-2", keys: capsOf("agents"), run: () => void openAgentsPanel(p) });
 
     if (f) {
-      add({ id: "close", group: "Window", title: `Close ${windowTitle(f)}`, icon: "x", keys: capsOf("close"), run: () => requestClose(p.id, f.id) });
+      add({ id: "close", group: "Window", title: `Close ${windowTitle(f)}`, icon: "x", keys: capsOf("close"), run: () => requestClose(f.id) });
       add({
         id: "maximize", group: "Window", title: space(p).mono === f.id ? `Restore ${windowTitle(f)}` : `Maximize ${windowTitle(f)}`,
         icon: space(p).mono === f.id ? "minimize-2" : "maximize-2", keys: capsOf("maximize"), run: () => maximize(p, f),
@@ -182,13 +179,14 @@ export function commands(p: Project | undefined = activeProject()): Command[] {
       if (space(p).layout === "master") {
         add({ id: "main", group: "Window", title: `Make ${windowTitle(f)} main`, icon: "panel-left", keys: capsOf("main"), run: () => makeMain(p, f) });
       }
-      for (let i = 0; i < SPACES; i++) {
+      for (let i = 0; i < ALL_SPACES; i++) {
         if (i === f.space) continue;
+        add({ id: `move:${i}`, group: "Window", title: `Move to workspace ${spaceLabel(p, i)} with ${windowTitle(f)}`, icon: "arrow-right", keys: capsOf(`move-${i + 1}`), run: () => sendWindow(p, f, i, true) });
         add({ id: `send:${i}`, group: "Window", title: `Send ${windowTitle(f)} to workspace ${spaceLabel(p, i)}`, icon: "arrow-right-to-line", keys: capsOf(`send-${i + 1}`), run: () => sendWindow(p, f, i) });
       }
     }
 
-    const lm = lastMinimised(p);
+    const lm = mine(lastMinimised(p));
     if (lm) add({ id: "restore-last", group: "Window", title: `Restore ${windowTitle(lm)}`, hint: "last minimised", icon: "undo-2", keys: capsOf("restore-last"), run: () => restoreLast(p) });
 
     for (const l of ["master", "grid", "mono"] as const) {
@@ -199,9 +197,9 @@ export function commands(p: Project | undefined = activeProject()): Command[] {
     }
     add({ id: "gap-less", group: "Layout", title: "Less gap", hint: `${app.gap}px now`, icon: "fold-horizontal", keys: capsOf("gap-less"), run: () => stepGap(-1) });
     add({ id: "gap-more", group: "Layout", title: "More gap", hint: `${app.gap}px now`, icon: "unfold-horizontal", keys: capsOf("gap-more"), run: () => stepGap(1) });
-    for (let i = 0; i < SPACES; i++) {
+    for (let i = 0; i < ALL_SPACES; i++) {
       if (i === wsOf(p)) continue;
-      const n = p.tabs.filter((t) => t.space === i).length;
+      const n = visibleTabs(p, i).length;
       add({ id: `ws:${i}`, group: "Layout", title: `Workspace ${spaceLabel(p, i)}`, hint: n ? `${n} window${n > 1 ? "s" : ""}` : "empty", icon: "square-stack", keys: capsOf(`ws-${i + 1}`), run: () => workspace(p, i) });
     }
     add({ id: "workspace-prev", group: "Layout", title: "Previous workspace", icon: "chevron-left", keys: capsOf("workspace-prev"), run: () => stepWorkspace(p, -1) });
@@ -278,7 +276,8 @@ export function commands(p: Project | undefined = activeProject()): Command[] {
   add({ id: "about", group: "App", title: "About tri-code", hint: "version, changelog", icon: "info", run: () => setAboutOpen(true) });
 
   if (p) {
-    for (const t of p.tabs) {
+    const shared = own ? [] : [SPACES, SPACES + 1].flatMap((i) => visibleTabs(p, i)).filter((t) => !p.tabs.includes(t));
+    for (const t of [...p.tabs, ...shared]) {
       if (t.id === space(p).focus && t.space === wsOf(p)) continue;
       const detail = t.kind === "editor" ? t.path : t.kind === "browser" ? activePage(t)?.url : live[t.id]?.title;
       add({

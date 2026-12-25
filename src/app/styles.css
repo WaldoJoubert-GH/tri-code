@@ -402,6 +402,9 @@ svg.lucide.fill { fill: currentColor; }
 }
 .space-edit .clr:hover { background: color-mix(in srgb, var(--bad) 18%, var(--bg-solid)); color: var(--bad); }
 .space-edit .clr:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 5 and 6, the Shared Workspaces: grey rather than the project's accent, since they aren't its */
+.shared-mark { display: grid; place-items: center; width: 14px; margin-left: 5px; color: var(--muted); }
+.spaces .shared, .viewport.shared { --accent: color-mix(in srgb, var(--text) 75%, var(--bg-solid)); }
 .spaces button:hover { background: var(--hover); color: var(--text); }
 .spaces button.used { color: var(--text); }
 .spaces button[aria-current="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--raised)); border-color: var(--accent); color: var(--text); }

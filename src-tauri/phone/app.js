@@ -288,9 +288,11 @@ function spaceOf(p) {
   if (pickedSpace[p.id]) return pickedSpace[p.id];
   const has = (n) => p.windows.some((w) => w.ws === n);
   if (has(p.ws)) return p.ws;
-  for (let n = 1; n <= SPACES; n++) if (has(n)) return n;
-  return p.ws;
+  return spacesOf(p).find(has) ?? p.ws;
 }
+
+/** A project's four workspaces, then 5 and 6 (shared by every project on the desktop) while it has a window there. */
+const spacesOf = (p) => [1, 2, 3, 4, 5, 6].filter((n) => n <= SPACES || p.windows.some((w) => w.ws === n));
 
 // ---------- navigation ----------
 
@@ -470,7 +472,7 @@ function renderProject() {
   // The toolbar's workspace buttons (styles.css .spaces): used ones underlined, a dot for a signal.
   const cur = spaceOf(p);
   const spaces = [];
-  for (let n = 1; n <= SPACES; n++) {
+  for (const n of spacesOf(p)) {
     const wins = p.windows.filter((w) => w.ws === n);
     const top = topSig(wins);
     spaces.push(`<button class="${n === cur ? "on" : ""}${wins.length ? " used" : ""}" data-ws="${n}" aria-label="Workspace ${n}">

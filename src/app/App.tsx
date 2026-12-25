@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
+import { type JSX, For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import {
   activeProject, app, isRemote, isTerminal, loadState,
   persistChanges, repoOf, sessionName, wsOf,
+  type Project, isShared,
 } from "../shared/state/state";
 import { applySignalColors, nextSignal, sigOf, SignalsPopover, signalsOpen, toggleSignals } from "../modules/signals";
 import { FeedbackPopover, feedbackOpen, toggleFeedback } from "./Feedback";
@@ -230,9 +231,7 @@ export default function App() {
       <Backdrop project={repo()} />
       <SecondBar />
       <div class="stage">
-        <Show when={activeProject()} keyed>
-          {(p) => <Show when={!envLocked(p.host)} fallback={<div class="empty">Unlock {p.host} in the main window</div>}><Canvas project={p} /></Show>}
-        </Show>
+        <Stage locked={(host) => <div class="empty">Unlock {host} in the main window</div>} />
         <Toast />
       </div>
     </div>
@@ -246,9 +245,7 @@ export default function App() {
       <Sidebar />
       <Toolbar />
       <div class="stage">
-        <Show when={activeProject()} keyed fallback={<div class="empty">{withKey("Open a project", "open-project")} to get started.</div>}>
-          {(p) => <Show when={!envLocked(p.host)} fallback={<PinPad host={p.host} />}><Canvas project={p} /></Show>}
-        </Show>
+        <Stage locked={(host) => <PinPad host={host} />} fallback={<div class="empty">{withKey("Open a project", "open-project")} to get started.</div>} />
         <SetupBanner />
         <Toast />
       </div>
@@ -283,6 +280,22 @@ export default function App() {
         <Welcome />
       </div>
     </div>
+  );
+}
+
+/** The active project's canvas on this Screen. Another project gets a canvas of its own, except on a
+ *  Shared Workspace: there the canvas and its windows stay as they are. */
+function Stage(props: { locked: (host: string) => JSX.Element; fallback?: JSX.Element }) {
+  const mine = useScreen();
+  /** Kept once the last project has closed, for the windows that still let go of it. */
+  const project = createMemo<Project | undefined>((was) => activeProject() ?? was);
+  const host = createMemo(() => { const p = activeProject(); return p && envLocked(p.host) ? p.host : ""; });
+  const canvas = createMemo(() => { const p = activeProject(); return p && !host() ? (isShared(wsOf(p, mine)) ? "shared" : p.id) : ""; });
+  return (
+    <Show when={activeProject()} fallback={props.fallback}>
+      <Show when={host()} keyed>{(h) => props.locked(h)}</Show>
+      <Show when={canvas()} keyed>{(_) => <Canvas project={project()!} />}</Show>
+    </Show>
   );
 }
 

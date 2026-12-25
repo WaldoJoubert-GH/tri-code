@@ -11,7 +11,7 @@ import { batch, createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import {
   type Agent, DEFAULT_PROFILE, activePage, addPage, addTab, app, focusTab, isRemote, isWebApp, live, onProjectDropped, Page, pageProfile, Profile, Project,
-  profileById, projectById, setFavIcon, setPageUrl, space, Tab, tabIcon, tabName, visibleTabs,
+  profileById, projectById, setFavIcon, setPageUrl, space, Tab, tabIcon, tabName, isShared, wsOf,
 } from "../../shared/state/state";
 import { type Screen, documentOf, screen, secondOpen } from "../../shared/screens";
 import { looksLikeUrl, agentTarget, agentWindows, rememberAgent, setupStatus } from "../agents";
@@ -873,7 +873,10 @@ export function setBrowsersOverlaid(on: boolean): void {
 export function openUrlInProject(projectId: string, url: string, fromTabId?: string): void {
   const project = projectById(projectId);
   if (!project) return;
-  const browsers = visibleTabs(project).filter((t) => t.kind === "browser");
+  // From a window on a Shared Workspace it opens there, whichever project is active.
+  const from = project.tabs.find((t) => t.id === fromTabId);
+  const at = from && isShared(from.space) ? from.space : wsOf(project);
+  const browsers = project.tabs.filter((t) => t.kind === "browser" && t.space === at);
   const target = browsers.sort((a, b) => (lastUsed.get(b.id) ?? 0) - (lastUsed.get(a.id) ?? 0))[0];
   const page = target && activePage(target);
   if (target && page && !page.url) {
@@ -884,7 +887,7 @@ export function openUrlInProject(projectId: string, url: string, fromTabId?: str
     addPage(projectId, target.id, url, { show: true });
     focusTab(projectId, target.id);
   } else {
-    addTab(projectId, "browser", { url, after: fromTabId });
+    addTab(projectId, "browser", { url, after: fromTabId, space: at });
   }
   flash(`open ${url}`);
 }
