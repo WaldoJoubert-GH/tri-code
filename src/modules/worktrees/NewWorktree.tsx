@@ -8,7 +8,7 @@
 
 import { For, Show, createEffect, createSignal, on } from "solid-js";
 import { app, projectById, setBranchPrefix, setCopyIgnored, setWorktreeSetup, worktreeAgent, worktreesOf } from "../../shared/state/state";
-import { branches, cleanPrefix, closeNewWorktree, createWorktree, fetching, ignored, issueBranch, kinds, listed, newWorktreeFor, setupFor, toBranch, worktreeDir } from "./worktrees";
+import { branches, cleanPrefix, closeNewWorktree, createWorktree, fetching, ignored, issueBranch, kinds, listed, newWorktreeFor, newWorktreeStart, setupFor, toBranch, worktreeDir } from "./worktrees";
 import { BIG, fileSize, filterIgnored, splitPath, startingTicks } from "./ignored";
 import { SETUP_VARS } from "./setup";
 import { dev, inProgress, slugOf } from "../issues";
@@ -26,7 +26,8 @@ export function NewWorktreeDialog() {
   return (
     <Show when={projectById(newWorktreeFor() ?? "")} keyed>
       {(repo) => {
-        const [name, setName] = createSignal("");
+        const start = newWorktreeStart();
+        const [name, setName] = createSignal(start?.name ?? "");
         const [issue, setIssue] = createSignal<string | undefined>();
         const [setup, setSetup] = createSignal(repo.setup ?? "");
         let setupEl!: HTMLTextAreaElement;
@@ -67,7 +68,7 @@ export function NewWorktreeDialog() {
         const [busy, setBusy] = createSignal(false);
         const [error, setError] = createSignal("");
         /** An existing branch picked below: its name is used as it is, not through toBranch. */
-        const [picked, setPicked] = createSignal<string | undefined>();
+        const [picked, setPicked] = createSignal<string | undefined>(start?.existing ? start.name : undefined);
         const [prefix, setPrefix] = createSignal(repo.branchPrefix ?? "");
         /** A new branch starts with the prefix; an existing one is used as it is. */
         const branch = () => picked() ?? (toBranch(name()) ? cleanPrefix(prefix()) + toBranch(name()) : "");

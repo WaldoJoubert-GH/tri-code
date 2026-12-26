@@ -213,6 +213,10 @@ _Avoid_: Settings page, preferences.
 A canvas Window, one per project, that takes the current branch from changes to a merged PR: stage, commit, push, open a PR, merge. New `TabKind` `"git"`, addressed with `Alt+C`. Runs git and gh on the project's host. Chosen from design/git.html (variant B); its diff reads Unified or Split and drills into the Editor Window (design/diff.html, variant A).
 _Avoid_: Source control panel, VCS view.
 
+**Branch Menu**:
+Under the Git Window's branch chip: switches the active repo's folder to another branch, or makes one. Uncommitted changes come along; only when git refuses does it ask (stash, take along, or a new Worktree), and always when an agent is working in the folder. A branch another Worktree has checked out opens that Worktree, since git checks a branch out only once. The `→ base` chip beside it is the branch's destination, not a switch. Chosen from design/branch-switch-prototype.html (variant A).
+_Avoid_: Checkout menu, branch picker.
+
 **Actions Tab**:
 The Git Window's other left column, beside Changes: the repo's GitHub Actions **Runs**, all of them or the branch's, and Run workflow for those with `workflow_dispatch`. The picked Run takes the diff pane: its jobs as a graph (from the `needs` in the workflow file at the Run's commit; a plain row when that file isn't here), the picked job's steps, and its log. A failed job shows the lines around its first error, whose `file:line` opens the Editor Window, and Send to agent types them into the project's agent. The tab's icon is the state of the branch's last commit with Runs. Read through `gh api` on the project's host with ETags (`git/actions.rs`, model in `runs.ts`). Chosen from design/git-actions-prototype.html (variant B).
 _Avoid_: Pipelines, CI panel, builds; Workflow alone (that is tri-code's own graph, see Workflow).

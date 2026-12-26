@@ -5,6 +5,7 @@
 pub(crate) mod actions;
 pub(crate) mod folders;
 pub(crate) mod ignored;
+pub(crate) mod switch;
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -1044,19 +1045,25 @@ pub struct Branch {
     pub name: String,
     /// Only on a remote (`origin/<name>`) so far: checking it out makes a local branch tracking it.
     pub remote: Option<String>,
+    /// Its last commit, in unix seconds; 0 when it wasn't asked for.
+    pub at: i64,
 }
 
-/// Parse `git for-each-ref --format=%(refname) refs/heads refs/remotes`: the local branches, then
-/// the remote ones with no local branch of the same name (once, the first remote's).
+/// Parse `git for-each-ref --format=%(refname) refs/heads refs/remotes`, each line with an optional
+/// ` <unix seconds>`: the local branches, then the remote ones with no local branch of the same name
+/// (once, the first remote's).
 fn parse_branches(out: &str) -> Vec<Branch> {
     let mut local: Vec<Branch> = Vec::new();
     let mut remote: Vec<Branch> = Vec::new();
-    for r in out.lines().map(str::trim) {
+    for line in out.lines().map(str::trim) {
+        // A ref name can't hold a space.
+        let (r, at_secs) = line.split_once(' ').unwrap_or((line, ""));
+        let secs = at_secs.parse().unwrap_or(0);
         if let Some(name) = r.strip_prefix("refs/heads/") {
-            local.push(Branch { name: name.to_string(), remote: None });
+            local.push(Branch { name: name.to_string(), remote: None, at: secs });
         } else if let Some((at, name)) = r.strip_prefix("refs/remotes/").and_then(|r| r.split_once('/')) {
             if name != "HEAD" && !remote.iter().any(|b| b.name == name) {
-                remote.push(Branch { name: name.to_string(), remote: Some(at.to_string()) });
+                remote.push(Branch { name: name.to_string(), remote: Some(at.to_string()), at: secs });
             }
         }
     }
@@ -1071,10 +1078,10 @@ pub async fn git_fetch(host: String, path: String) -> Result<(), String> {
     blocking(move || exec(&host, &path, "git", &["fetch", "--all", "--prune", "--quiet"], None).map(|_| ())).await
 }
 
-/// The branches a Worktree could check out, local and remote.
+/// The branches a checkout could be on, local and remote, with when each was last committed to.
 #[tauri::command]
 pub async fn git_branches(host: String, path: String) -> Result<Vec<Branch>, String> {
-    blocking(move || exec(&host, &path, "git", &["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"], None).map(|o| parse_branches(&o))).await
+    blocking(move || exec(&host, &path, "git", &["for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/heads", "refs/remotes"], None).map(|o| parse_branches(&o))).await
 }
 
 /// Check out `branch` in a new folder `dir`. A branch only on a remote gets a local branch tracking
@@ -1372,17 +1379,17 @@ mod tests {
 
     #[test]
     fn branches_list_local_then_remote_only_ones() {
-        let b = parse_branches("refs/heads/main
+        let b = parse_branches("refs/heads/main 1766700000
 refs/heads/feat/x
 refs/remotes/origin/HEAD
 refs/remotes/origin/main
-refs/remotes/origin/agents-revamp
+refs/remotes/origin/agents-revamp 1761200000
 refs/remotes/fork/agents-revamp
 ");
         assert_eq!(b, vec![
-            Branch { name: "main".into(), remote: None },
-            Branch { name: "feat/x".into(), remote: None },
-            Branch { name: "agents-revamp".into(), remote: Some("origin".into()) },
+            Branch { name: "main".into(), remote: None, at: 1766700000 },
+            Branch { name: "feat/x".into(), remote: None, at: 0 },
+            Branch { name: "agents-revamp".into(), remote: Some("origin".into()), at: 1761200000 },
         ]);
     }
 

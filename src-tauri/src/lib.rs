@@ -355,6 +355,7 @@ pub fn run() {
             git::git_worktree_prune,
             git::git_branch_delete,
             git::git_switch_create,
+            git::switch::git_switch,
             git::git_push_delete,
             git::git_draft,
             git::project_files,

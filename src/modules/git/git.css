@@ -332,10 +332,31 @@ button.g-commit:focus-visible { outline-offset: -1px; }
 .g-destmenu { width: 290px; display: flex; flex-direction: column; gap: 4px; }
 .g-destq { height: 26px; padding: 3px 7px; }
 .g-destmenu .g-group { padding: 2px 6px 0; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: calc(11px * var(--fk, 1)); }
+.g-branch.pick { flex: 0 1 auto; height: 22px; }
+.g-branch.pick:hover, .g-branch.pick.open { background: color-mix(in srgb, var(--accent) 22%, var(--raised)); }
+.g-branch.pick > .lucide { flex: none; color: var(--muted); }
+.gitwin .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.g-swmenu { width: 340px; max-width: calc(100% - 8px); }
 .g-destlist { max-height: min(50vh, 320px); overflow: auto; }
 .g-destmenu .ck { width: 10px; color: var(--accent); flex: none; }
 .g-destmenu .nm { font: calc(11.5px * var(--fk, 1)) var(--mono); overflow: hidden; text-overflow: ellipsis; }
 .g-destmenu .keycaps { margin-left: auto; }
+.g-swmenu .g-destlist button { white-space: nowrap; }
+.g-swmenu .g-destlist button.at { background: color-mix(in srgb, var(--accent) 17%, transparent); }
+.g-swmenu .g-destlist .lucide { flex: none; }
+.g-swmenu .when { margin-left: auto; padding-left: 8px; flex: none; font-size: calc(10.5px * var(--fk, 1)); color: var(--muted); }
+.g-swtag { flex: none; padding: 0 5px; border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); font-size: calc(10.5px * var(--fk, 1)); color: var(--muted); }
+.g-swask { display: grid; gap: 8px; padding: 6px; font-size: calc(12px * var(--fk, 1)); }
+.g-swask .g-row { min-width: 0; }
+.g-swask .g-row button { width: auto; }
+.g-swask .nm { font-weight: 600; white-space: nowrap; }
+.g-swask ul { margin: 0; padding: 0; list-style: none; font: calc(11.5px * var(--fk, 1))/1.6 var(--mono); }
+.g-swask li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-swask .warn { display: flex; gap: 7px; color: var(--warn); }
+.g-swask .warn .lucide { flex: none; margin-top: 2px; }
+.g-menu button.g-swopt { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px 8px; border: 1px solid var(--line); }
+.g-menu button.g-swopt:focus-visible { border-color: var(--accent); outline: none; background: var(--hover); }
+.g-swopt small { grid-column: 2; font-size: calc(11px * var(--fk, 1)); color: var(--muted); }
 .g-foot { padding: 6px 6px 2px; border-top: 1px solid var(--line); font-size: calc(11px * var(--fk, 1)); color: var(--muted); white-space: normal; }
 .g-stashform { width: 290px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 

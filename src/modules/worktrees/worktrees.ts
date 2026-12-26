@@ -97,6 +97,20 @@ export async function adoptWorktrees(repo: Project): Promise<void> {
   }
 }
 
+/** Go to the project whose folder has `branch` checked out at `path`: a Worktree, the repo's own
+ *  folder, or the copy a nested repo is in. One in `<repo>.worktrees/` that isn't listed yet is added. */
+export async function openCheckout(p: Project, branch: string, path: string): Promise<void> {
+  const repo = repoOf(p);
+  const find = () => app.projects
+    .filter((x) => x.host === p.host && (samePath(path, x.path) || (!x.path.startsWith("~") && norm(path).startsWith(`${norm(x.path)}/`))))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  if (!find()) await adoptWorktrees(repo).catch(() => {});
+  const hit = find();
+  // The repo's own folder can hold a worktree inside it: that is not the project to go to.
+  if (!hit || hit.id === p.id) return flash(`${branch} is checked out in ${path}`);
+  setApp("activeProject", hit.id);
+}
+
 /** The branch a checkout is on, as git last said, else the one it was made for. */
 export function branchOf(p: Project): string {
   // A folder that isn't a repo has no branch; its copies do.
@@ -239,8 +253,13 @@ async function loadIgnored(repo: Project): Promise<void> {
   setIgnored(repo.id, files);
 }
 
-export function openNewWorktree(p: Project) {
+/** The branch the dialog starts on, when it was opened for one; `existing` is checked out, not made. */
+export type StartBranch = { name: string; existing: boolean };
+export const [newWorktreeStart, setNewWorktreeStart] = createSignal<StartBranch | null>(null);
+
+export function openNewWorktree(p: Project, start: StartBranch | null = null) {
   const repo = repoOf(p);
+  setNewWorktreeStart(start);
   void adoptWorktrees(repo).catch(() => {});
   void loadIgnored(repo);
   void fetchBranches(repo);

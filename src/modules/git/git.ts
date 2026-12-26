@@ -13,6 +13,7 @@ import { devOf, inProgress, slugOf } from "../issues";
 import { flash, showToast } from "../../shared/ui/ui";
 import { bumpRepoEpoch, invalidateRepos } from "./repos";
 import { moved } from "./staging";
+import type { BranchRef, BranchRow, Checkout } from "./branches";
 
 /** `index` / `work`: lines added and removed on each side (absent for untracked or binary);
  *  `orig`: a rename's original path. */
@@ -94,7 +95,7 @@ type GitUi = {
   /** The ✦ draft in progress. */
   busy: "commit" | "pr" | "review" | null;
   /** The git/gh action in progress. */
-  working: "commit" | "push" | "pr" | "merge" | "stage" | "pull" | "fetch" | "rebase" | "discard" | "stash" | "destination" | null;
+  working: "commit" | "push" | "pr" | "merge" | "stage" | "pull" | "fetch" | "rebase" | "discard" | "stash" | "switch" | "destination" | null;
   ctx: Record<CtxId, boolean>;
   /** CONTEXT.md from the project root; null when there is none. */
   terms?: string | null;
@@ -528,7 +529,7 @@ async function loadCommit(p: Project, sha: string): Promise<void> {
 // ── actions ─────────────────────────────────────────────────────────
 
 /** Actions that write git's index: one at a time per project, as git's own lock wants it. */
-const INDEX = new Set<GitUi["working"]>(["stage", "commit", "discard", "stash"]);
+const INDEX = new Set<GitUi["working"]>(["stage", "commit", "discard", "stash", "switch"]);
 const indexQueue = new Map<string, Promise<unknown>>();
 
 /** Run one git/gh action with the window's working flag; errors are flashed, not thrown. */
@@ -775,6 +776,60 @@ export async function selectStash(p: Project, s: Stash): Promise<void> {
   } catch (e) {
     set(p, (g) => { if (g.stash?.key === s.sha) g.stash.error = String(e); });
   }
+}
+
+// ── switching branch ────────────────────────────────────────────────
+
+/** What the branch menu lists: the active repo's branches, and the folders that have one checked out. */
+export async function readBranches(p: Project): Promise<{ branches: BranchRef[]; checkouts: Checkout[] }> {
+  const at = argsAt(p, gitOf(p.id).repo);
+  const [branches, checkouts] = await Promise.all([invoke<BranchRef[]>("git_branches", at), invoke<Checkout[]>("git_worktrees", at)]);
+  return { branches, checkouts };
+}
+
+/** The uncommitted changes: `plain` lets git carry them over or refuse, `stash` leaves them in
+ *  Stashes, `take` stashes them and puts them back on the new branch. */
+export type SwitchHow = "plain" | "stash" | "take";
+/** git/switch.rs `Switched`. */
+type Switched = { state: "done" | "blocked" | "conflict" | "kept"; files: string[] };
+
+/** Switch the active repo to `to`. `blocked`: git refused because of `files`, and nothing changed.
+ *  Undefined when it failed, which has been flashed. */
+export async function switchBranch(p: Project, to: BranchRow, how: SwitchHow): Promise<Switched | undefined> {
+  const { repo, status } = gitOf(p.id);
+  const n = status?.files.length ?? 0;
+  let r: Switched | undefined;
+  await act(p, "switch", async () => {
+    r = await invoke<Switched>("git_switch", {
+      ...argsAt(p, repo), branch: to.name, remote: to.remote ?? null, create: to.kind === "new",
+      changes: how, message: `${status?.branch ?? "detached HEAD"}: switching to ${to.name}`,
+    });
+  });
+  if (r?.state === "blocked") return r;
+  if (r) {
+    // What the window showed was the other branch's.
+    set(p, (g) => {
+      if (g.repo !== repo) return;
+      g.pr = undefined;
+      g.prError = undefined;
+      g.prTitle = "";
+      g.prBody = "";
+      g.prAi = false;
+      g.review = undefined;
+      g.drawer = null;
+      g.commit = undefined;
+      g.incoming = undefined;
+      g.incomingError = undefined;
+    });
+    const changes = `${n} change${n === 1 ? "" : "s"}`;
+    flash(`on ${to.name}${
+      r.state === "conflict" ? ": your changes conflict here. Fix the files; the stash is kept until you drop it"
+      : r.state === "kept" ? ": not all of your changes could be put back. They are all still in Stashes"
+      : !n ? "" : how === "stash" ? `; ${changes} left in Stashes` : `; ${changes} came along`}`);
+  }
+  bumpRepoEpoch();
+  await refresh(p, true);
+  return r;
 }
 
 // ── destination ─────────────────────────────────────────────────────

@@ -2,6 +2,7 @@
 // the selected file's diff on the right, and the branch's next steps (pull, push, PR, merge) in the
 // header, each opening a drawer over the diff. The diff is unified or split (design/diff.html,
 // variant A), and a double-click opens the file in the editor at that line.
+// The branch chip switches branch (BranchMenu.tsx; design/branch-switch-prototype.html, variant A).
 // The `→ base` chip picks the branch's destination; file rows discard / delete (with Undo), stash,
 // stop tracking or ignore; stashes list under Changes; a pull stopped on a conflict shows a
 // Continue / Abort banner (design/git-sync.html).
@@ -20,6 +21,7 @@ import {
   repoRoot, review, select, selectCommit, selectRepo, selectStash, setBase, setField, setOpt, setPushTarget, stage, stashOp, stashPush, stepOf,
   toggleCtx, unpushed, unstage, untrack, upstreamOf,
 } from "./git";
+import BranchMenu from "./BranchMenu";
 import { RunIcon, RunList, RunView } from "./ActionsView";
 import { actionsOf, branchRun, expectRun, listOf, loadRuns, pollActions, runOf, showSide, sideOf } from "./actions";
 import { active } from "./runs";
@@ -64,6 +66,8 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
   const [destMenu, setDestMenu] = createSignal(false);
   const [destQ, setDestQ] = createSignal("");
   const [destAt, setDestAt] = createSignal({ x: 0, y: 0 });
+  /** The branch menu under the branch chip, placed in the window. */
+  const [branchMenu, setBranchMenu] = createSignal<{ x: number; y: number } | null>(null);
   /** A row's menu (right-click or ⋯), placed in the window. */
   const [ctx, setCtx] = createSignal<{ c: Change; staged: boolean; x: number; y: number } | null>(null);
   /** The Stash… form under the Changes header. */
@@ -173,13 +177,14 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
     if (!el.closest(".g-split")) setMenu(false);
     if (!el.closest(".g-repo, .g-repomenu")) setRepoMenu(false);
     if (!el.closest(".g-dest, .g-destmenu")) setDestMenu(false);
+    if (!el.closest(".g-branch.pick, .g-swmenu")) setBranchMenu(null);
     if (!el.closest(".g-ctx")) setCtx(null);
     if (!el.closest(".g-stashform, .g-stashbtn")) setStashForm(null);
     if (!el.closest(".g-confirm, .g-ask")) setConfirm(null);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !(ctx() || stashForm() || destMenu() || confirm())) return;
-    setCtx(null); setStashForm(null); setDestMenu(false); setConfirm(null);
+    if (e.key !== "Escape" || !(ctx() || stashForm() || destMenu() || branchMenu() || confirm())) return;
+    setCtx(null); setStashForm(null); setDestMenu(false); setBranchMenu(null); setConfirm(null);
     e.stopPropagation();
   };
   // A new status (refresh, another repo) closes what pointed at the old one.
@@ -912,7 +917,19 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
           <span class="g-arrow">·</span>
         </Show>
         <Show when={s()} fallback={<span class="g-hint" classList={{ bad: !!g().repoError }}>{g().repoError ?? (isRemote(p()) ? `${p().host}:${p().path}` : p().path)}</span>}>
-          <span class="g-branch"><BranchIcon /> {s()!.branch ?? "detached HEAD"}</span>
+          <button
+            class="g-branch pick"
+            classList={{ open: !!branchMenu() }}
+            title="Switch branch"
+            aria-haspopup="dialog"
+            aria-expanded={!!branchMenu()}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setBranchMenu(branchMenu() ? null : at(r.left, r.bottom + 4, 340));
+            }}
+          >
+            <BranchIcon /><span class="ell">{s()!.branch ?? "detached HEAD"}</span><Icon name={g().working === "switch" ? "loader-circle" : "chevron-down"} size={12} class={g().working === "switch" ? "spin" : ""} />
+          </button>
           <span class="g-arrow"><Icon name="arrow-right" size={12} /></span>
           <button
             class="g-dest"
@@ -1111,6 +1128,7 @@ export default function GitPanel(props: { project: Project; tab: Tab; focused: b
         </div>
       </Show>
       <DestMenu />
+      <Show when={branchMenu()}>{(at) => <BranchMenu project={p()} at={at()} onClose={() => setBranchMenu(null)} />}</Show>
       <RowMenu />
       <StashForm />
     </div>
