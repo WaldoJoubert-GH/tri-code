@@ -2,9 +2,11 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
-## Unreleased
+## 0.2.5 — 2026-12-26
 
 - Switch branch from the git window: click the branch name in its header, type to find a branch (or name a new one) and press Enter. Uncommitted changes come along. When git won't allow that, it lists the files in the way and offers to stash them, take them along anyway, or open the branch in a new worktree. It asks first when an agent is working in the folder, and a branch checked out in another worktree takes you there.
+- The git window has an Actions tab with the repo's GitHub Actions runs, for every branch or the current one. Pick a run for its job graph, steps and log. A failed job opens on its first error, where a click on a `file:line` opens the file and Send to agent types the failure into your agent's window. Re-run or cancel a run, or start a workflow by hand. It needs `gh`, logged in, on the project's host.
+- Refreshing git status no longer makes a commit running at the same time fail.
 - In a project on an ssh host, the editor's file tree can copy files both ways. Right-click a file or folder for Download…, or a folder for Upload Files… and Upload Folder…, or drop files from Explorer on a folder (Windows). A strip under the tree shows each one's progress, with Cancel and Retry. A name already there asks whether to replace it, keep both or skip it. A folder's download can leave out what git ignores. A cancelled or cut-off transfer leaves no half-written file.
 - The editor's file tree opens and closes folders without redrawing the rest, which was slow with a big folder open. Over ssh, folders are listed together in one connection instead of one each.
 - Saving a file over ssh twice in quick succession no longer says it changed on disk, and a file that really did change asks before it is overwritten instead of failing with "ssh failed".
