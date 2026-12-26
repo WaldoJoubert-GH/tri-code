@@ -4,6 +4,9 @@ Each release's section becomes its GitHub Release notes, and tri-code shows this
 
 ## Unreleased
 
+- In a project on an ssh host, the editor's file tree can copy files both ways. Right-click a file or folder for Download…, or a folder for Upload Files… and Upload Folder…, or drop files from Explorer on a folder (Windows). A strip under the tree shows each one's progress, with Cancel and Retry. A name already there asks whether to replace it, keep both or skip it. A folder's download can leave out what git ignores. A cancelled or cut-off transfer leaves no half-written file.
+- The editor's file tree opens and closes folders without redrawing the rest, which was slow with a big folder open. Over ssh, folders are listed together in one connection instead of one each.
+- Saving a file over ssh twice in quick succession no longer says it changed on disk, and a file that really did change asks before it is overwritten instead of failing with "ssh failed".
 - `Alt+Shift+1`–`6` now takes you to the workspace along with the focused window. To send the window and stay where you are, as those keys did before, use `Alt+Ctrl+Shift+1`–`6`. Keys you changed yourself in Settings › Hotkeys are kept.
 - Workspaces 5 and 6 are shared by every project (`Alt+5`, `Alt+6`, or the buttons behind the lock). What is on them stays as it is while you switch project, so a browser there keeps its page. `Alt+Shift+5` and `Alt+Shift+6` move a window there, and its title bar says which project it is from. Sent back to 1–4, a browser window joins the project you are in and any other window goes back to its own. Closing a project closes its terminals there but leaves its browser windows open. If a Command of yours uses one of these keys, change one of the two in Settings › Hotkeys or the Commands window.
 

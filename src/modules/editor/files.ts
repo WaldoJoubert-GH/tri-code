@@ -2,7 +2,7 @@
 // Listings and file bodies are cached by host + path and refreshed on demand.
 
 import { invoke } from "@tauri-apps/api/core";
-import { untrack } from "solid-js";
+import { batch, untrack } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import type { EditorState, Text } from "@codemirror/state";
 import type { Body } from "../../shared/codemirror/cm";
@@ -26,6 +26,26 @@ const unkey = (k: string) => ({ host: k.slice(0, k.indexOf("\u0000")), path: k.s
 /** The tab's own path, or the project root when it is empty. */
 const full = (project: Project, path: string) => path || project.path;
 
+/** Folders asked for in this tick, by host: they go in one call, which over ssh is one connection. */
+const asking = new Map<string, Set<string>>();
+
+function list(host: string, path: string): void {
+  const q = asking.get(host);
+  if (q) return void q.add(path);
+  const paths = new Set([path]);
+  asking.set(host, paths);
+  queueMicrotask(async () => {
+    asking.delete(host);
+    const all = [...paths];
+    const got = await invoke<{ list: FsList | null; error: string | null }[]>("list_files_many", { host, paths: all })
+      .catch((e) => all.map(() => ({ list: null, error: String(e) })));
+    batch(() => all.forEach((p, i) => {
+      const { list, error } = got[i];
+      setDirs(key(host, p), list ? { loading: false, list } : { loading: false, error: error ?? "can't be listed" });
+    }));
+  });
+}
+
 export function loadDir(project: Project, path: string): void {
   const at = full(project, path), host = hostAt(project, at);
   const k = key(host, at);
@@ -35,9 +55,7 @@ export function loadDir(project: Project, path: string): void {
   const cur = untrack(() => dirs[k]);
   if (cur?.loading || cur?.list || cur?.error) return;
   setDirs(k, { loading: true });
-  invoke<FsList>("list_files", { host, path: at })
-    .then((list) => setDirs(k, { loading: false, list }))
-    .catch((e) => setDirs(k, { loading: false, error: String(e) }));
+  list(host, at);
 }
 
 /** List a folder again. The old listing stays on screen until the new one is in, so the tree
@@ -46,9 +64,7 @@ export function refreshDir(project: Project, path: string): void {
   const at = full(project, path), host = hostAt(project, at);
   const k = key(host, at);
   setDirs(k, { loading: true, error: undefined });
-  invoke<FsList>("list_files", { host, path: at })
-    .then((list) => setDirs(k, { loading: false, list }))
-    .catch((e) => setDirs(k, { loading: false, error: String(e) }));
+  list(host, at);
 }
 
 /**

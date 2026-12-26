@@ -23,6 +23,7 @@ mod second;
 mod shared;
 mod terminal;
 mod tour;
+mod transfer;
 mod usage;
 mod workflows;
 
@@ -297,6 +298,7 @@ pub fn run() {
             shared::envssh::env_unlock,
             shared::envssh::env_forget_lock,
             shared::fs::list_files,
+            shared::fs::list_files_many,
             shared::fs::read_file,
             shared::fs::read_image,
             shared::fs::read_media,
@@ -305,6 +307,10 @@ pub fn run() {
             shared::fs::delete_path,
             shared::fs::rename_path,
             shared::fs::stamps,
+            transfer::transfer_items,
+            transfer::transfer_download,
+            transfer::transfer_upload,
+            transfer::transfer_cancel,
             git::git_status,
             git::folder_status,
             git::git_diff,

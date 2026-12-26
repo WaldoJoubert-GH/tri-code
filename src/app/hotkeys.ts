@@ -22,7 +22,7 @@ import {
   debugMenuOpen, closeDownloadMenu, downloadMenuOpen, browserKeys, focusApp, nativeBrowsers, pageOfLabel,
 } from "../modules/browser";
 import { openIssuePanel } from "../modules/issues";
-import { openEditor } from "../modules/editor";
+import { closeTransferAsk, openEditor, transferAskOpen } from "../modules/editor";
 import { openDockerPanel } from "../modules/docker";
 import { openMonitorPanel } from "../modules/monitor";
 import { openNewsPanel } from "../modules/news";
@@ -248,6 +248,7 @@ function onKey(e: KeyboardEvent) {
     else if (envDialogOpen()) closeEnvDialog();
     else if (openProjectOpen()) closeOpenProject();
     else if (linkDialogOpen()) closeLinkDialog();
+    else if (transferAskOpen()) closeTransferAsk();
     else if (welcomeOpen()) closeWelcome();
     else if (newWorktreeOpen()) closeNewWorktree();
     else if (mediaPopOpen()) closeMediaPop();

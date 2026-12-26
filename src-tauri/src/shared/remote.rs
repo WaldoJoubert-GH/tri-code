@@ -12,8 +12,19 @@ use crate::shared::envssh;
 /// `ssh` Command that runs `script` on `host` with no TTY and no prompts. Callers
 /// check `envssh::check` first: `run*` here do, and so does git/mod.rs.
 pub fn command(host: &str, script: &str) -> Command {
+    build(host, script, &[])
+}
+
+/// `command` for a call that streams for a while (transfer.rs): a connection that died is noticed
+/// within half a minute instead of hanging until TCP gives up.
+pub fn command_kept_alive(host: &str, script: &str) -> Command {
+    build(host, script, &["-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"])
+}
+
+fn build(host: &str, script: &str, more: &[&str]) -> Command {
     let mut cmd = Command::new("ssh");
     cmd.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"])
+        .args(more)
         .args(envssh::args(host))
         .arg(host)
         .arg(script)
@@ -40,20 +51,19 @@ pub fn run_bytes(host: &str, script: &str) -> Result<Vec<u8>, String> {
     checked(out, host)
 }
 
-/// Run `script`, feeding `input` on stdin (used to write a file remotely).
+/// Run `script`, feeding `input` on stdin (used to write a file remotely), and return its stdout.
+/// The scripts print little, and only once they have read their input.
 pub fn run_stdin(host: &str, script: &str, input: &[u8]) -> Result<String, String> {
     envssh::check(host)?;
     let mut cmd = command(host, script);
-    cmd.stdin(Stdio::piped());
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| format!("ssh: {e}"))?;
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(input)
-        .map_err(|e| format!("{host}: {e}"))?;
+    let sent = child.stdin.take().expect("stdin is piped").write_all(input);
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    Ok(String::from_utf8_lossy(&checked(out, host)?).into_owned())
+    // The script's own error first: it is why a write into it failed.
+    let out = checked(out, host)?;
+    sent.map_err(|e| format!("{host}: {e}"))?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
 fn checked(out: Output, host: &str) -> Result<Vec<u8>, String> {

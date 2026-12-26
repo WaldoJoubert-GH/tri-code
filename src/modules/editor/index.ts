@@ -8,4 +8,6 @@ import { lazy } from "solid-js";
 export const Editor = lazy(() => import("./Editor"));
 export { FileIcon, iconOpts } from "./FileList";
 export { type FsList, type FsText, dirtyCount, dropEditor, filesOf, openEditor, openFile, openFileOnSpace } from "./files";
+export { TransferAsk } from "./TransferAsk";
+export { closeTransferAsk, transferAskOpen } from "./transfers";
 export { CSS_HINT, DEFAULT_MARGIN, PAGES, printDocument } from "./mdexport";

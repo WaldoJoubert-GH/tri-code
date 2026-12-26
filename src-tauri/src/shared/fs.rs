@@ -55,6 +55,39 @@ pub async fn list_files(host: String, path: String) -> Result<FileList, String> 
     .map_err(|e| e.to_string())?
 }
 
+/// One folder of `list_files_many`: its listing, or why it can't be listed.
+#[derive(Debug, Serialize)]
+pub struct Listed {
+    pub list: Option<FileList>,
+    pub error: Option<String>,
+}
+
+/// `list_files` for several folders of one host, over ssh in a single call: revealing a file deep in
+/// the tree, or a refresh, asks for many at once.
+#[tauri::command]
+pub async fn list_files_many(host: String, paths: Vec<String>) -> Result<Vec<Listed>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let listed = |r: Result<FileList, String>| match r {
+            Ok(list) => Listed { list: Some(list), error: None },
+            Err(e) => Listed { list: None, error: Some(e) },
+        };
+        match host.as_str() {
+            "" | "local" => Ok(paths.iter().map(|p| listed(list_local(p))).collect()),
+            _ => {
+                // On stdin: many long paths would not fit in a Windows command line.
+                let out = remote::run_stdin(&host, "sh -s", remote_list_many_script(&paths).as_bytes())?;
+                let got = parse_many(&out);
+                if got.len() != paths.len() {
+                    return Err(format!("list_files_many: {} listings for {} folders", got.len(), paths.len()));
+                }
+                Ok(got.into_iter().map(listed).collect())
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn read_file(host: String, path: String) -> Result<FileText, String> {
     tauri::async_runtime::spawn_blocking(move || match host.as_str() {
@@ -355,17 +388,46 @@ fn list_local(path: &str) -> Result<FileList, String> {
     Ok(FileList { path: strip_verbatim(&dir), entries })
 }
 
-/// Print the resolved directory, then one `d\tname` / `f\tname` line per entry.
+/// One `d\tname` / `f\tname` line per entry of the current folder.
 /// `* .[!.]* ..?*` includes dotfiles, matching the local listing.
-fn remote_list_script(path: &str) -> String {
-    let inner = format!(
-        "cd {} || exit 1; pwd; \
-         for e in * .[!.]* ..?*; do [ -e \"$e\" ] || continue; \
+const REMOTE_ENTRIES: &str = "for e in * .[!.]* ..?*; do [ -e \"$e\" ] || continue; \
            if [ -d \"$e\" ]; then printf 'd\\t%s\\n' \"$e\"; else printf 'f\\t%s\\n' \"$e\"; fi; \
-         done; true",
-        remote_path(path)
-    );
+         done";
+
+/// Print the resolved directory, then its entries.
+fn remote_list_script(path: &str) -> String {
+    let inner = format!("cd {} || exit 1; pwd; {REMOTE_ENTRIES}; true", remote_path(path));
     format!("sh -c {}", sq(&inner))
+}
+
+/// Each folder in turn: `D\t` and its resolved path, then its entries; or `E\t` and why not.
+fn remote_list_many_script(paths: &[String]) -> String {
+    let mut s = format!(
+        "l() {{ if m=$(cd \"$1\" 2>&1); then (cd \"$1\"; printf 'D\\t%s\\n' \"$PWD\"; {REMOTE_ENTRIES}); \
+         else printf 'E\\t%s\\n' \"$(printf %s \"$m\" | tr '\\n' ' ')\"; fi; }}\n"
+    );
+    for p in paths {
+        s.push_str(&format!("l {}\n", remote_path(p)));
+    }
+    s
+}
+
+fn parse_many(out: &str) -> Vec<Result<FileList, String>> {
+    let mut all: Vec<Result<FileList, String>> = Vec::new();
+    for line in out.lines() {
+        match line.split_once('\t') {
+            Some(("D", path)) => all.push(Ok(FileList { path: path.into(), entries: Vec::new() })),
+            Some(("E", why)) => all.push(Err(why.trim().into())),
+            Some((kind @ ("d" | "f"), name)) => {
+                if let Some(Ok(l)) = all.last_mut() {
+                    l.entries.push(Entry { name: name.into(), dir: kind == "d", size: 0 });
+                }
+            }
+            _ => {}
+        }
+    }
+    all.iter_mut().flatten().for_each(|l| sort_entries(&mut l.entries));
+    all
 }
 
 fn list_remote(host: &str, path: &str) -> Result<FileList, String> {
@@ -506,6 +568,21 @@ mod skip_tests {
         assert!(!under_skipped(&skip, "docs"));
         assert!(!under_skipped(&skip, "src/docs.rs"));
         assert!(!under_skipped(&skip, "README.md"));
+    }
+}
+
+#[cfg(test)]
+mod many_tests {
+    use super::parse_many;
+
+    #[test]
+    fn listings_and_errors_come_back_in_order() {
+        let got = parse_many("D\t/srv/app\nf\tb.ts\nd\tsrc\nf\ta.ts\nE\tsh: cd: no such folder \nD\t/srv/empty\n");
+        assert_eq!(got.len(), 3);
+        let names: Vec<_> = got[0].as_ref().unwrap().entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["src", "a.ts", "b.ts"]);
+        assert_eq!(got[1].as_ref().unwrap_err(), "sh: cd: no such folder");
+        assert!(got[2].as_ref().unwrap().entries.is_empty());
     }
 }
 

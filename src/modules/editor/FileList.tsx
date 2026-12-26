@@ -6,20 +6,26 @@
 // folder; a name with slashes makes the folders too. Delete (right-click, or the Delete key)
 // asks first, then sends the file or folder to the Recycle Bin, or removes it for good over ssh.
 // Rename (right-click, or F2) edits the name in place.
+// On an ssh Environment, right-click also downloads a file or folder and uploads into a folder, as
+// does dropping files on one (transfers.ts).
 // A project with Linked Folders (links.ts) shows a root row per folder, its own first; a root's
 // right-click renames, relinks, reorders or unlinks it. Chosen from design/linked-folders.html (A).
 
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onMount, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSelector, createSignal, on, onMount, type JSX } from "solid-js";
+import { unwrap } from "solid-js/store";
 import { type LinkedFolder, type Project, app, isRemote, moveLink, removeLink, repoOf, updateLink } from "../../shared/state/state";
 import { type Root, hostAt, linkAt, linksOn, relIn, rootAt, rootsOf, within } from "../../shared/links";
 import { openLinkDialog } from "../linked-folders";
 import { Icon } from "../../shared/ui/lucide";
 import { type IconOpts, type IconTheme, iconSvg, previewTheme } from "../../shared/ui/fileicons";
 import { type OpenHow, createFile, deletePath, dirState, renamePath, loadDir, refreshDir, refreshProject } from "./files";
-import { openCtxMenu } from "../../shared/ui/ctxmenu";
+import { type CtxItem, openCtxMenu } from "../../shared/ui/ctxmenu";
 import { copyText } from "../../shared/ui/clipboard";
 import { ask, flash } from "../../shared/ui/ui";
 import { type FileMark, fileMarks, ignoredAt, markAt, peekStatus } from "../git";
+import { canTransfer, download, pickUpload, uploadPaths } from "./transfers";
+import { TransferStrip } from "./TransferStrip";
+import { carriesFiles, readDrop } from "../../shared/filedrop";
 import "../../app/files.css";
 import { isEnter } from "../../shared/ui/enterkey";
 
@@ -115,29 +121,50 @@ export default function FileTree(props: {
   /** Inside a Linked Folder made read-only: no New File, Rename or Delete. */
   const readOnly = (path: string) => !!linkAt(props.project, path)?.readOnly;
 
+  /** The rows drawn last, reused where they are the same: <For> goes by identity, and would otherwise
+   *  draw the whole tree again for one folder opened. */
+  let drawn = new Map<string, Row>();
   const rows = createMemo<Row[]>(() => {
     const out: Row[] = [];
+    const next = new Map<string, Row>();
+    const push = (r: Row) => {
+      const k = `${r.depth}${r.draft ? "n" : r.root ? "r" : r.dir ? "d" : "f"}${r.path}`;
+      const was = drawn.get(k);
+      const same = was && was.name === r.name && was.root?.link === r.root?.link && was.root?.host === r.root?.host;
+      const row = same ? was : r;
+      next.set(k, row);
+      out.push(row);
+    };
     const seen = new Set<string>();
     const walk = (dir: string, depth: number) => {
       if (seen.has(dir)) return; // a symlink loop would otherwise recurse forever
       seen.add(dir);
-      if (draft() === dir) out.push({ path: dir, name: "", dir: false, depth, draft: true });
-      for (const e of dirState(props.project, dir)?.list?.entries ?? []) {
+      if (draft() === dir) push({ path: dir, name: "", dir: false, depth, draft: true });
+      // Unwrapped: a listing is replaced whole, so its entries needn't be watched one by one.
+      const list = dirState(props.project, dir)?.list;
+      for (const e of list ? unwrap(list).entries : []) {
         const path = join(dir, e.name);
-        out.push({ path, name: e.name, dir: e.dir, depth });
+        push({ path, name: e.name, dir: e.dir, depth });
         if (e.dir && isOpen(path)) walk(path, depth + 1);
       }
     };
     if (!multi()) {
       walk(props.project.path, 0);
+      drawn = next;
       return out;
     }
     for (const r of roots()) {
-      out.push({ path: r.path, name: r.name, dir: true, depth: 0, root: r });
+      push({ path: r.path, name: r.name, dir: true, depth: 0, root: r });
       if (isOpen(r.path) && !missing(r)) walk(r.path, 1);
     }
+    drawn = next;
     return out;
   });
+
+  // Only the rows a change is about are touched, not every row.
+  const isSel = createSelector(sel);
+  const isShown = createSelector(() => props.shown);
+  const isRenaming = createSelector(renaming);
 
   // Load every root (a missing Linked Folder shows as such even collapsed), and every directory the user has expanded.
   createEffect(() => {
@@ -282,6 +309,43 @@ export default function FileTree(props: {
       { label: "Unlink", run: () => (removeLink(owner(), l.id), flash(`unlinked ${l.name}; the folder is untouched`)) },
     ];
   };
+  /** Download and upload, for a row (or none: the project's folder) on an ssh Environment. */
+  const transferItems = (r: Row | undefined, ro: boolean): CtxItem[] => {
+    const dir = dirOf(r);
+    if (!canTransfer(props.project, dir) || (r?.root && missing(r.root))) return [];
+    return [
+      ...(r ? [{ label: "Download…", run: () => void download(props.project, r.path, r.dir) }] : []),
+      { label: "Upload Files…", disabled: ro, run: () => void pickUpload(props.project, dir, false) },
+      { label: "Upload Folder…", disabled: ro, run: () => void pickUpload(props.project, dir, true) },
+      "sep",
+    ];
+  };
+
+  // Files dragged in from the system upload into the folder under them.
+  const [over, setOver] = createSignal<string | null>(null);
+  const isOver = createSelector(over);
+  const dropDir = (e: DragEvent): string | null => {
+    if (!carriesFiles(e)) return null;
+    const el = rowOf(e);
+    if (el?.dataset.missing) return null;
+    const dir = dirOf(el ? rows().find((x) => !x.draft && x.path === el.dataset.path) : undefined);
+    return canTransfer(props.project, dir) && !readOnly(dir) ? dir : null;
+  };
+  const onDragOver = (e: DragEvent) => {
+    const dir = dropDir(e);
+    setOver(dir);
+    if (!dir) return; // App's guard then refuses it
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "copy";
+  };
+  const onDrop = (e: DragEvent) => {
+    const dir = dropDir(e);
+    setOver(null);
+    if (!dir) return;
+    e.preventDefault();
+    readDrop(e, (paths) => void uploadPaths(props.project, dir, paths));
+  };
+
   const onMenu = (e: MouseEvent) => {
     const el = rowOf(e);
     const r = el ? rows().find((x) => !x.draft && x.path === el.dataset.path) : undefined;
@@ -290,6 +354,7 @@ export default function FileTree(props: {
     openCtxMenu(e, [
       { label: "New File…", disabled: ro || (!!r?.root && missing(r.root)), run: () => newFile(dirOf(r)) },
       "sep",
+      ...transferItems(r, ro),
       ...(r?.root ? [
         { label: "Copy Path", run: () => copyText(r.path) },
         "sep" as const,
@@ -324,6 +389,10 @@ export default function FileTree(props: {
       </div>
       <div
         class="ftree"
+        classList={{ over: isOver(props.project.path) }}
+        onDragOver={onDragOver}
+        onDragLeave={(e) => !(e.relatedTarget instanceof Node && rootEl.contains(e.relatedTarget)) && setOver(null)}
+        onDrop={onDrop}
         ref={(el) => ((rootEl = el), props.ref?.(el))}
         tabIndex={0}
         onKeyDown={onKey}
@@ -354,7 +423,7 @@ export default function FileTree(props: {
             {(r) => r.root ? (
               <div
                 class="frow dir froot"
-                classList={{ sel: r.path === sel(), link: !!r.root.link, missing: missing(r.root) }}
+                classList={{ sel: isSel(r.path), over: isOver(r.path), link: !!r.root.link, missing: missing(r.root) }}
                 data-path={r.path}
                 data-dir="1"
                 data-missing={missing(r.root) ? "1" : undefined}
@@ -363,7 +432,7 @@ export default function FileTree(props: {
               >
                 <span class="fchev" classList={{ open: isOpen(r.path) }}>{missing(r.root) ? "" : <Icon name="chevron-right" size={12} />}</span>
                 <Icon name={missing(r.root) ? "triangle-alert" : r.root.link ? "folder-symlink" : "folder"} size={13} class="frooti" />
-                <Show when={renaming() === r.path} fallback={<span class="fname">{r.name}</span>}>
+                <Show when={isRenaming(r.path)} fallback={<span class="fname">{r.name}</span>}>
                   <input
                     class="fren"
                     aria-label={`Rename the link ${r.name}`}
@@ -402,19 +471,21 @@ export default function FileTree(props: {
                   onBlur={(e) => draft() === r.path && void create(r.path, e.currentTarget.value)}
                 />
               </div>
-            ) : (
-              <div
+            ) : (() => {
+              const mark = createMemo(() => markOf(r));
+              const ign = createMemo(() => ignored(r));
+              return <div
                 class="frow"
-                data-g={markOf(r)}
-                classList={{ sel: r.path === sel(), dir: r.dir, shown: r.path === props.shown, ign: ignored(r) }}
+                data-g={mark()}
+                classList={{ sel: isSel(r.path), over: isOver(r.path), dir: r.dir, shown: isShown(r.path), ign: ign() }}
                 data-path={r.path}
                 data-dir={r.dir ? "1" : "0"}
-                title={markOf(r) ? `${r.name} · ${letter(r) === "•" ? "has changes" : MARK_TITLE[markOf(r)!]}` : ignored(r) ? `${r.name} · ignored` : undefined}
+                title={mark() ? `${r.name} · ${letter(r) === "•" ? "has changes" : MARK_TITLE[mark()!]}` : ign() ? `${r.name} · ignored` : undefined}
                 style={{ "padding-left": `${6 + r.depth * 12}px` }}
               >
                 <span class="fchev" classList={{ open: isOpen(r.path) }}>{r.dir ? <Icon name="chevron-right" size={12} /> : ""}</span>
                 <FileIcon name={r.name} dir={r.dir} open={r.dir && isOpen(r.path)} />
-                <Show when={renaming() === r.path} fallback={<span class="fname">{r.name}</span>}>
+                <Show when={isRenaming(r.path)} fallback={<span class="fname">{r.name}</span>}>
                   <input
                     class="fren"
                     aria-label={`Rename ${r.name}`}
@@ -435,11 +506,11 @@ export default function FileTree(props: {
                     onBlur={(e) => renaming() === r.path && void rename(r, e.currentTarget.value)}
                   />
                 </Show>
-                <Show when={markOf(r)}>
+                <Show when={mark()}>
                   <span class="fmark">{letter(r)}</span>
                 </Show>
-              </div>
-            )}
+              </div>;
+            })()}
           </For>
           <Show when={multi()}>
             <button type="button" class="flinkrow" onClick={() => openLinkDialog(props.project)}>
@@ -448,6 +519,7 @@ export default function FileTree(props: {
           </Show>
         </Show>
       </div>
+      <TransferStrip project={props.project} />
     </div>
   );
 }
