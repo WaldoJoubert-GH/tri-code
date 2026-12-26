@@ -34,6 +34,7 @@ import { AboutDialog, aboutOpen, setAboutOpen } from "./About";
 import { Icon, IconPicker, iconPickerOpen } from "../shared/ui/lucide";
 import { OpenProjectDialog, openProjectOpen, EnvDialog, envDialogOpen, PinPad, envLocked, syncEnvs } from "../modules/environments";
 import { LinkFolderDialog, linkDialogOpen } from "../modules/linked-folders";
+import { TransferAsk, transferAskOpen } from "../modules/editor";
 import { loadIcons } from "../shared/ui/icons";
 import { installHotkeys } from "./hotkeys";
 import { installClipboardFallback } from "../shared/ui/clipboard";
@@ -61,7 +62,7 @@ import {
 } from "../modules/issues";
 
 /** A menu, popover or dialog that can lie over a browser page is open. */
-const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
+const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || transferAskOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
 
 /** The toast, in the window in use. */
 function Toast() {
@@ -267,6 +268,7 @@ export default function App() {
         <Palette />
         <OpenProjectDialog />
         <LinkFolderDialog />
+        <TransferAsk />
         <EnvDialog />
         <NewWorktreeDialog />
         <WorktreeDialog />

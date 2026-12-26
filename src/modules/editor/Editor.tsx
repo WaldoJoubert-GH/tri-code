@@ -11,7 +11,7 @@
 import { viewOf } from "../../shared/screens";
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
-import type { EditorState } from "@codemirror/state";
+import { type EditorState, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type Project, type Tab, diffModeOf, focusTab, isRemote, setEditorTab, setProjectDiffMode } from "../../shared/state/state";
 import { SideResizer, useSideWidth } from "../../shared/ui/SideSplit";
@@ -34,7 +34,7 @@ import { MdPaper } from "./MdPaper";
 import { capsOf, withKey } from "../../shared/keys/keymap";
 import { HoldKey, KeyList } from "../../shared/keys/Keys";
 import { ask, flash } from "../../shared/ui/ui";
-import { type DiffMode, changeMarks, diffStats, makePatch, parseUnified, sameText } from "../../shared/text/diff";
+import { type DiffMode, changeMarks, diffStats, makePatch, normalizeText, parseUnified } from "../../shared/text/diff";
 import type { Change } from "../../shared/text/csv";
 import DiffView, { diffKeys, stepHunk } from "../../shared/text/DiffView";
 import { isBookPath, isCsvPath } from "../../shared/text/csv";
@@ -473,13 +473,22 @@ export default function Editor(props: { project: Project; tab: Tab; focused: boo
     if (d) d.state = view.state;
   };
 
+  /** HEAD's text as a document, made once: comparing it to the live one on each keystroke then stops
+   *  at the first line that differs, where two strings had to be built and read whole. */
+  const headDoc = createMemo(() => {
+    const t = head()?.text;
+    return t == null ? null : Text.of(normalizeText(t).split("\n"));
+  });
+
   /** The live doc against HEAD, so unsaved edits are part of the patch. */
-  const diffable = () => {
+  const diffable = createMemo(() => {
     const h = head();
     if (!h || h.key !== path()) return false;
-    const src = source();
-    return h.text === null ? src.length > 0 : !sameText(src, h.text);
-  };
+    rev();
+    const now = mine.get(path())?.state.doc;
+    if (!now) return h.text === null ? !!text()?.file?.text : false;
+    return h.text === null ? now.length > 0 : !now.eq(headDoc()!);
+  });
 
   const patch = createMemo(() => {
     if (!diffing()) return "";
