@@ -223,7 +223,9 @@ pub struct Structure {
     /// The columns that find one row: the primary key, `rowid`, or `_id`. Empty: not editable.
     pub key: Vec<String>,
     pub indexes: Vec<Named>,
-    pub fks: Vec<Named>,
+    pub fks: Vec<Fk>,
+    /// The foreign keys of other tables that point at this one.
+    pub refs: Vec<Ref>,
     pub ddl: String,
     /// Said before Apply, e.g. that a MyISAM table can't roll back a failed batch.
     #[serde(rename = "applyNote", skip_serializing_if = "Option::is_none")]
@@ -244,6 +246,29 @@ pub struct ColInfo {
 pub struct Named {
     pub name: String,
     pub def: String,
+}
+
+/// A foreign key: `cols` of this table hold `to` of `group.table`.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Fk {
+    pub name: String,
+    pub def: String,
+    pub cols: Vec<String>,
+    pub group: String,
+    pub table: String,
+    pub to: Vec<String>,
+}
+
+/// A foreign key pointing here: `cols` of `group.table` hold `to` of this table.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Ref {
+    pub group: String,
+    pub table: String,
+    pub cols: Vec<String>,
+    pub to: Vec<String>,
+    /// What deleting a row here does to theirs, as SQL says it: `NO ACTION`, `CASCADE`, `SET NULL`…
+    pub on_delete: String,
 }
 
 #[derive(Serialize)]
@@ -543,6 +568,87 @@ fn cut(rows: &[Vec<Value>]) -> Vec<Vec<Value>> {
     rows.iter().map(|r| r.iter().cloned().map(cap).collect()).collect()
 }
 
+/// Export a table or collection to `path` on this machine: every row the filter matches, not
+/// just the loaded page. `format` is `csv`, `json` or `sql` (INSERTs). Returns the rows written.
+#[tauri::command]
+pub async fn db_export(session: u64, req: RowsReq, format: String, path: String) -> Result<usize, String> {
+    let s = self::session(session)?;
+    let _busy = s.busy.lock().await;
+    #[allow(unused_variables)]
+    let named = |d: Dialect| format!("{}.{}", d.q(&req.group), d.q(&req.name));
+    // The rowid finds a row in the window; it isn't one of the table's columns.
+    let (text, d, from) = match &s.driver {
+        #[cfg(feature = "db-pg")]
+        Driver::Pg(_) => (all_sql(Dialect::Std, &named(Dialect::Std), &req, false)?, Dialect::Std, named(Dialect::Std)),
+        #[cfg(feature = "db-mysql")]
+        Driver::My(_) => (all_sql(Dialect::My, &named(Dialect::My), &req, false)?, Dialect::My, named(Dialect::My)),
+        #[cfg(feature = "db-sqlite")]
+        Driver::Sqlite(_) | Driver::Sheet(_) => (all_sql(Dialect::Std, &qi(&req.name), &req, false)?, Dialect::Std, qi(&req.name)),
+        #[cfg(feature = "db-mongo")]
+        Driver::Mongo(_) => {
+            if format == "sql" {
+                return Err("MongoDB has no INSERT statements: export JSON".into());
+            }
+            let filter = if req.filter.trim().is_empty() { "{}" } else { req.filter.trim() };
+            (format!("{{ \"find\": {}, \"filter\": {filter} }}", Value::from(req.name.as_str())), Dialect::Std, String::new())
+        }
+        #[cfg(not(any(feature = "db-pg", feature = "db-sqlite", feature = "db-mongo", feature = "db-mysql")))]
+        Driver::None(n) => match *n {},
+    };
+    let sets: Result<Vec<ResultSet>, String> = each!(&s.driver, d => d.run(&text, Some(&req.group), true, Limit::Bytes(HOLD)).await);
+    let set = sets?.into_iter().next().unwrap_or_default();
+    if set.more {
+        return Err("more than 256 MB of rows: narrow it with a filter".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::new();
+        match format.as_str() {
+            "csv" => write_csv(&mut out, &set.columns, &set.rows).map_err(|e| e.to_string())?,
+            "json" => out = json_rows(&set)?,
+            "sql" => out = insert_rows(d, &from, &set)?.into_bytes(),
+            other => return Err(format!("unknown format {other}")),
+        }
+        std::fs::write(&path, out).map_err(|e| format!("can't write {path}: {e}"))?;
+        Ok(set.rows.len())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A set as a JSON array of objects, a row to a line.
+fn json_rows(set: &ResultSet) -> Result<Vec<u8>, String> {
+    let line = |r: &Vec<Value>| {
+        let o: serde_json::Map<String, Value> = set.columns.iter().zip(r).map(|(c, v)| (c.name.clone(), v.clone())).collect();
+        serde_json::to_string(&o).map_err(|e| e.to_string())
+    };
+    let lines = set.rows.iter().map(line).collect::<Result<Vec<_>, _>>()?;
+    Ok(if lines.is_empty() { "[]\n".into() } else { format!("[\n  {}\n]\n", lines.join(",\n  ")) }.into_bytes())
+}
+
+/// A set as one INSERT per row. A SQLite blob is read as its size only, so it can't be written.
+fn insert_rows(d: Dialect, into: &str, set: &ResultSet) -> Result<String, String> {
+    let names = set.columns.iter().map(|c| d.q(&c.name)).collect::<Vec<_>>().join(", ");
+    let mut out = String::new();
+    for r in &set.rows {
+        let mut vals = Vec::with_capacity(r.len());
+        for (v, c) in r.iter().zip(&set.columns) {
+            vals.push(match v {
+                Value::Null => "NULL".to_string(),
+                Value::Number(n) => n.to_string(),
+                Value::Bool(b) => if *b { "1" } else { "0" }.to_string(),
+                Value::Object(o) if o.contains_key("__blob") => return Err(format!("{} holds binary data, which can't go into INSERTs", c.name)),
+                v => {
+                    let s = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+                    let s = if d == Dialect::My { s.replace('\\', "\\\\") } else { s };
+                    format!("'{}'", s.replace('\'', "''"))
+                }
+            });
+        }
+        out += &format!("INSERT INTO {into} ({names}) VALUES ({});\n", vals.join(", "));
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 pub fn db_cancel(session: u64) {
     if let Ok(s) = self::session(session) {
@@ -670,6 +776,12 @@ pub(crate) fn one_expression(d: Dialect, filter: &str) -> Result<(), String> {
 /// `SELECT … FROM t WHERE … ORDER BY … LIMIT … OFFSET …` for a Data page, Postgres, SQLite and MySQL alike.
 #[cfg_attr(not(any(feature = "db-pg", feature = "db-sqlite", feature = "db-mysql")), allow(dead_code))]
 pub(crate) fn page_sql(d: Dialect, from: &str, req: &RowsReq, rowid: bool) -> Result<String, String> {
+    Ok(format!("{} LIMIT {} OFFSET {}", all_sql(d, from, req, rowid)?, PAGE + 1, req.offset))
+}
+
+/// The same without the page: every row the filter matches, for Export.
+#[cfg_attr(not(any(feature = "db-pg", feature = "db-sqlite", feature = "db-mysql")), allow(dead_code))]
+fn all_sql(d: Dialect, from: &str, req: &RowsReq, rowid: bool) -> Result<String, String> {
     one_expression(d, &req.filter)?;
     let mut sql = format!("SELECT {}* FROM {from}", if rowid { "rowid AS \"rowid\", " } else { "" });
     if !req.filter.trim().is_empty() {
@@ -681,7 +793,6 @@ pub(crate) fn page_sql(d: Dialect, from: &str, req: &RowsReq, rowid: bool) -> Re
     if !order.is_empty() {
         sql += &format!(" ORDER BY {}", order.join(", "));
     }
-    sql += &format!(" LIMIT {} OFFSET {}", PAGE + 1, req.offset);
     Ok(sql)
 }
 
@@ -719,6 +830,18 @@ mod tests {
             page_sql(Dialect::My, "`app`.`users`", &req, false).unwrap(),
             "SELECT * FROM `app`.`users` WHERE plan = 'pro' ORDER BY `email` DESC, `id` LIMIT 501 OFFSET 500"
         );
+    }
+
+    #[test]
+    fn exports_inserts_and_json() {
+        let columns = vec![Column { name: "id".into(), ty: String::new() }, Column { name: "note".into(), ty: String::new() }];
+        let set = ResultSet { columns, rows: vec![vec![json!(1), json!("it's \\ here")], vec![json!("2"), Value::Null]], ..Default::default() };
+        assert_eq!(insert_rows(Dialect::Std, "\"t\"", &set).unwrap(), "INSERT INTO \"t\" (\"id\", \"note\") VALUES (1, 'it''s \\ here');\nINSERT INTO \"t\" (\"id\", \"note\") VALUES ('2', NULL);\n");
+        assert!(insert_rows(Dialect::My, "`t`", &set).unwrap().contains("'it''s \\\\ here'"));
+        let back: Value = serde_json::from_slice(&json_rows(&set).unwrap()).unwrap();
+        assert_eq!(back[1], json!({ "id": "2", "note": null }));
+        let blob = ResultSet { columns: vec![Column::default()], rows: vec![vec![json!({ "__blob": 3 })]], ..Default::default() };
+        assert!(insert_rows(Dialect::Std, "t", &blob).is_err());
     }
 
     #[test]

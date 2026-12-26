@@ -11,7 +11,7 @@ use rusqlite::{Batch, Connection, InterruptHandle, OpenFlags};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ColInfo, Column, Dialect, Fill, Group, Limit, Named, Obj, PAGE, PAGE_READ, Page, ResultSet, RowsReq, Structure, page_sql, qi, text};
+use super::{ColInfo, Column, Dialect, Fill, Fk, Group, Limit, Named, Obj, PAGE, PAGE_READ, Page, Ref, ResultSet, RowsReq, Structure, page_sql, qi, text};
 
 pub struct Lite {
     conn: Arc<Mutex<Connection>>,
@@ -75,6 +75,39 @@ fn read_set(stmt: &mut rusqlite::Statement, fill: &mut Fill) -> rusqlite::Result
         set.rows.push(cells);
     }
     Ok(set)
+}
+
+/// A foreign key as SQLite lists it.
+struct Key {
+    table: String,
+    cols: Vec<String>,
+    to: Vec<String>,
+    on_delete: String,
+}
+
+/// The foreign keys of `name`. `REFERENCES t` without columns means t's primary key.
+fn foreign_keys(c: &Connection, name: &str) -> rusqlite::Result<Vec<Key>> {
+    let mut stmt = c.prepare(&format!("PRAGMA foreign_key_list({})", qi(name)))?;
+    let rows: Vec<(i64, String, String, Option<String>, String)> =
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(6)?)))?.collect::<Result<_, _>>()?;
+    let mut keys: Vec<(i64, Key)> = Vec::new();
+    for (id, table, from, to, on_delete) in rows {
+        if keys.last().is_none_or(|(last, _)| *last != id) {
+            keys.push((id, Key { table, cols: Vec::new(), to: Vec::new(), on_delete }));
+        }
+        let k = &mut keys.last_mut().expect("pushed above").1;
+        k.cols.push(from);
+        k.to.extend(to);
+    }
+    let mut keys: Vec<Key> = keys.into_iter().map(|(_, k)| k).collect();
+    for k in keys.iter_mut().filter(|k| k.to.is_empty()) {
+        let mut stmt = c.prepare(&format!("PRAGMA table_info({})", qi(&k.table)))?;
+        let mut pk: Vec<(i64, String)> = stmt.query_map([], |r| Ok((r.get(5)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        pk.retain(|(n, _)| *n > 0);
+        pk.sort();
+        k.to = pk.into_iter().map(|(_, n)| n).collect();
+    }
+    Ok(keys)
 }
 
 #[derive(Deserialize)]
@@ -156,20 +189,29 @@ impl Lite {
             let mut stmt = c.prepare("SELECT name, coalesce(sql, '') FROM sqlite_master WHERE type = 'index' AND tbl_name = ?1 ORDER BY name").map_err(e)?;
             let indexes: Vec<Named> =
                 stmt.query_map([&name], |r| Ok(Named { name: r.get(0)?, def: r.get(1)? })).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
-            let mut stmt = c.prepare(&format!("PRAGMA foreign_key_list({})", qi(&name))).map_err(e)?;
-            let fks: Vec<Named> = stmt
-                .query_map([], |r| {
-                    let (table, from, to): (String, String, Option<String>) = (r.get(2)?, r.get(3)?, r.get(4)?);
-                    Ok(Named { name: from.clone(), def: format!("FOREIGN KEY ({from}) REFERENCES {table}({})", to.unwrap_or_default()) })
-                })
+            let fks = foreign_keys(c, &name)
                 .map_err(e)?
-                .collect::<Result<_, _>>()
-                .map_err(e)?;
+                .into_iter()
+                .map(|k| {
+                    let cols = k.cols.join(", ");
+                    Fk { name: cols.clone(), def: format!("FOREIGN KEY ({cols}) REFERENCES {}({})", k.table, k.to.join(", ")), cols: k.cols, group: "main".into(), table: k.table, to: k.to }
+                })
+                .collect();
+            let mut stmt = c.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").map_err(e)?;
+            let tables: Vec<String> = stmt.query_map([], |r| r.get(0)).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+            let mut refs = Vec::new();
+            for t in tables {
+                for k in foreign_keys(c, &t).map_err(e)? {
+                    if k.table.eq_ignore_ascii_case(&name) {
+                        refs.push(Ref { group: "main".into(), table: t.clone(), cols: k.cols, to: k.to, on_delete: k.on_delete });
+                    }
+                }
+            }
             let mut ddl = format!("{sql};");
             for i in indexes.iter().filter(|i| !i.def.is_empty()) {
                 ddl += &format!("\n{};", i.def);
             }
-            Ok(Structure { columns: cols.drain(..).map(|(_, c)| c).collect(), key, indexes, fks, ddl, ..Default::default() })
+            Ok(Structure { columns: cols.drain(..).map(|(_, c)| c).collect(), key, indexes, fks, refs, ddl, ..Default::default() })
         })
         .await
     }
@@ -282,6 +324,26 @@ mod tests {
         let sets = db.run("SELECT plan FROM users ORDER BY id; UPDATE users SET plan = plan", None, false, ALL).await.unwrap();
         assert_eq!(sets[0].rows, [[json!("team")], [json!("pro")]]);
         assert_eq!(sets[1].affected, Some(2));
+        drop(db);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[tokio::test]
+    async fn foreign_keys_both_ways_and_schema_changes() {
+        let (path, db) = temp_db();
+        let ddl = |sql: &str| json!({ "sql": sql });
+        db.apply(vec![
+            ddl("CREATE TABLE \"orders\" (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users ON DELETE CASCADE)"),
+            ddl("ALTER TABLE \"tags\" ADD COLUMN \"kind\" TEXT"),
+        ])
+        .await
+        .unwrap();
+        let orders = db.structure("main", "orders", "table").await.unwrap();
+        // `REFERENCES users` names no column: it is the primary key.
+        assert_eq!((orders.fks[0].table.as_str(), &orders.fks[0].cols[..], &orders.fks[0].to[..]), ("users", &["user_id".to_string()][..], &["id".to_string()][..]));
+        let users = db.structure("main", "users", "table").await.unwrap();
+        assert_eq!(users.refs, [Ref { group: "main".into(), table: "orders".into(), cols: vec!["user_id".into()], to: vec!["id".into()], on_delete: "CASCADE".into() }]);
+        assert_eq!(db.structure("main", "tags", "table").await.unwrap().columns.len(), 3);
         drop(db);
         let _ = std::fs::remove_file(path);
     }

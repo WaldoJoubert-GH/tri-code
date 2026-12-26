@@ -173,3 +173,147 @@ export function writes(kind: DbKind, text: string): boolean {
   else bare = bare.replace(/'(?:[^']|'')*'/g, "''");
   return /\b(insert|update|delete|merge|drop|alter|truncate|create|grant|revoke|vacuum|reindex|replace|upsert|rename|load|call|optimize|repair|flush|handler)\b/i.test(bare);
 }
+
+// ── every table at once ─────────────────────────────────────────────
+
+/** One table's Pending Edits, with what turns them into statements. `parents`: the tables its
+ *  foreign keys point at, by the same id as `id`. */
+export type Part = { id: string; target: Target; key: string[]; types: Record<string, string>; pending: Pending; parents: string[] };
+export type Change = "add" | "edit" | "delete";
+/** A statement and the Pending Edit it comes from: `at` is the row's key, or a new row's index. */
+export type Step = { id: string; change: Change; at: string; op: SqlOp | MongoOp; text: string };
+
+/** Parents before the tables that point at them; a cycle keeps the order given. */
+export function parentsFirst<T extends { id: string; parents: string[] }>(parts: T[]): T[] {
+  const out: T[] = [];
+  const seen = new Set<string>();
+  const visit = (p: T) => {
+    if (seen.has(p.id)) return;
+    seen.add(p.id);
+    for (const id of p.parents) {
+      const parent = parts.find((x) => x.id === id);
+      if (parent) visit(parent);
+    }
+    out.push(p);
+  };
+  parts.forEach(visit);
+  return out;
+}
+
+/** Every table's Pending Edits in an order foreign keys accept: new rows, parents first; then
+ *  changed cells; then deleted rows, the tables that point at others first. Within a table the
+ *  last row staged is deleted first, so rows pulled in by a cascade go before the row they
+ *  point at. */
+export function steps(parts: Part[]): Step[] {
+  const order = parentsFirst(parts);
+  const one = (p: Part, change: Change, at: string, pending: Pending): Step[] => {
+    if (p.target.kind === "mongo") {
+      const ops = mongoOps(p.target, pending);
+      return ops.map((op, i) => ({ id: p.id, change, at, op, text: mongoText(ops)[i] }));
+    }
+    return sqlOps(p.target, p.key, p.types, pending).map((op) => ({ id: p.id, change, at, op, text: op.sql + ";" }));
+  };
+  return [
+    ...order.flatMap((p) => p.pending.added.flatMap((row, i) => one(p, "add", String(i), { ...emptyPending(), added: [row] }))),
+    ...order.flatMap((p) => Object.keys(p.pending.edits).filter((k) => !p.pending.deleted[k]).flatMap((k) => one(p, "edit", k, { ...emptyPending(), edits: { [k]: p.pending.edits[k] } }))),
+    ...[...order].reverse().flatMap((p) => Object.keys(p.pending.deleted).reverse().flatMap((k) => one(p, "delete", k, { ...emptyPending(), deleted: { [k]: p.pending.deleted[k] } }))),
+  ];
+}
+
+/** The rows of another table whose foreign key points at these rows, as a WHERE expression.
+ *  Null when none can: every value is NULL. */
+export function refFilter(kind: DbKind, cols: string[], to: string[], rows: Record<string, Cell>[]): string | null {
+  const full = rows.filter((r) => to.every((c) => r[c] !== null && r[c] !== undefined));
+  if (!full.length) return null;
+  if (cols.length === 1) return `${qi(cols[0], kind)} IN (${[...new Set(full.map((r) => lit(kind, r[to[0]])))].join(", ")})`;
+  return full.map((r) => `(${cols.map((c, i) => `${qi(c, kind)} = ${lit(kind, r[to[i]])}`).join(" AND ")})`).join(" OR ");
+}
+
+// ── filters ─────────────────────────────────────────────────────────
+
+export const FILTER_OPS = ["=", "≠", "contains", ">", "<", "is empty", "is not empty"] as const;
+export type FilterOp = (typeof FILTER_OPS)[number];
+
+/** `filter` narrowed by one more condition, in the filter box's own language: a WHERE
+ *  expression, or a filter document. */
+export function addFilter(kind: DbKind, filter: string, col: ColType, op: FilterOp, value: Cell): string {
+  const cond = kind === "mongo" ? mongoCond(col, op, value) : sqlCond(kind, col, op, value);
+  const now = filter.trim();
+  if (!now || (kind === "mongo" && /^\{\s*\}$/.test(now))) return cond;
+  if (kind === "mongo") return `{ "$and": [${now}, ${cond}] }`;
+  // An OR (or a comment) in what is there must not swallow the new condition.
+  return `${/\bor\b|--|#/i.test(now) ? `(${now}\n)` : now} AND ${cond}`;
+}
+export type ColType = { name: string; type: string };
+
+function sqlCond(kind: DbKind, col: ColType, op: FilterOp, value: Cell): string {
+  const c = qi(col.name, kind);
+  if (op === "is empty") return `${c} IS NULL`;
+  if (op === "is not empty") return `${c} IS NOT NULL`;
+  const text = kind === "postgres" ? `${c}::text` : kind === "mysql" ? `CAST(${c} AS CHAR)` : c;
+  if (op === "contains") {
+    const like = String(editText(value)).replace(/[!%_]/g, (x) => "!" + x);
+    return `${text} ${kind === "postgres" ? "ILIKE" : "LIKE"} ${lit(kind, `%${like}%`)} ESCAPE '!'`;
+  }
+  const side = (kind === "postgres" && NO_EQUALS.test(col.type)) || (kind === "mysql" && MY_NO_EQUALS.test(col.type) && /json|bit/i.test(col.type)) ? text : c;
+  return `${side} ${op === "≠" ? "<>" : op} ${lit(kind, value)}`;
+}
+
+function mongoCond(col: ColType, op: FilterOp, value: Cell): string {
+  const v =
+    op === "=" ? value
+    : op === "is empty" ? null
+    : op === "is not empty" ? { $ne: null }
+    : op === "contains" ? { $regex: String(editText(value)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" }
+    : { [{ "≠": "$ne", ">": "$gt", "<": "$lt" }[op]]: value };
+  return JSON.stringify({ [col.name]: v });
+}
+
+// ── problems ────────────────────────────────────────────────────────
+
+const JSON_TYPE = /^jsonb?$/i;
+
+/** What the database will likely refuse in a table's Pending Edits, before it is asked. It has the
+ *  last word (a trigger may fill a column), so these warn and don't block. */
+export function rowProblems(kind: DbKind, columns: { name: string; type: string; nullable: boolean; default: string | null; pk?: boolean }[], p: Pending): { change: Change; at: string; msg: string }[] {
+  if (kind === "mongo") return [];
+  const out: { change: Change; at: string; msg: string }[] = [];
+  const check = (change: Change, at: string, row: Record<string, Cell>, fresh: boolean) => {
+    for (const c of columns) {
+      if (!fresh && !(c.name in row)) continue;
+      const v = row[c.name] ?? null;
+      const none = v === null || (fresh && v === "");
+      if (none) {
+        // SQLite fills an INTEGER PRIMARY KEY itself.
+        const filled = fresh && (c.default !== null || (kind === "sqlite" && !!c.pk && /^integer$/i.test(c.type)));
+        if (!c.nullable && !filled) out.push({ change, at, msg: `${c.name} can't be empty` });
+        continue;
+      }
+      if (JSON_TYPE.test(c.type) && typeof v === "string") {
+        try {
+          JSON.parse(v);
+        } catch {
+          out.push({ change, at, msg: `${c.name} isn't valid JSON` });
+        }
+      } else if (kind !== "sqlite" && /^(tinyint|smallint|mediumint|int|integer|bigint)\b/i.test(c.type) && !/^\s*[+-]?\d+\s*$/.test(String(v))) {
+        out.push({ change, at, msg: `${c.name} needs a whole number, not “${String(v).slice(0, 40)}”` });
+      }
+    }
+  };
+  p.added.forEach((r, i) => check("add", String(i), r, true));
+  for (const k of Object.keys(p.edits)) if (!p.deleted[k]) check("edit", k, p.edits[k].set, false);
+  return out;
+}
+
+// ── copying rows ────────────────────────────────────────────────────
+
+const plain = (v: Cell) => (v === null || v === undefined ? "" : typeof v === "object" ? cellText(v) : String(v));
+const quoteCsv = (s: string) => (/[",\r\n]|^ | $/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+
+/** Rows as text for the clipboard. */
+export function rowsAs(format: "csv" | "tsv" | "json" | "sql", t: Target, cols: string[], rows: Record<string, Cell>[]): string {
+  if (format === "json") return JSON.stringify(rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? null]))), null, 2);
+  if (format === "sql") return rows.map((r) => sqlOps(t, [], {}, { ...emptyPending(), added: [Object.fromEntries(cols.map((c) => [c, r[c] ?? null]))] })[0].sql + ";").join("\n");
+  if (format === "tsv") return rows.map((r) => cols.map((c) => plain(r[c] ?? null).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+  return [cols, ...rows.map((r) => cols.map((c) => plain(r[c] ?? null)))].map((l) => l.map(quoteCsv).join(",")).join("\n");
+}

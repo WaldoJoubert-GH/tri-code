@@ -148,14 +148,75 @@ button.db-grp:focus-visible { outline-offset: -1px; }
 .db-doc-h { padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
 .db-doc pre { margin: 0; flex: 1; overflow: auto; padding: 10px; font: calc(12px * var(--fk, 1))/1.5 var(--mono); }
 
-.db-pending { flex: none; display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-top: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
-.db-pending.bad { border-top-color: color-mix(in srgb, var(--bad) 50%, var(--line)); background: color-mix(in srgb, var(--bad) 10%, var(--panel)); color: var(--bad); }
-.db-pending .cnt { display: inline-flex; gap: 10px; }
-.db-pending .cnt span { display: inline-flex; gap: 4px; align-items: center; }
-.db-pending .sq { width: 8px; height: 8px; border-radius: calc(2px * var(--rk, 1)); display: inline-block; }
-.db-pending .sq.mod { background: var(--accent); }
-.db-pending .sq.add { background: var(--ok); }
-.db-pending .sq.del { background: var(--bad); }
+/* The Changes tray (design/database-editing-prototype.html, variant C). */
+.db-tray { width: 330px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.db-tray-h { flex: none; min-height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.db-tray-b { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
+.db-tray-b h4 { display: flex; margin: 12px 4px 4px 6px; font-size: calc(12px * var(--fk, 1)); font-weight: 600; color: var(--muted); }
+.db-tray-f { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 8px; border-top: 1px solid var(--line); background: var(--panel); }
+.db-tray-more { padding: 2px 6px 6px; }
+.db-chg { display: flex; gap: 8px; align-items: flex-start; padding: 5px 3px 5px 6px; border-radius: calc(5px * var(--rk, 1)); }
+.db-chg:hover { background: var(--hover); }
+.db-chg.refused { background: color-mix(in srgb, var(--bad) 14%, transparent); box-shadow: inset 2px 0 var(--bad); }
+.db-chg .mk { width: 9px; flex: none; font: 700 calc(12px * var(--fk, 1))/1.5 var(--mono); }
+.db-chg.add .mk { color: var(--ok); }
+.db-chg.edit .mk { color: var(--accent); }
+.db-chg.delete .mk { color: var(--bad); }
+.db-chg-m { flex: 1; min-width: 0; text-align: start; display: flex; flex-direction: column; }
+.db-chg-m .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-chg-m .d { white-space: normal; font: calc(11.5px * var(--fk, 1))/1.5 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.db-chg-m .d b { color: var(--text); font-weight: 400; }
+.db-note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; margin-bottom: 6px; border-radius: calc(6px * var(--rk, 1)); background: color-mix(in srgb, var(--warn) 13%, transparent); overflow-wrap: anywhere; }
+.db-note > div { min-width: 0; white-space: pre-line; }
+.db-note > svg { flex: none; margin-top: 2px; color: var(--warn); }
+.db-note.bad { background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.db-note.bad > svg { color: var(--bad); }
+.db-note.info { background: var(--panel); }
+.db-note.info > svg { color: var(--accent); }
+.db-note .db-row { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* A narrow window has no room beside the grid: the tray goes under it, and only with something to say. */
+.dbwin { container: dbwin / inline-size; }
+@container dbwin (max-width: 820px) {
+  .db-ph { flex-wrap: wrap; height: auto; min-height: 32px; padding-block: 3px; }
+  .db-split { flex-direction: column; }
+  .db-tray { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); }
+  .db-tray:not(:has(.db-tray-f, .db-note)) { display: none; }
+  .db-split > .db-doc { width: auto; max-height: 40%; border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* Selecting and deleting rows. */
+.db-picked { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 11%, var(--bg)); }
+.db-btn.db-del { color: var(--bad); }
+.db-ib.on { color: var(--accent); }
+.db-grid td.rn { cursor: pointer; min-width: 56px; padding-left: 26px; }
+.db-grid tr.r-pick td:not(.rn) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.db-grid tr.r-pick td.rn { color: var(--accent); font-weight: 700; }
+/* Over the number and out of the flow, so pointing at a row moves nothing. */
+.db-rowdel { position: absolute; inset: 0 auto 0 0; width: 22px; display: grid; place-items: center; color: var(--bad); opacity: 0; }
+.db-grid tr:hover .db-rowdel, .db-rowdel:focus-visible { opacity: 1; }
+.db-rowdel:hover { background: color-mix(in srgb, var(--bad) 18%, transparent); }
+.db-fk { display: inline-grid; margin-inline-start: 5px; vertical-align: -1px; color: var(--accent); opacity: 0; }
+.db-grid td:hover .db-fk, .db-grid td.sel .db-fk { opacity: 1; }
+/* ⋯ buttons: there on hover and focus, their room always kept. */
+.db-more-b { width: 18px; height: 18px; opacity: 0; }
+.db-obj:hover .db-more-b, .db-grid th:hover .db-more-b, .db-more-b:focus-visible { opacity: 1; }
+.db-grid th .db-more-b { margin: -2px -4px -2px auto; }
+.db-obj .db-more-b { margin-right: -6px; }
+.db-grp-row { display: flex; align-items: center; padding-right: 6px; }
+.db-grp-row .db-grp { flex: 1; min-width: 0; }
+
+/* Dialog forms (TableDialogs.tsx). */
+.db-wrap { flex-wrap: wrap; }
+.db-dlg select, .db-dlg input:not([type=checkbox], [type=radio], [type=file]) { height: 28px; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); background: var(--bg-solid); padding: 0 8px; outline: 0; font-size: calc(12.5px * var(--fk, 1)); color: var(--text); min-width: 0; }
+.db-dlg select:focus, .db-dlg input:focus, .db-long:focus { border-color: var(--accent); }
+.db-long { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--bg-solid); color: var(--text); padding: 8px 10px; outline: 0; font: calc(12px * var(--fk, 1))/1.5 var(--mono); }
+.db-cols { width: 100%; border-collapse: collapse; }
+.db-cols th { text-align: start; padding: 0 6px 4px 0; font-size: calc(11px * var(--fk, 1)); font-weight: 600; color: var(--muted); }
+.db-cols td { padding: 2px 6px 2px 0; }
+.db-cols td input:not([type=checkbox], [type=radio]) { width: 100%; }
+.db-dlg .db-hint { margin-top: 0; }
+.db-pill.skip { color: var(--warn); }
+
 .db-status { height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 8px; border-top: 1px solid var(--line); background: var(--panel); font-size: calc(11.5px * var(--fk, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; }
 
 /* Query. */
@@ -213,6 +274,9 @@ button.db-grp:focus-visible { outline-offset: -1px; }
 .db-sv table { border-collapse: collapse; width: 100%; }
 .db-sv td, .db-sv th { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .db-sv th { font-size: calc(11px * var(--fk, 1)); color: var(--muted); font-weight: 600; }
+.db-sv h4 { text-transform: none; letter-spacing: 0; font-size: calc(12px * var(--fk, 1)); }
+.db-sv td.act { width: 1%; white-space: nowrap; }
+.db-sv td.act .db-ib { display: inline-grid; }
 .db-sv .pk { color: var(--accent); font: 600 calc(11px * var(--fk, 1)) var(--mono); }
 .db-ddl { background: var(--panel); border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); padding: 10px 12px; font: calc(12px * var(--fk, 1))/1.6 var(--mono); white-space: pre; overflow: auto; margin: 0; }
 

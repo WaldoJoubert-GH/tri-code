@@ -1,9 +1,9 @@
 // The Database Window (ADR 0004, design/database-window.html): one Connection per window. A
-// schema tree on the left; Data (a paged grid with Pending Edits), Query and Structure on the
-// right. Without a Connection the window shows the project's Connections and the form.
+// schema tree on the left; Data (a paged grid beside the Changes tray), Query and Structure on
+// the right. Without a Connection the window shows the project's Connections and the form.
 
 import { activeElement, onWindows, viewOf } from "../../shared/screens";
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { EditorState, Compartment } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from "@codemirror/view";
@@ -14,13 +14,15 @@ import { MariaSQL, MySQL, PostgreSQL, SQLite, sql } from "@codemirror/lang-sql";
 import { json } from "@codemirror/lang-json";
 import { type Project, type Tab, isRemote, newId, setTabDb } from "../../shared/state/state";
 import {
-  type DbConn, type DbTarget, type EnvVar, type Obj, type ResultSet, type SavedQuery, type Win, addRow, apply, cancelQuery, closeReview, connOf, connsOf, copyCsv, discard,
-  envVars, exportCsv, isBookConn, isMaria, isSheet, loadConns, loadPage, loadSchema, moreRows, openObj, openQueryText, openSession, pendingOf, queryDirty, removeConn,
+  type At, type DbConn, type DbTarget, type EnvVar, type Fk, type Obj, type ResultSet, type SavedQuery, type Sel, type Win, addRow, addRows, apply, cancelQuery, closeReview, connOf, connsOf, copyCsv, dropRows,
+  duplicateRows, envVars, exportCsv, exportTable, narrow, objKey, openDialog, pendingTotal, redo, setCells, setPicked, toggleColumn, unlock, isBookConn, isMaria, isSheet, loadConns, loadPage, loadSchema, moreRows, openObj, openQueryText, openSession, pendingOf, queryDirty, removeConn,
   removeQuery, renameQuery, review, rowObj, runQuery, saveConn, saveQuery, savedById, savedOf, setCell, setDoc, setStarter, sheetPathOf,
   setFilter, setQuery, setResTab, setSelCell, setView, showResult, showTable, structOf, testConn, toggleDelete, toggleGroup, toggleSort, turnPage, undo, wins,
 } from "./db";
-import { openCtxMenu } from "../../shared/ui/ctxmenu";
-import { type Cell, type DbKind, cellText, editText, isNested, isOpaque, parseInput, pendingCount, rowKey, writes } from "./dbsql";
+import { type CtxItem, openCtxMenu } from "../../shared/ui/ctxmenu";
+import { type Cell, type DbKind, cellText, editText, isNested, isOpaque, parseInput, pendingCount, refFilter, rowKey, rowsAs, writes } from "./dbsql";
+import { ChangesTray } from "./ChangesTray";
+import { Dialogs } from "./TableDialogs";
 import { Icon } from "../../shared/ui/lucide";
 import { highlight, theme } from "../../shared/codemirror/cm";
 import { ask, flash } from "../../shared/ui/ui";
@@ -90,7 +92,7 @@ export default function DbPanel(props: { project: Project; tab: Tab; focused: bo
     <div class="dbwin" classList={{ prod: conn()?.tag === "prod" }}>
       <Show when={form()} fallback={
         <Show when={props.tab.db ? conn() : undefined} fallback={<StartPage project={p()} tab={props.tab} missing={!!props.tab.db && !!connsOf(p())} onNew={() => setForm("new")} onEdit={(c) => setForm(c)} />}>
-          {(c) => <Main project={p()} tab={props.tab} conn={c()} win={w()} focused={props.focused} onEdit={() => setForm(c())} />}
+          {(c) => <Main project={p()} tab={props.tab} conn={w()?.unlocked ? { ...c(), readOnly: false } : c()} win={w()} focused={props.focused} onEdit={() => setForm(c())} />}
         </Show>
       }>
         {(f) => (
@@ -331,6 +333,30 @@ function Main(props: { project: Project; tab: Tab; conn: DbConn; win: Win | unde
     }
   };
   onCleanup(onWindows("keydown", onKey));
+  /** A table's menu, from its ⋯ button or a right-click. */
+  const tableMenu = (e: MouseEvent, t: Sel) => {
+    const lock = schemaLock(props.conn);
+    const open = async (then?: () => void) => { await openObj(id, t); then?.(); };
+    // The dialogs read the table's structure, so it is opened first.
+    const dialog = (kind: "rename" | "copy" | "empty" | "drop") => () => void open(() => openDialog(id, { t: kind, table: t }));
+    const items: CtxItem[] = [
+      { label: "Open", run: () => void open() },
+      { label: "Structure", run: () => void open(() => setView(id, "structure")) },
+      { label: "Copy name", run: () => copy(t.name) },
+      { label: "Export as CSV…", run: () => void exportTable(id, t, "csv") },
+      { label: "Export as JSON…", run: () => void exportTable(id, t, "json") },
+    ];
+    if (props.conn.kind !== "mongo") items.push({ label: "Export as SQL…", run: () => void exportTable(id, t, "sql") });
+    if (t.kind === "table" && lock !== "none") items.push(
+      "sep",
+      { label: "Rename…", disabled: !!lock, run: dialog("rename") },
+      { label: "Duplicate…", disabled: !!lock, run: dialog("copy") },
+      "sep",
+      { label: "Empty table…", disabled: !!lock, run: dialog("empty") },
+      { label: "Drop table…", disabled: !!lock, run: dialog("drop") },
+    );
+    openCtxMenu(e, items);
+  };
   /** The Data view shows the Query Result, not the table's rows. */
   const resultShown = () => w()?.view === "data" && w()?.source === "query";
   const objLabel = () => (w()?.obj ? (homeGroup(props.conn, w()) !== undefined && w()!.obj!.group !== homeGroup(props.conn, w()) ? `${w()!.obj!.group}.` : "") + w()!.obj!.name : "");
@@ -361,11 +387,16 @@ function Main(props: { project: Project; tab: Tab; conn: DbConn; win: Win | unde
             <For each={groups()}>
               {(g) => (
                 <>
+                  <div class="db-grp-row">
                   <button type="button" class="db-grp" classList={{ shut: w()?.shut.includes(g.name) }} aria-expanded={!w()?.shut.includes(g.name)} onClick={() => toggleGroup(id, g.name)}>
                     <Icon name="chevron-down" size={12} class="chev" />
                     {isSheet(props.conn) ? (isBookConn(props.conn) ? "sheets · " : "file · ") + props.conn.name : <>{props.conn.kind === "mongo" || props.conn.kind === "mysql" ? "database · " : props.conn.kind === "postgres" ? "schema · " : ""}{g.name}</>}
                     <span class="db-grow" /><span class="db-c">{g.objects.length}</span>
                   </button>
+                  <Show when={schemaLock(props.conn) === null}>
+                    <button class="db-ib db-grp-add" title={`New table in ${g.name}`} onClick={() => openDialog(id, { t: "newTable", group: g.name })}><Icon name="plus" size={12} /></button>
+                  </Show>
+                  </div>
                   <Show when={!w()?.shut.includes(g.name)}>
                     <For each={g.objects}>
                       {(o) => (
@@ -373,11 +404,13 @@ function Main(props: { project: Project; tab: Tab; conn: DbConn; win: Win | unde
                           class="db-obj"
                           classList={{ on: w()?.obj?.group === g.name && w()?.obj?.name === o.name, sys: o.kind === "system", view: o.kind === "view" }}
                           onClick={() => openObj(id, { group: g.name, name: o.name, kind: o.kind })}
+                          onContextMenu={(e) => tableMenu(e, { group: g.name, name: o.name, kind: o.kind })}
                         >
                           <Icon name={OBJ_ICON[o.kind]} size={13} />
                           <span class="n">{o.name}</span>
                           <Show when={pendingCount(w()?.pending[`${g.name}.${o.name}`])}><span class="db-dirty" title="Pending Edits" /></Show>
                           <span class="db-c">{o.kind === "view" ? "view" : fmtCount(o.count)}</span>
+                          <button class="db-ib db-more-b" title={`${o.name}: more`} onClick={(e) => tableMenu(e, { group: g.name, name: o.name, kind: o.kind })}><Icon name="ellipsis" size={13} /></button>
                         </div>
                       )}
                     </For>
@@ -410,12 +443,22 @@ function Main(props: { project: Project; tab: Tab; conn: DbConn; win: Win | unde
           <Show when={w()?.view === "data" && !resultShown()}><DataView project={props.project} tab={props.tab} conn={props.conn} win={w()} focused={props.focused} /></Show>
           <Show when={resultShown()}><ResultPane project={props.project} tabId={id} win={w()} inData tableLabel={objLabel()} /></Show>
           <Show when={w()?.view === "query"}><QueryView project={props.project} tabId={id} conn={props.conn} win={w()} focused={props.focused} /></Show>
-          <Show when={w()?.view === "structure"}><StructureView conn={props.conn} win={w()} /></Show>
+          <Show when={w()?.view === "structure"}><StructureView tabId={id} conn={props.conn} win={w()} /></Show>
         </div>
-        <Show when={w()?.review}>{(r) => <Review project={props.project} tabId={id} conn={props.conn} review={r()} />}</Show>
+        <Show when={w()?.review}>{(r) => <Review tabId={id} conn={props.conn} review={r()} />}</Show>
+        <Show when={w()?.dialog} keyed>{(d) => <Dialogs tabId={id} conn={props.conn} win={w()!} dialog={d} />}</Show>
       </div>
     </Show>
   );
+}
+
+const copy = (text: string, said = "copied") => { navigator.clipboard?.writeText(text); flash(said); };
+
+/** Why tables and columns can't be changed: `none` where the window has no such thing (MongoDB, a
+ *  spreadsheet), a reason to show, or null when they can. */
+function schemaLock(conn: DbConn): string | null {
+  if (conn.kind === "mongo" || isSheet(conn)) return "none";
+  return conn.readOnly ? roWhy(conn) : null;
 }
 
 const SAVED_GROUP = "\u0000saved";
@@ -521,13 +564,31 @@ function lockReason(conn: DbConn, win: Win | undefined): string | null {
 }
 
 function DataTools(props: { tabId: string; conn: DbConn; win: Win | undefined }): JSX.Element {
+  const id = props.tabId;
   const locked = () => lockReason(props.conn, props.win) !== null;
+  const hidden = () => (props.win?.obj ? props.win.hidden[objKey(props.win.obj)] ?? [] : []);
+  const exportMenu = (e: MouseEvent) => {
+    const o = props.win?.obj;
+    if (!o) return;
+    const which = props.win?.filter ? "Filtered rows" : "Every row";
+    openCtxMenu(e, (["csv", "json", ...(props.conn.kind === "mongo" ? [] : ["sql" as const])] as const).map((f) => ({ label: `${which} as ${f === "sql" ? "SQL INSERTs" : f.toUpperCase()}…`, run: () => void exportTable(id, o, f) })));
+  };
+  const columnsMenu = (e: MouseEvent) => {
+    const cols = props.win?.page?.columns ?? [];
+    openCtxMenu(e, cols.map((c) => {
+      const off = hidden().includes(c.name);
+      return { label: `${off ? "Show" : "Hide"} ${c.name}`, disabled: !off && cols.length - hidden().length < 2, run: () => toggleColumn(id, c.name) };
+    }));
+  };
   return (
     <div class="db-row">
-      <button class="db-btn" disabled={locked()} onClick={() => addRow(props.tabId)} title="New row (n)">
+      <button class="db-btn" disabled={locked()} onClick={() => addRow(id)} title="New row (n)">
         <Icon name="plus" size={13} />{props.conn.kind === "mongo" ? "Document" : "Row"}
       </button>
-      <button class="db-ib" title="Reload (r)" onClick={() => loadPage(props.tabId)}><Icon name="refresh-cw" size={13} /></button>
+      <button class="db-ib" disabled={locked()} title="Import CSV" onClick={() => openDialog(id, { t: "import" })}><Icon name="upload" size={13} /></button>
+      <button class="db-ib" title="Export" onClick={exportMenu}><Icon name="download" size={13} /></button>
+      <button class="db-ib" classList={{ on: !!hidden().length }} title={hidden().length ? `Columns (${hidden().length} hidden)` : "Columns"} onClick={columnsMenu}><Icon name="columns-3" size={13} /></button>
+      <button class="db-ib" title="Reload (r)" onClick={() => loadPage(id)}><Icon name="refresh-cw" size={13} /></button>
     </div>
   );
 }
@@ -537,19 +598,30 @@ function DataTools(props: { tabId: string; conn: DbConn; win: Win | undefined })
 /** One row of the grid: a new row, or a loaded one with its Pending Edits laid over. */
 type GridRow = { added?: number; page?: number; values: Record<string, Cell>; key: string; deleted: boolean; changed: Set<string> };
 
+/** Whether each window shows its Changes tray, and as SQL: kept while the app runs. */
+const [trayOff, setTrayOff] = createSignal(false);
+const [traySql, setTraySql] = createSignal(false);
+
 function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | undefined; focused: boolean }): JSX.Element {
   const id = props.tab.id;
   const w = () => props.win;
-  const cols = () => w()?.page?.columns ?? [];
+  const allCols = () => w()?.page?.columns ?? [];
+  const cols = createMemo(() => {
+    const o = w()?.obj;
+    const hidden = (o && w()?.hidden[objKey(o)]) ?? [];
+    return allCols().filter((c) => !hidden.includes(c.name));
+  });
   const struct = () => structOf(w());
   const info = (name: string) => struct()?.columns.find((c) => c.name === name);
   const key = () => struct()?.key ?? [];
   const lock = () => lockReason(props.conn, w());
   const [editing, setEditing] = createSignal<{ r: number; c: number } | null>(null);
   const [filterText, setFilterText] = createSignal(w()?.filter ?? "");
-  createEffect(on(() => w()?.obj?.name, () => setFilterText(w()?.filter ?? "")));
+  createEffect(on(() => [w()?.obj?.name, w()?.filter], () => setFilterText(w()?.filter ?? "")));
   let gridEl!: HTMLDivElement;
   let filterEl!: HTMLInputElement;
+  /** Where a Shift range starts. */
+  let anchor = 0;
 
   const rows = createMemo<GridRow[]>(() => {
     const page = w()?.page;
@@ -560,21 +632,37 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
       const values = rowObj(page.columns, r);
       const k = rowKey(key(), values);
       const set = pend?.edits[k]?.set ?? {};
-      return { page: i, values: { ...values, ...set }, key: k, deleted: !!pend?.deleted[k], changed: new Set(Object.keys(set)) };
+      return { page: i, values: { ...values, ...set }, key: key().length ? k : `#${i}`, deleted: !!pend?.deleted[k], changed: new Set(Object.keys(set)) };
     });
     return [...added, ...loaded];
   });
+  const picked = createMemo(() => new Set(w()?.picked ?? []));
+  /** What an action is on: the ticked rows, else the one the cursor is in. */
+  const target = () => {
+    const list = rows().filter((r) => picked().has(r.key));
+    const cur = rows()[sel().r];
+    return list.length ? list : cur ? [cur] : [];
+  };
 
-  const at = (r: GridRow) => (r.added !== undefined ? { added: r.added } : { page: r.page! });
+  const at = (r: GridRow): At => (r.added !== undefined ? { added: r.added } : { page: r.page! });
   const sel = () => w()?.sel ?? { r: 0, c: 0 };
   const cellEl = (r: number, c: number) => gridEl?.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`);
+  const reveal = () => requestAnimationFrame(() => cellEl(sel().r, sel().c)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  // The tray's Go to row moves the cursor from outside.
+  createEffect(on(() => w()?.sel, reveal, { defer: true }));
 
   const canEdit = (r: GridRow, col: string): string | null => {
     if (lock() !== null) return lock() || "loading";
-    if (r.deleted) return "deleted row";
-    if (r.added === undefined && key().includes(col)) return "the key finds the row: change it in the Query view";
+    if (r.deleted) return "this row is staged for deletion";
+    if (r.added === undefined && (col === "rowid" || (props.conn.kind === "mongo" && col === "_id"))) return "this column finds the row and can't change";
     if (isOpaque(r.values[col] ?? null)) return "this value is cut or binary";
     return null;
+  };
+  /** Say why the table can't be edited. True when it can't. */
+  const refuse = () => {
+    if (lock() === null) return false;
+    flash(lock() || "loading");
+    return true;
   };
   const startEdit = () => {
     const r = rows()[sel().r];
@@ -584,6 +672,10 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
     if (why) return void flash(why);
     setEditing({ r: sel().r, c: sel().c });
   };
+  const valueOf = (r: GridRow, col: string, text: string) => {
+    const ci = info(col);
+    return parseInput(props.conn.kind, text, r.values[col] ?? null, ci?.type ?? allCols().find((c) => c.name === col)?.type ?? "", ci?.nullable ?? true);
+  };
   const commit = (text: string) => {
     const e = editing();
     setEditing(null);
@@ -591,50 +683,134 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
     const r = rows()[e.r];
     const col = cols()[e.c];
     if (!r || !col) return;
-    const was = r.values[col.name] ?? null;
-    const ci = info(col.name);
-    setCell(id, at(r), col.name, parseInput(props.conn.kind, text, was, ci?.type ?? col.type, ci?.nullable ?? true));
+    if (text !== editText(r.values[col.name] ?? null)) setCell(id, at(r), col.name, valueOf(r, col.name, text));
     gridEl?.focus();
   };
-  const move = (dr: number, dc: number) => {
-    const r = Math.max(0, Math.min(rows().length - 1, sel().r + dr));
+  const move = (dr: number, dc: number, extend = false) => {
+    const from = sel().r;
+    const r = Math.max(0, Math.min(rows().length - 1, from + dr));
     const c = Math.max(0, Math.min(cols().length - 1, sel().c + dc));
+    if (extend) {
+      if (!picked().size) anchor = from;
+      range(r);
+    }
     setSelCell(id, r, c);
-    requestAnimationFrame(() => cellEl(r, c)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  };
+  const range = (to: number) => setPicked(id, rows().slice(Math.min(anchor, to), Math.max(anchor, to) + 1).map((r) => r.key));
+  const tick = (i: number) => {
+    const k = rows()[i]?.key;
+    if (k === undefined) return;
+    setPicked(id, picked().has(k) ? [...picked()].filter((x) => x !== k) : [...picked(), k]);
+    anchor = i;
+  };
+  const tickAll = () => setPicked(id, rows().length && rows().every((r) => picked().has(r.key)) ? [] : rows().map((r) => r.key));
+  /** A click on a row's number, or on a cell with Ctrl or Shift held. */
+  const pickAt = (e: MouseEvent, i: number) => {
+    if (e.shiftKey) {
+      if (!picked().size) anchor = sel().r;
+      range(i);
+    } else tick(i);
+    setSelCell(id, i, sel().c);
+  };
+
+  const remove = (list = target()) => { if (!refuse() && list.length) toggleDelete(id, list.map(at)); };
+  const duplicate = () => {
+    if (refuse() || !target().length) return;
+    const lost = duplicateRows(id, target().map(at));
+    if (lost.length) flash(`left out ${lost.join(", ")}: too long or binary to copy`);
+  };
+  const setNull = () => {
+    const r = rows()[sel().r];
+    const col = cols()[sel().c]?.name;
+    if (r && col) setCell(id, at(r), col, null);
+  };
+  const copyRows = (format: "csv" | "tsv" | "json" | "sql", list = target()) => {
+    const names = cols().map((c) => c.name).filter((c) => c !== "rowid");
+    if (format === "sql" && list.some((r) => names.some((c) => isOpaque(r.values[c] ?? null)))) return void flash("a value is cut or binary: export the table instead");
+    const o = w()!.obj!;
+    copy(rowsAs(format, { kind: props.conn.kind, group: o.group, name: o.name }, names, list.map((r) => r.values)), `copied ${list.length} ${list.length === 1 ? "row" : "rows"}`);
+  };
+  /** Tab-separated text, as spreadsheets copy it: over the cells from the cursor on, then new rows. */
+  const paste = (text: string) => {
+    if (refuse()) return;
+    const lines = text.replace(/\r?\n$/, "").split(/\r?\n/).map((l) => l.split("\t"));
+    const cells: Parameters<typeof setCells>[1] = [];
+    const fresh: Record<string, Cell>[] = [];
+    let skipped = 0;
+    lines.forEach((line, i) => {
+      const r = rows()[sel().r + i];
+      const row: Record<string, Cell> = {};
+      line.forEach((t, j) => {
+        const col = cols()[sel().c + j]?.name;
+        if (!col) return;
+        if (!r) row[col] = parseInput(props.conn.kind, t, null, info(col)?.type ?? "", info(col)?.nullable ?? true);
+        else if (canEdit(r, col)) skipped++;
+        else cells.push({ at: at(r), col, value: valueOf(r, col, t) });
+      });
+      if (!r) fresh.push(row);
+    });
+    if (cells.length) setCells(id, cells);
+    if (fresh.length) addRows(id, fresh);
+    flash(`pasted ${lines.length} ${lines.length === 1 ? "row" : "rows"}${fresh.length ? `, ${fresh.length} new` : ""}${skipped ? ` · ${skipped} cells can't change` : ""}`);
+  };
+
+  const fkOf = (col: string): Fk | undefined => struct()?.fks.find((f) => f.cols.length === 1 && f.cols[0] === col);
+  const openFk = (f: Fk, r: GridRow) => {
+    const filter = refFilter(props.conn.kind, f.to, f.cols, [r.values]);
+    if (filter) void openObj(id, { group: f.group, name: f.table, kind: "table" }, filter);
   };
 
   const onKey = (e: KeyboardEvent) => {
-    if (!props.focused || w()?.view !== "data" || w()?.review || editing()) return;
+    if (!props.focused || w()?.view !== "data" || w()?.review || w()?.dialog || editing() || e.defaultPrevented) return;
     const t = e.target as HTMLElement | null;
-    const typing = !!t?.closest("input, textarea, select, .cm-editor");
+    const typing = !!t?.closest("input:not([type=checkbox]), textarea, select, .cm-editor");
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && !e.altKey && e.key.toLowerCase() === "s") {
+    const k0 = e.key.toLowerCase();
+    if (mod && !e.altKey && k0 === "s") {
       e.preventDefault();
-      if (pendingCount(pendingOf(w()))) review(props.project, id);
+      if (pendingTotal(w())) review(props.conn, id);
       else flash("no Pending Edits");
       return;
     }
     if (typing || e.altKey) return;
-    if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); return undo(id); }
-    if (mod) return;
+    if (mod) {
+      const mods: Record<string, () => void> = {
+        z: () => (e.shiftKey ? redo(id) : undo(id)),
+        y: () => redo(id),
+        a: tickAll,
+        c: () => {
+          const r = rows()[sel().r];
+          const col = cols()[sel().c]?.name;
+          if (picked().size) copyRows("tsv");
+          else if (r && col) copy(editText(r.values[col] ?? null));
+        },
+      };
+      // Text picked out with the mouse is copied as usual.
+      if (mods[k0] && !(k0 === "c" && gridEl && viewOf(gridEl).getSelection()?.toString())) { e.preventDefault(); mods[k0](); }
+      return;
+    }
+    // A focused button keeps its own keys.
+    if (t?.closest("button, summary, a") && (e.key === "Enter" || e.key === " ")) return;
     const keys: Record<string, () => void> = {
-      ArrowUp: () => move(-1, 0), ArrowDown: () => move(1, 0), ArrowLeft: () => move(0, -1), ArrowRight: () => move(0, 1),
-      Home: () => move(0, -1e6), End: () => move(0, 1e6), PageUp: () => move(-20, 0), PageDown: () => move(20, 0),
-      Enter: startEdit, F2: startEdit,
-      Delete: () => { const r = rows()[sel().r]; if (lock() !== null) flash(lock() || "loading"); else if (r) toggleDelete(id, at(r)); },
-      n: () => (lock() === null ? addRow(id) : flash(lock() || "loading")),
+      ArrowUp: () => move(-1, 0, e.shiftKey), ArrowDown: () => move(1, 0, e.shiftKey), ArrowLeft: () => move(0, -1), ArrowRight: () => move(0, 1),
+      Home: () => move(0, -1e6), End: () => move(0, 1e6), PageUp: () => move(-20, 0, e.shiftKey), PageDown: () => move(20, 0, e.shiftKey),
+      Enter: startEdit, F2: startEdit, F4: openLong,
+      Delete: () => remove(),
+      n: () => { if (!refuse()) addRow(id); },
+      d: duplicate,
       r: () => loadPage(id),
       "/": () => filterEl?.focus(),
       "]": () => turnPage(id, 1),
       "[": () => turnPage(id, -1),
-      " ": () => openNested(),
+      " ": () => (isNested(rows()[sel().r]?.values[cols()[sel().c]?.name ?? ""] ?? null) ? openNested() : tick(sel().r)),
     };
+    if (e.key === "Escape" && picked().size) { e.preventDefault(); return setPicked(id, []); }
     const k = keys[e.key];
     if (k) { e.preventDefault(); k(); }
   };
   onCleanup(onWindows("keydown", onKey));
   createEffect(() => {
-    if (props.focused && w()?.view === "data" && !editing()) requestAnimationFrame(() => { if (!activeElement()?.closest(".db-filter")) gridEl?.focus({ preventScroll: true }); });
+    if (props.focused && w()?.view === "data" && !editing() && !w()?.dialog && !w()?.review) requestAnimationFrame(() => { if (!editing() && !activeElement()?.closest(".db-filter, .db-dlg")) gridEl?.focus({ preventScroll: true }); });
   });
 
   const openNested = () => {
@@ -643,11 +819,76 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
     const v = r && col ? r.values[col] ?? null : null;
     if (r && col && isNested(v)) setDoc(id, w()?.doc?.col === col && w()?.doc?.v === v ? undefined : { col, v });
   };
+  /** The cell in a dialog, for text too long for the grid. */
+  const openLong = () => {
+    const r = rows()[sel().r];
+    const col = cols()[sel().c]?.name;
+    if (!r || !col) return;
+    const why = canEdit(r, col);
+    if (why) return void flash(why);
+    openDialog(id, { t: "cell", at: at(r), col });
+  };
 
-  const pend = () => pendingOf(w());
-  const count = () => pendingCount(pend());
+  const cellMenu = (e: MouseEvent, i: number, c: number) => {
+    const r = rows()[i];
+    if (!r) return;
+    if (!picked().has(r.key)) setPicked(id, []);
+    setSelCell(id, i, c);
+    const col = cols()[c].name;
+    const type = info(col)?.type ?? cols()[c].type;
+    const v = r.values[col] ?? null;
+    const why = canEdit(r, col) !== null;
+    const locked = lock() !== null;
+    const list = target();
+    const n = list.length;
+    const rowsWord = n > 1 ? `${n} rows` : "row";
+    const fk = fkOf(col);
+    const items: CtxItem[] = [
+      { label: "Edit cell", kbd: "Enter", disabled: why, run: startEdit },
+      { label: "Open in editor…", kbd: "F4", disabled: why, run: openLong },
+      { label: "Set to NULL", disabled: why || v === null || info(col)?.nullable === false, run: setNull },
+      { label: "Copy cell", kbd: "Mod+C", run: () => copy(editText(v)) },
+    ];
+    if (fk && v !== null) items.push({ label: `Open its ${fk.table} row`, run: () => openFk(fk, r) });
+    if (!isOpaque(v) && !isNested(v) && r.added === undefined) items.push(
+      { label: v === null ? "Show only empty" : "Show only this value", run: () => void narrow(id, props.conn.kind, { name: col, type }, v === null ? "is empty" : "=", v) },
+      { label: v === null ? "Hide empty" : "Hide this value", run: () => void narrow(id, props.conn.kind, { name: col, type }, v === null ? "is not empty" : "≠", v) },
+    );
+    items.push("sep", { label: `Copy ${rowsWord} as CSV`, run: () => copyRows("csv", list) }, { label: `Copy ${rowsWord} as JSON`, run: () => copyRows("json", list) });
+    if (props.conn.kind !== "mongo") items.push({ label: `Copy ${rowsWord} as INSERT`, run: () => copyRows("sql", list) });
+    items.push("sep", { label: `Duplicate ${rowsWord}`, kbd: "D", disabled: locked, run: duplicate });
+    if (n > 1) items.push({ label: `Set a value on ${rowsWord}…`, disabled: locked, run: () => setMany(list) });
+    if (list.some((x) => x.added !== undefined || x.deleted || x.changed.size)) items.push({ label: `Take back changes to ${rowsWord}`, run: () => dropRows(id, list.map(at)) });
+    items.push({ label: `${list.every((x) => x.deleted) ? "Keep" : "Delete"} ${rowsWord}`, kbd: "Delete", disabled: locked, run: () => remove(list) });
+    openCtxMenu(e, items);
+  };
+  const setMany = (list = target()) => {
+    const live = list.filter((r) => !r.deleted);
+    if (!refuse() && live.length) openDialog(id, { t: "bulk", ats: live.map(at) });
+  };
+  const columnMenu = (e: MouseEvent, col: string) => {
+    const table = w()?.obj;
+    if (!table) return;
+    const ro = schemaLock(props.conn);
+    const items: CtxItem[] = [
+      { label: "Filter…", run: () => openDialog(id, { t: "filter", col }) },
+      { label: "Hide column", disabled: cols().length < 2, run: () => toggleColumn(id, col) },
+      { label: "Copy name", run: () => copy(col) },
+    ];
+    if (ro !== "none" && table.kind === "table" && col !== "rowid") items.push(
+      "sep",
+      { label: "Edit column…", disabled: !!ro, run: () => openDialog(id, { t: "column", table, col }) },
+      { label: "Add column…", disabled: !!ro, run: () => openDialog(id, { t: "column", table }) },
+      { label: "Drop column…", disabled: !!ro || key().includes(col), run: () => openDialog(id, { t: "dropColumn", table, col }) },
+    );
+    openCtxMenu(e, items);
+  };
+
   const p = () => w()?.page;
   const from = () => (w()?.offset ?? 0) + 1;
+  const total = () => pendingTotal(w());
+  const canUnlock = () => props.conn.readOnly && !isSheet(props.conn);
+  const canKey = () => w()?.obj?.kind === "table" && !!struct() && !key().length && schemaLock(props.conn) === null && !struct()!.columns.some((c) => c.name === "id" || c.pk);
 
   return (
     <>
@@ -664,30 +905,54 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
             if (e.key === "Escape") { e.preventDefault(); setFilterText(""); setFilter(id, ""); gridEl.focus(); }
           }}
         />
+        <button class="db-ib" title="Build a filter" onClick={() => openDialog(id, { t: "filter", col: cols()[sel().c]?.name })}><Icon name="list-filter" size={13} /></button>
+        <Show when={w()?.filter}><button class="db-ib" title="Clear the filter" onClick={() => setFilter(id, "")}><Icon name="x" size={13} /></button></Show>
         <Show when={lock()}>
           {(why) => <span class="db-pill ro"><Icon name="lock" size={10} />{why()}</span>}
+        </Show>
+        <Show when={canUnlock()}>
+          <button class="db-btn" onClick={async () => { if (await ask(`${props.conn.name} is saved as read-only. Allow edits in this window until it closes?`)) void unlock(props.project, props.tab); }}>Allow edits here</button>
+        </Show>
+        <Show when={canKey()}>
+          <button class="db-btn" onClick={() => openDialog(id, { t: "addKey", table: w()!.obj! })}>Add a primary key…</button>
         </Show>
         <Show when={lock() === null && key()[0] === "rowid"}>
           <span class="db-pill ro" title="No primary key: rows are found by rowid"><Icon name="key-round" size={10} />rowid</span>
         </Show>
       </div>
+      <Show when={picked().size}>
+        <div class="db-picked">
+          <b>{picked().size} selected</b>
+          <button class="db-btn db-del" disabled={lock() !== null} onClick={() => remove()}><Icon name={target().every((r) => r.deleted) ? "undo-2" : "trash-2"} size={12} />{target().every((r) => r.deleted) ? "Keep" : "Delete"}</button>
+          <button class="db-btn" disabled={lock() !== null} onClick={duplicate}><Icon name="copy-plus" size={12} />Duplicate</button>
+          <button class="db-btn" disabled={lock() !== null} onClick={() => setMany()}><Icon name="pencil" size={12} />Set value…</button>
+          <button class="db-btn" onClick={() => copyRows("csv")}><Icon name="copy" size={12} />Copy as CSV</button>
+          <span class="db-grow" />
+          <button class="db-btn db-ghost" onClick={() => setPicked(id, [])}>Clear <Key k="Esc" /></button>
+        </div>
+      </Show>
       <div class="db-split">
-        <div class="db-grid" ref={gridEl} tabindex="0">
+        <div class="db-grid" ref={gridEl} tabindex="0" onPaste={(e) => {
+          if (editing() || (e.target as Element).closest("input")) return;
+          const text = e.clipboardData?.getData("text");
+          if (text) { e.preventDefault(); paste(text); }
+        }}>
           <Show when={w()?.pageError}>{(err) => <pre class="db-err">{err()}</pre>}</Show>
           <table>
             <thead>
               <tr>
-                <th class="rn">#</th>
+                <th class="rn" title="Select every row (Ctrl+A)" onClick={tickAll}>#</th>
                 <For each={cols()}>
                   {(c) => {
                     const ci = () => info(c.name);
                     return (
-                      <th onClick={() => toggleSort(id, c.name)} title={ci()?.default ? `default ${ci()!.default}` : undefined}>
+                      <th onClick={() => toggleSort(id, c.name)} onContextMenu={(e) => columnMenu(e, c.name)} title={ci()?.default ? `default ${ci()!.default}` : undefined}>
                         <div class="h">
                           <Show when={key().includes(c.name)}><Icon name="key-round" size={11} class="pk" /></Show>
                           {c.name}
                           <span class="t">{ci()?.type ?? c.type}</span>
                           <Show when={w()?.sort?.col === c.name}><span class="sort">{w()!.sort!.desc ? "▼" : "▲"}</span></Show>
+                          <button class="db-ib db-more-b" title={`${c.name}: more`} onClick={(e) => { e.stopPropagation(); columnMenu(e, c.name); }}><Icon name="ellipsis" size={12} /></button>
                         </div>
                       </th>
                     );
@@ -696,41 +961,59 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
               </tr>
             </thead>
             <tbody>
-              <For each={rows()}>
+              {/* By position, so an edit redraws cells in place: rebuilt rows would swallow the click that ended it. */}
+              <Index each={rows()}>
                 {(r, ri) => (
-                  <tr classList={{ "r-add": r.added !== undefined, "r-del": r.deleted }}>
-                    <td class="rn">{r.added !== undefined ? "+" : r.deleted ? "−" : from() + r.page!}</td>
+                  <tr classList={{ "r-add": r().added !== undefined, "r-del": r().deleted, "r-pick": picked().has(r().key) }}>
+                    <td class="rn" title="Click to select, Shift for a range" onMouseDown={(e) => e.shiftKey && e.preventDefault()} onClick={(e) => pickAt(e, ri)}>
+                      <span class="no">{r().added !== undefined ? "+" : r().deleted ? "−" : from() + r().page!}</span>
+                      <Show when={lock() === null}>
+                        <button class="db-rowdel" tabindex="-1" title={r().deleted ? "Keep this row" : "Delete this row"} onClick={(e) => { e.stopPropagation(); remove([r()]); }}><Icon name={r().deleted ? "undo-2" : "trash-2"} size={12} /></button>
+                      </Show>
+                    </td>
                     <For each={cols()}>
                       {(c, ci) => {
-                        const v = () => r.values[c.name] ?? null;
-                        const isEd = () => editing()?.r === ri() && editing()?.c === ci();
+                        const v = () => r().values[c.name] ?? null;
+                        const isEd = () => editing()?.r === ri && editing()?.c === ci();
                         const num = () => typeof v() === "number" || /^(int|bigint|smallint|tinyint|mediumint|numeric|real|double|float|decimal|integer|long|double precision|money|oid)/i.test(info(c.name)?.type ?? c.type);
+                        const blank = () => (info(c.name)?.default != null || key().includes(c.name) ? "default" : info(c.name)?.nullable === false ? "required" : "");
                         return (
                           <td
-                            data-r={ri()}
+                            data-r={ri}
                             data-c={ci()}
                             classList={{
-                              sel: sel().r === ri() && sel().c === ci(),
-                              mod: r.added === undefined && r.changed.has(c.name),
+                              sel: sel().r === ri && sel().c === ci(),
+                              mod: r().added === undefined && r().changed.has(c.name),
                               nul: v() === null,
                               num: num() && v() !== null,
                               editing: isEd(),
                             }}
-                            title={r.added === undefined && r.changed.has(c.name) ? `was: ${cellText(rowObj(cols(), w()!.page!.rows[r.page!])[c.name] ?? null)}` : undefined}
+                            title={r().added === undefined && r().changed.has(c.name) ? `was: ${cellText(rowObj(allCols(), w()!.page!.rows[r().page!])[c.name] ?? null)}` : undefined}
+                            onMouseDown={(e) => e.shiftKey && e.preventDefault()}
                             onClick={(e) => {
-                              setSelCell(id, ri(), ci());
+                              if (isEd()) return;
+                              if (e.shiftKey || e.ctrlKey || e.metaKey) return pickAt(e, ri);
+                              setSelCell(id, ri, ci());
+                              if (picked().size) setPicked(id, []);
+                              anchor = ri;
                               if ((e.target as Element).closest(".chip")) openNested();
                             }}
-                            onDblClick={() => { setSelCell(id, ri(), ci()); startEdit(); }}
+                            onDblClick={() => { if (!isEd()) { setSelCell(id, ri, ci()); startEdit(); } }}
+                            onContextMenu={(e) => { if (!isEd()) cellMenu(e, ri, ci()); }}
                           >
                             <Show when={isEd()} fallback={
-                              <Show when={isNested(v())} fallback={<>{v() === null ? (r.added !== undefined ? "" : "NULL") : cellText(v())}</>}>
-                                <span class="chip">{Array.isArray(v()) ? `[…] ${(v() as unknown[]).length}` : `{…} ${Object.keys(v() as object).length}`}</span>{" "}
-                                <span class="muted">{JSON.stringify(v()).slice(0, 60)}</span>
-                              </Show>
+                              <>
+                                <Show when={isNested(v())} fallback={<>{v() === null ? (r().added !== undefined ? blank() : "NULL") : cellText(v())}</>}>
+                                  <span class="chip">{Array.isArray(v()) ? `[…] ${(v() as unknown[]).length}` : `{…} ${Object.keys(v() as object).length}`}</span>{" "}
+                                  <span class="muted">{JSON.stringify(v()).slice(0, 60)}</span>
+                                </Show>
+                                <Show when={v() !== null && fkOf(c.name)}>
+                                  {(f) => <button class="db-fk" tabindex="-1" title={`Open its ${f().table} row`} onClick={(e) => { e.stopPropagation(); openFk(f(), r()); }}><Icon name="arrow-up-right" size={11} /></button>}
+                                </Show>
+                              </>
                             }>
                               <CellInput value={editText(v())} placeholder={info(c.name)?.nullable === false ? "" : "NULL"} onDone={(t) => (t === null ? (setEditing(null), gridEl.focus()) : commit(t))}
-                                onTab={(t) => { commit(t); move(0, 1); startEdit(); }} />
+                                onTab={(t, back) => { commit(t); move(0, back ? -1 : 1); startEdit(); }} />
                             </Show>
                           </td>
                         );
@@ -738,10 +1021,10 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
                     </For>
                   </tr>
                 )}
-              </For>
+              </Index>
             </tbody>
           </table>
-          <Show when={p() && !p()!.rows.length && !(pend()?.added.length)}>
+          <Show when={p() && !rows().length}>
             <div class="db-dim center">{w()?.filter ? "No rows match the filter." : "Empty."}</div>
           </Show>
         </div>
@@ -753,29 +1036,11 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
             </div>
           )}
         </Show>
+        {/* Nothing to list and nothing that can be edited: the grid takes the room. */}
+        <Show when={w() && !trayOff() && (total() || w()?.applyError || lock() === null)}>
+          <ChangesTray tabId={id} conn={props.conn} win={w()!} sql={traySql()} onSql={setTraySql} onHide={() => setTrayOff(true)} />
+        </Show>
       </div>
-      <Show when={count() || w()?.applyError}>
-        <div class="db-pending" classList={{ bad: !!w()?.applyError }}>
-          <Show when={w()?.applyError} fallback={
-            <>
-              <b>{count()} pending</b>
-              <span class="cnt">
-                <span><i class="sq mod" />{Object.values(pend()?.edits ?? {}).reduce((n, e) => n + Object.keys(e.set).length, 0)} changed</span>
-                <span><i class="sq add" />{pend()?.added.length ?? 0} new</span>
-                <span><i class="sq del" />{Object.keys(pend()?.deleted ?? {}).length} deleted</span>
-              </span>
-            </>
-          }>
-            {(err) => <span class="db-grow mono">{err()}</span>}
-          </Show>
-          <span class="db-grow" />
-          <button class="db-btn db-ghost" onClick={() => undo(id)}>Undo <KeyText text="Mod+Z" /></button>
-          <button class="db-btn" onClick={() => discard(id)}>Discard</button>
-          <button class="db-btn" classList={{ "db-pri": props.conn.tag !== "prod", "db-danger": props.conn.tag === "prod" }} disabled={!count()} onClick={() => review(props.project, id)}>
-            Review &amp; apply <KeyText text="Mod+S" />
-          </button>
-        </div>
-      </Show>
       <div class="db-status">
         <Show when={p()} fallback={<span>{w()?.loading ? "loading…" : ""}</span>}>
           <span>{p()!.total != null ? `${p()!.total!.toLocaleString()} ${props.conn.kind === "mongo" ? "documents" : "rows"}${w()?.filter ? " matching" : ""}` : `${p()!.rows.length}${p()!.more ? "+" : ""} ${w()?.filter ? "matching" : "rows"}`}</span>
@@ -784,6 +1049,7 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
           <Show when={w()?.loading}><span>· loading…</span></Show>
         </Show>
         <span class="db-grow" />
+        <Show when={trayOff()}><button class="db-btn" classList={{ "db-pri": !!total(), "db-ghost": !total() }} onClick={() => setTrayOff(false)}>{total() ? `${total().toLocaleString()} pending` : "Show changes"}</button></Show>
         <span class="mono">{cols()[sel().c]?.name}</span>
         <button class="db-ib" title="Previous page ([)" disabled={!w()?.offset} onClick={() => turnPage(id, -1)}><Icon name="chevron-left" size={13} /></button>
         <span>page {Math.floor((w()?.offset ?? 0) / 500) + 1}{p()?.total ? ` / ${Math.max(1, Math.ceil(p()!.total! / 500)).toLocaleString()}` : ""}</span>
@@ -793,7 +1059,7 @@ function DataView(props: { project: Project; tab: Tab; conn: DbConn; win: Win | 
   );
 }
 
-function CellInput(props: { value: string; placeholder: string; onDone: (text: string | null) => void; onTab: (text: string) => void }): JSX.Element {
+function CellInput(props: { value: string; placeholder: string; onDone: (text: string | null) => void; onTab: (text: string, back: boolean) => void }): JSX.Element {
   let el!: HTMLInputElement;
   let done = false;
   const finish = (t: string | null) => { if (!done) { done = true; props.onDone(t); } };
@@ -807,7 +1073,7 @@ function CellInput(props: { value: string; placeholder: string; onDone: (text: s
         e.stopPropagation();
         if (isEnter(e)) { e.preventDefault(); finish(el.value); }
         if (e.key === "Escape") { e.preventDefault(); finish(null); }
-        if (e.key === "Tab") { e.preventDefault(); done = true; props.onTab(el.value); }
+        if (e.key === "Tab") { e.preventDefault(); done = true; props.onTab(el.value, e.shiftKey); }
       }}
       onBlur={() => finish(el.value)}
     />
@@ -816,7 +1082,7 @@ function CellInput(props: { value: string; placeholder: string; onDone: (text: s
 
 // ── Review ──────────────────────────────────────────────────────────
 
-function Review(props: { project: Project; tabId: string; conn: DbConn; review: NonNullable<Win["review"]> }): JSX.Element {
+function Review(props: { tabId: string; conn: DbConn; review: NonNullable<Win["review"]> }): JSX.Element {
   const [busy, setBusy] = createSignal(false);
   let goEl!: HTMLButtonElement;
   let scrimEl: HTMLDivElement | undefined;
@@ -824,11 +1090,11 @@ function Review(props: { project: Project; tabId: string; conn: DbConn; review: 
   onMount(() => goEl.focus());
   const prod = () => props.conn.tag === "prod";
   const sheet = () => isSheet(props.conn);
-  const go = async () => { setBusy(true); await apply(props.tabId, sheet() ? props.conn.name : undefined); setBusy(false); };
+  const go = async () => { setBusy(true); await apply(props.conn, props.tabId); setBusy(false); };
   return (
     <div class="db-scrim" ref={scrimEl} onClick={(e) => e.target === e.currentTarget && closeReview(props.tabId)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeReview(props.tabId); } }}>
       <div class="db-dlg" role="dialog" aria-label="Review changes">
-        <div class="db-dlg-h"><Icon name="check" size={14} /><b class="db-grow">Review {props.review.ops.length} {props.review.ops.length === 1 ? "change" : "changes"}</b><button class="db-ib" onClick={() => closeReview(props.tabId)}><Icon name="x" size={13} /></button></div>
+        <div class="db-dlg-h"><Icon name="check" size={14} /><b class="db-grow">Review {props.review.steps.length} {props.review.steps.length === 1 ? "change" : "changes"}</b><button class="db-ib" onClick={() => closeReview(props.tabId)}><Icon name="x" size={13} /></button></div>
         <div class="db-dlg-b">
           <Show when={prod()}>
             <div class="db-prodwarn"><Icon name="triangle-alert" size={14} /><div><b>This Connection is tagged prod.</b> These run against {props.conn.name}{props.conn.kind === "mongo" || props.review.note ? ", in order." : " in one transaction."}</div></div>
@@ -1172,17 +1438,22 @@ function ResultGrid(props: { set: ResultSet; paging: boolean; onMore: () => void
 
 // ── Structure ───────────────────────────────────────────────────────
 
-function StructureView(props: { conn: DbConn; win: Win | undefined }): JSX.Element {
+function StructureView(props: { tabId: string; conn: DbConn; win: Win | undefined }): JSX.Element {
   const s = () => structOf(props.win);
   const mongo = () => props.conn.kind === "mongo";
+  const table = () => props.win?.obj;
+  const can = () => schemaLock(props.conn) === null && table()?.kind === "table";
+  const open = (d: { t: "column"; col?: string } | { t: "dropColumn"; col: string } | { t: "index" } | { t: "dropIndex"; name: string }) => openDialog(props.tabId, { ...d, table: table()! } as Parameters<typeof openDialog>[1]);
+  const go = (group: string, name: string) => void openObj(props.tabId, { group, name, kind: "table" });
+  const isKey = (name: string, def: string) => /primary key/i.test(def) || name.endsWith("_pkey") || name.startsWith("sqlite_autoindex");
   return (
     <div class="db-sv">
       <Show when={s()} fallback={<div class="db-dim">loading…</div>}>
         {(st) => (
           <>
-            <h4>{mongo() ? "Fields (sampled)" : "Columns"} · {st().columns.length}</h4>
+            <h4 class="db-row">{mongo() ? "Fields (sampled)" : "Columns"} · {st().columns.length}<span class="db-grow" /><Show when={can()}><button class="db-btn" onClick={() => open({ t: "column" })}><Icon name="plus" size={12} />Column</button></Show></h4>
             <table>
-              <thead><tr><th>Name</th><th>Type</th><th>Null</th><th>Key</th><th>Default</th></tr></thead>
+              <thead><tr><th>Name</th><th>Type</th><th>Null</th><th>Key</th><th>Default</th><Show when={can()}><th /></Show></tr></thead>
               <tbody>
                 <For each={st().columns}>
                   {(c) => (
@@ -1192,22 +1463,37 @@ function StructureView(props: { conn: DbConn; win: Win | undefined }): JSX.Eleme
                       <td>{c.pk ? "" : c.nullable ? "yes" : "no"}</td>
                       <td>{st().key.includes(c.name) ? <span class="pk">{c.name === "rowid" ? "rowid" : "PK"}</span> : ""}</td>
                       <td class="mono muted">{c.default ?? ""}</td>
+                      <Show when={can()}>
+                        <td class="act">
+                          <button class="db-ib" title={`Edit ${c.name}`} onClick={() => open({ t: "column", col: c.name })}><Icon name="pencil" size={12} /></button>
+                          <button class="db-ib" title={c.pk ? "The primary key can't be dropped here" : `Drop ${c.name}`} disabled={c.pk} onClick={() => open({ t: "dropColumn", col: c.name })}><Icon name="trash-2" size={12} /></button>
+                        </td>
+                      </Show>
                     </tr>
                   )}
                 </For>
               </tbody>
             </table>
-            <h4>Indexes · {st().indexes.length}</h4>
+            <h4 class="db-row">Indexes · {st().indexes.length}<span class="db-grow" /><Show when={can()}><button class="db-btn" onClick={() => open({ t: "index" })}><Icon name="plus" size={12} />Index</button></Show></h4>
             <Show when={st().indexes.length} fallback={<div class="muted">None</div>}>
-              <table><tbody><For each={st().indexes}>{(i) => <tr><td class="mono">{i.name}</td><td class="mono muted">{i.def}</td></tr>}</For></tbody></table>
+              <table><tbody><For each={st().indexes}>{(i) => (
+                <tr>
+                  <td class="mono">{i.name}</td><td class="mono muted">{i.def}</td>
+                  <Show when={can()}><td class="act"><button class="db-ib" title={isKey(i.name, i.def) ? "Belongs to a key" : `Drop ${i.name}`} disabled={isKey(i.name, i.def)} onClick={() => open({ t: "dropIndex", name: i.name })}><Icon name="trash-2" size={12} /></button></td></Show>
+                </tr>
+              )}</For></tbody></table>
             </Show>
             <Show when={!mongo()}>
               <h4>Foreign keys · {st().fks.length}</h4>
               <Show when={st().fks.length} fallback={<div class="muted">None</div>}>
-                <table><tbody><For each={st().fks}>{(f) => <tr><td class="mono">{f.name}</td><td class="mono muted">{f.def}</td></tr>}</For></tbody></table>
+                <table><tbody><For each={st().fks}>{(f) => <tr><td class="mono">{f.name}</td><td class="mono muted">{f.def}</td><td class="act"><button class="db-ib" title={`Open ${f.table}`} onClick={() => go(f.group, f.table)}><Icon name="arrow-up-right" size={12} /></button></td></tr>}</For></tbody></table>
+              </Show>
+              <Show when={st().refs.length}>
+                <h4>Referenced by · {st().refs.length}</h4>
+                <table><tbody><For each={st().refs}>{(f) => <tr><td class="mono">{f.table}.{f.cols.join(", ")}</td><td class="mono muted">ON DELETE {f.onDelete}</td><td class="act"><button class="db-ib" title={`Open ${f.table}`} onClick={() => go(f.group, f.table)}><Icon name="arrow-up-right" size={12} /></button></td></tr>}</For></tbody></table>
               </Show>
             </Show>
-            <h4 class="db-row">{mongo() ? "Shape" : "Definition"}<span class="db-grow" /><button class="db-btn db-ghost" onClick={() => { navigator.clipboard?.writeText(st().ddl); flash("copied"); }}><Icon name="copy" size={12} />Copy</button></h4>
+            <h4 class="db-row">{mongo() ? "Shape" : "Definition"}<span class="db-grow" /><button class="db-btn db-ghost" onClick={() => copy(st().ddl)}><Icon name="copy" size={12} />Copy</button></h4>
             <pre class="db-ddl">{st().ddl}</pre>
           </>
         )}
@@ -1221,7 +1507,7 @@ function dbViewKey(tabId: string, e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
   if (e.ctrlKey || e.metaKey || e.altKey || t?.closest("input, textarea, select, .cm-editor")) return false;
   const v = ({ "1": "data", "2": "query", "3": "structure" } as const)[e.key as "1"];
-  if (!v || !wins[tabId] || wins[tabId].review) return false;
+  if (!v || !wins[tabId] || wins[tabId].review || wins[tabId].dialog) return false;
   setView(tabId, v);
   return true;
 }

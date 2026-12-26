@@ -16,7 +16,7 @@ use mysql_async::{Conn, Opts, OptsBuilder, Row, SslOpts};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ColInfo, Column, Dialect, Fill, Group, Limit, Named, Obj, PAGE, PAGE_READ, Page, ResultSet, RowsReq, Structure, page_sql, text};
+use super::{ColInfo, Column, Dialect, Fill, Fk, Group, Limit, Named, Obj, PAGE, PAGE_READ, Page, Ref, ResultSet, RowsReq, Structure, page_sql, text};
 
 const D: Dialect = Dialect::My;
 /// Databases of the server itself, left out of the tree.
@@ -214,6 +214,9 @@ struct Op {
     expect: Option<u64>,
 }
 
+/// A foreign key being gathered: group, table, columns here, columns there, constraint name, ON DELETE rule.
+type KeyRow = (String, String, Vec<String>, Vec<String>, String, String);
+
 /// Engines whose writes roll back.
 const TRANSACTIONAL: &[&str] = &["innodb", "ndbcluster", "ndb", "rocksdb", "tokudb"];
 
@@ -264,7 +267,11 @@ impl My {
         let columns: Vec<ColInfo> = cols
             .into_iter()
             .map(|(name, ty, nullable, default, pk, extra)| ColInfo {
-                default: default.or_else(|| extra.to_ascii_lowercase().contains("auto_increment").then(|| "auto_increment".into())),
+                default: default.or_else(|| {
+                    let extra = extra.to_ascii_lowercase();
+                    let made = ["auto_increment", "stored generated", "virtual generated"];
+                    made.into_iter().find(|m| extra.contains(m)).map(str::to_string)
+                }),
                 name,
                 ty,
                 nullable: nullable != 0,
@@ -311,32 +318,45 @@ impl My {
             })
             .collect();
 
-        let refs: Vec<(String, String, String, String, String)> = conn
-            .exec(
-                "SELECT CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
-                   FROM information_schema.KEY_COLUMN_USAGE
-                  WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL
-                  ORDER BY CONSTRAINT_NAME, ORDINAL_POSITION",
-                at,
-            )
-            .await
-            .map_err(err)?;
-        let mut fks: Vec<(String, Vec<String>, String, Vec<String>)> = Vec::new();
-        for (fk, col, db, table, to) in refs {
-            match fks.last_mut() {
-                Some(last) if last.0 == fk => {
-                    last.1.push(D.q(&col));
-                    last.3.push(D.q(&to));
-                }
-                _ => {
-                    let target = if db == group { D.q(&table) } else { format!("{}.{}", D.q(&db), D.q(&table)) };
-                    fks.push((fk, vec![D.q(&col)], target, vec![D.q(&to)]));
+        // Both directions: the keys this table holds, then the ones that point at it.
+        let mut keys: Vec<Vec<KeyRow>> = Vec::new();
+        for (here, there) in [("k.TABLE", "k.REFERENCED_TABLE"), ("k.REFERENCED_TABLE", "k.TABLE")] {
+            let parts: Vec<(String, String, String, String, String, String)> = conn
+                .exec(
+                    format!(
+                        "SELECT k.CONSTRAINT_NAME, {there}_SCHEMA, {there}_NAME, k.COLUMN_NAME, k.REFERENCED_COLUMN_NAME, r.DELETE_RULE
+                           FROM information_schema.KEY_COLUMN_USAGE k
+                           JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+                             ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME
+                          WHERE {here}_SCHEMA = ? AND {here}_NAME = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL
+                          ORDER BY {there}_SCHEMA, {there}_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION"
+                    ),
+                    at,
+                )
+                .await
+                .map_err(err)?;
+            let mut list: Vec<KeyRow> = Vec::new();
+            for (fk, db, table, col, to, rule) in parts {
+                match list.last_mut() {
+                    Some(last) if last.4 == fk && last.0 == db && last.1 == table => {
+                        last.2.push(col);
+                        last.3.push(to);
+                    }
+                    _ => list.push((db, table, vec![col], vec![to], fk, rule)),
                 }
             }
+            keys.push(list);
         }
-        let fks = fks
+        let refs = keys.pop().unwrap_or_default().into_iter().map(|(group, table, cols, to, _, on_delete)| Ref { group, table, cols, to, on_delete }).collect();
+        let quoted = |cols: &[String]| cols.iter().map(|c| D.q(c)).collect::<Vec<_>>().join(", ");
+        let fks = keys
+            .pop()
+            .unwrap_or_default()
             .into_iter()
-            .map(|(fk, cols, target, to)| Named { def: format!("FOREIGN KEY ({}) REFERENCES {target} ({})", cols.join(", "), to.join(", ")), name: fk })
+            .map(|(db, table, cols, to, name, _)| {
+                let target = if db == group { D.q(&table) } else { format!("{}.{}", D.q(&db), D.q(&table)) };
+                Fk { def: format!("FOREIGN KEY ({}) REFERENCES {target} ({})", quoted(&cols), quoted(&to)), name, cols, group: db, table, to }
+            })
             .collect();
 
         let rel = format!("{}.{}", D.q(group), D.q(name));
@@ -352,7 +372,7 @@ impl My {
 
         // A view has no key to find a row by, so it isn't editable.
         let key = if view { Vec::new() } else { key };
-        Ok(Structure { columns, key, indexes, fks, ddl, apply_note })
+        Ok(Structure { columns, key, indexes, fks, refs, ddl, apply_note })
     }
 
     pub async fn rows(&self, req: &RowsReq) -> Result<Page, String> {

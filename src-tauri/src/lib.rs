@@ -366,6 +366,7 @@ pub fn run() {
             db::db_run,
             db::db_result_rows,
             db::db_csv,
+            db::db_export,
             db::db_cancel,
             db::db_apply,
             db::db_env_vars,

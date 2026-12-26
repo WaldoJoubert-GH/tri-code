@@ -370,8 +370,12 @@ How a browser window in a project on an ssh Environment reaches that host: there
 _Avoid_: Port forward (in UI text), proxy.
 
 **Pending Edit**:
-A cell change, new row or deleted row in a Database Window that is staged and highlighted but not written. Apply shows the statements and runs them all in one transaction; a row is found by its primary key, `rowid` or `_id`, and an edit fails if the cell changed underneath.
+A cell change, new row or deleted row in a Database Window that is staged and highlighted but not written. Every table's are listed in the Changes Tray and applied together in one transaction (MongoDB: in order, stopping at the first refusal); a row is found by its primary key, `rowid` or `_id`, and an edit fails if the cell changed underneath. `Ctrl+S` shows the statements first, and a prod Connection always does. Table and column changes are not Pending Edits: their dialogs run at once.
 _Avoid_: Draft, unsaved change.
+
+**Changes Tray**:
+The list of a Database Window's Pending Edits beside the Data grid, by table, each with its old and new values (or its SQL) and a button to take it back. It warns before Apply about what the database will likely refuse: a required column left empty, or rows still pointing at a deleted one, which it can stage for deletion too. In a narrow window it sits under the grid and shows only when it has something to list. Chosen from design/database-editing-prototype.html (variant C).
+_Avoid_: Staging area, diff.
 
 **Workflow**:
 A graph of Nodes joined by arrows (model in `workflow.ts`), kept beside `state.json` (`workflows.rs`). A project has its own Workflows (`workflows/projects/<repo-id>/<name>.json`, shared by its Worktrees), each adapted from a Workflow Template or made blank. An arrow is either next (on pass) or on fail (back to an earlier Node, at most `max` times). A Run starts by its Trigger, and usually makes a Worktree first with a Worktree Node. Git stays with the user: a Workflow ends on a You Node that opens the Git Window. Chosen from design/workflow-nodes.html (graph, variable menu A); the first attempt is kept on branch `archive/workflow-v1`.
