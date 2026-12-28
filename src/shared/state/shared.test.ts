@@ -32,6 +32,7 @@ beforeEach(() => {
 afterAll(() => {
   setSecond(undefined);
   hideHosts(() => false);
+  reset([]);
   g.document = had;
 });
 

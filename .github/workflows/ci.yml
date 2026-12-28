@@ -51,6 +51,11 @@ jobs:
         with:
           workspaces: src-tauri -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The phone page's xterm files are compiled in from node_modules (phone/mod.rs).
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
       # tauri-build stops if the built frontend's folder is missing.
       - run: mkdir -p dist
         shell: bash

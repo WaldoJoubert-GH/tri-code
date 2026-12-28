@@ -32,7 +32,7 @@ async function styled(id: string, doc: string, installed = new Set(grammarsOf(id
     getInjections: (scope) => injectionsInto(scope, installed),
   });
   const grammar = (await reg.loadGrammar(GRAMMARS[id].scope))!;
-  const lang = StreamLanguage.define(parser(grammar, langById(id)!));
+  const lang = StreamLanguage.define(parser(grammar, langById(id)!, 0));
   const state = EditorState.create({ doc, extensions: lang });
   const tree = ensureSyntaxTree(state, doc.length, 5000)!;
   const out: [string, string][] = [];
