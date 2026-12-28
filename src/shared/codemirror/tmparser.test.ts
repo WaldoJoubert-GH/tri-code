@@ -107,8 +107,8 @@ describe("Vue", () => {
   });
 });
 
-test("every line gets tokens, however long", async () => {
+test("a line too long to tokenize whole doesn't change the colours of the next one", async () => {
   const long = `const s = "${"x".repeat(12_000)}";\nconst after = 1;`;
   const { cls } = await styled("zig", long);
-  expect(cls("after")).toBeDefined();
+  expect(cls("after")).toContain("tok-variableName");
 });

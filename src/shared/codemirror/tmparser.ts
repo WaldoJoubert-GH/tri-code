@@ -6,8 +6,9 @@ import type { StreamParser } from "@codemirror/language";
 import { INITIAL, type IGrammar, type StateStack } from "vscode-textmate";
 import { type Lang, styleOf } from "./grammars";
 
-/** Longer lines are tokenized only this far, as CodeMirror stops styling them there too. */
-const MAX_LINE = 10_000;
+/** Longer lines are tokenized only this far. Some grammars take far longer per character on a long line
+    (Zig: 70 ms for 2,000, seconds for 10,000), and LINE_MS can't stop the scan of one token. */
+const MAX_LINE = 2_000;
 /** A line that takes longer than this is left partly unstyled rather than freezing the editor. */
 const LINE_MS = 200;
 
@@ -25,7 +26,9 @@ export function parser(grammar: IGrammar, lang: Lang): StreamParser<State> {
       if (stream.sol()) {
         const line = stream.string.length > MAX_LINE ? stream.string.slice(0, MAX_LINE) : stream.string;
         const r = grammar.tokenizeLine(line, s.stack, LINE_MS);
-        s.stack = r.ruleStack;
+        // A line cut short may end inside a string that closes further on. The state it started in is the
+        // better guess for the next line.
+        if (line.length === stream.string.length) s.stack = r.ruleStack;
         s.ends = r.tokens.map((_, k) => r.tokens[k + 1]?.startIndex ?? line.length);
         s.styles = r.tokens.map((t) => styleOf(t.scopes));
         s.i = 0;
