@@ -41,7 +41,7 @@ tri-code is a minimal agent development environment. The left sidebar lists proj
 
 ![News window listing developer blog headlines beside pi asking to run a test](docs/screenshots/news.png)
 
-**WhatsApp window.** `Alt+Shift+C` opens your own chats beside your work, linked to your phone like WhatsApp Web. Reply, send files, type a message into an agent's prompt or turn it into an issue. It uses an unofficial client, and WhatsApp may suspend a number that uses one, so try it with a spare number first.
+**WhatsApp window.** `Alt+Shift+C` opens your own chats beside your work, linked to your phone like WhatsApp Web. Reply, react, mention people, edit, delete, star and pin messages, send files, voice notes, polls and events, see who is typing, type a message into an agent's prompt or turn it into an issue. Link more than one account, each with its own icon and colour, in one list. An account can hide its messages: you see who wrote, and the text shows after your PIN. It uses an unofficial client, and WhatsApp may suspend a number that uses one, so try it with a spare number first.
 
 **Monitor window.** `Alt+M` shows what the project's host is doing: CPU, memory, network and disks over a live process list, sortable, as a tree or narrowed to the project's own processes. Over ssh it reads the remote host.
 

@@ -32,6 +32,7 @@ import { AppearancePopover, Backdrop, appearanceOpen, setBgImage, toggleAppearan
 import { clearLook } from "../shared/backdrop";
 import { AboutDialog, aboutOpen, setAboutOpen } from "./About";
 import { Icon, IconPicker, iconPickerOpen } from "../shared/ui/lucide";
+import { AccountsDialog, accountsOpen } from "../modules/whatsapp";
 import { OpenProjectDialog, openProjectOpen, EnvDialog, envDialogOpen, PinPad, envLocked, syncEnvs } from "../modules/environments";
 import { LinkFolderDialog, linkDialogOpen } from "../modules/linked-folders";
 import { TransferAsk, transferAskOpen } from "../modules/editor";
@@ -62,7 +63,7 @@ import {
 } from "../modules/issues";
 
 /** A menu, popover or dialog that can lie over a browser page is open. */
-const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || transferAskOpen() || envDialogOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
+const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || transferAskOpen() || envDialogOpen() || accountsOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
 
 /** The toast, in the window in use. */
 function Toast() {
@@ -270,6 +271,7 @@ export default function App() {
         <LinkFolderDialog />
         <TransferAsk />
         <EnvDialog />
+        <AccountsDialog />
         <NewWorktreeDialog />
         <WorktreeDialog />
         <AboutDialog />

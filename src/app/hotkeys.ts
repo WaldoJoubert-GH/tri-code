@@ -26,7 +26,7 @@ import { closeTransferAsk, openEditor, transferAskOpen } from "../modules/editor
 import { openDockerPanel } from "../modules/docker";
 import { openMonitorPanel } from "../modules/monitor";
 import { openNewsPanel } from "../modules/news";
-import { openWhatsAppPanel } from "../modules/whatsapp";
+import { accountsOpen, closeAccounts, openWhatsAppPanel } from "../modules/whatsapp";
 import { openCalcPanel } from "../modules/calc";
 import { openWorkflowPanel } from "../modules/workflows";
 import { openGitPanel } from "../modules/git";
@@ -250,6 +250,7 @@ function onKey(e: KeyboardEvent) {
     else if (themeDialogOpen()) closeThemeDialog();
     else if (aboutOpen()) setAboutOpen(false);
     else if (envDialogOpen()) closeEnvDialog();
+    else if (accountsOpen()) closeAccounts();
     else if (openProjectOpen()) closeOpenProject();
     else if (linkDialogOpen()) closeLinkDialog();
     else if (transferAskOpen()) closeTransferAsk();

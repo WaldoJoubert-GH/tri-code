@@ -51,6 +51,47 @@
 .wa-l2 > .wa-cnt { min-width: calc(16px * var(--fk, 1)); height: calc(16px * var(--fk, 1)); padding: 0 4px; border-radius: calc(8px * var(--fk, 1)); display: inline-grid; place-items: center; background: var(--accent); color: var(--bg); font: 700 calc(10px * var(--fk, 1))/1 var(--ui); font-variant-numeric: tabular-nums; }
 .wa-l2 > .wa-cnt.wa-quiet { background: var(--raised); color: var(--muted); }
 
+/* the accounts */
+.wa-badge { display: inline-grid; place-items: center; flex: none; width: calc(var(--s) * var(--fk, 1)); height: calc(var(--s) * var(--fk, 1)); border-radius: calc(var(--s) * .28 * var(--rk, 1)); background: color-mix(in srgb, var(--c) 24%, var(--bg)); color: color-mix(in srgb, var(--c) 82%, var(--text)); }
+.wa-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 45%; color: var(--muted); font-size: calc(11px * var(--fk, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
+.wa-chips button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: calc(22px * var(--fk, 1)); padding: 0 8px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); font-size: calc(11.5px * var(--fk, 1)); }
+.wa-chips button:hover { background: var(--hover); }
+.wa-chips button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.wa-num2 { font-weight: 700; font-variant-numeric: tabular-nums; }
+.wa-as { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); }
+.wa-ident { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wa-steps .wa-ident { margin-bottom: 12px; }
+.wa-pick { padding: 0; border-radius: calc(8px * var(--rk, 1)); }
+.wa-pick:hover { box-shadow: 0 0 0 2px var(--line); }
+:is(.wa-root, .env-dlg) .wa-name { flex: 1 1 110px; min-width: 0; height: calc(28px * var(--fk, 1)); padding: 0 8px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--bg); color: var(--text); font: 600 calc(13px * var(--fk, 1)) var(--ui); }
+.wa-colors { display: inline-flex; align-items: center; gap: 6px; }
+.wa-colors > * { position: relative; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--bg); color: var(--muted); cursor: pointer; }
+.wa-colors > label { outline: 1px dashed var(--muted); }
+.wa-colors > :is([aria-pressed="true"], .on) { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--c); }
+.wa-colors > :is(button:focus-visible, label:focus-within) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wa-colors input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.wa-accts section { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.wa-accts section:last-child { padding-bottom: 0; border-bottom: 0; }
+.wa-accts h3 { margin: 0; font-size: calc(12px * var(--fk, 1)); }
+.wa-acctline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.wa-acctline > .hint { margin-right: auto; }
+/* Over canvas.css's `.body > *`, which fills the body. */
+.wa-accts .body > * { flex: none; height: auto; }
+.wa-accts .body > .wa-addacct { align-self: flex-start; width: auto; height: calc(26px * var(--fk, 1)); }
+.wa-pinform { display: grid; gap: 8px; }
+
+/* a chat that needs the PIN */
+.wa-gate { flex: 1; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: 12px; }
+.wa-gate .pin-wrap { position: static; }
+/* Low enough for a stack tile. */
+.wa-gate .pin-pad { padding: 12px 18px; }
+.wa-gate .pin-pad .dots { margin: 8px 0; }
+.wa-gate .pin-pad .keys button { height: 32px; }
+.wa-gate .pin-pad .err { margin-top: 2px; }
+.wa-forgot { color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); text-decoration: underline; }
+.wa-forgot:hover { color: var(--text); }
+
 /* the conversation */
 .wa-conv { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .wa-chead { min-height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--line); }
@@ -73,7 +114,7 @@
 .wa-seen { color: var(--accent); }
 .wa-bad { color: var(--bad); }
 .wa-again { display: block; clear: both; color: var(--bad); font-size: calc(11.5px * var(--fk, 1)); text-decoration: underline; }
-.wa-q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 2px 0 4px; padding: 3px 7px; border-left: 2px solid var(--accent); border-radius: 0 calc(4px * var(--rk, 1)) calc(4px * var(--rk, 1)) 0; background: var(--hover); color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); }
+.wa-q { width: 100%; text-align: start; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 2px 0 4px; padding: 3px 7px; border-left: 2px solid var(--accent); border-radius: 0 calc(4px * var(--rk, 1)) calc(4px * var(--rk, 1)) 0; background: var(--hover); color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); }
 .wa-att { display: flex; align-items: center; gap: 8px; max-width: 100%; margin: 3px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--bg); font-size: calc(12px * var(--fk, 1)); text-align: start; overflow-wrap: anywhere; }
 .wa-att:hover { background: var(--hover); }
 .wa-att svg { flex: none; }
@@ -86,10 +127,54 @@
 .wa-audio { display: block; width: calc(260px * var(--fk, 1)); max-width: 100%; height: 36px; margin: 3px 0; }
 .wa-why { display: block; color: var(--bad); font-size: calc(11.5px * var(--fk, 1)); }
 .wa-acts { position: absolute; top: -13px; right: 6px; display: flex; padding: 1px; border: 1px solid var(--line); border-radius: calc(7px * var(--rk, 1)); background: var(--panel); opacity: 0; pointer-events: none; z-index: 2; }
-.wa-m:is(:hover, :focus-within) .wa-acts { opacity: 1; pointer-events: auto; }
+.wa-m:is(:hover, :focus-within) .wa-acts, .wa-acts.wa-picking { opacity: 1; pointer-events: auto; }
+/* Kept over the message's own side, where there is room for the emoji. */
+.wa-m:not(.wa-me) > .wa-acts { right: auto; left: 6px; }
+.wa-picking { z-index: 3; align-items: center; }
+.wa-picking .wa-ib { font-size: calc(15px * var(--fk, 1)); padding: 0 4px; }
+.wa-picking input { width: 52px; height: calc(22px * var(--fk, 1)); padding: 0 6px; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); background: var(--bg); color: var(--text); font-size: calc(12px * var(--fk, 1)); }
+.wa-reacts { clear: both; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0 2px; }
+.wa-reacts button { height: calc(20px * var(--fk, 1)); padding: 0 6px; border: 1px solid var(--line); border-radius: calc(10px * var(--fk, 1)); background: var(--bg); color: var(--text); font-size: calc(11.5px * var(--fk, 1)); font-variant-numeric: tabular-nums; }
+.wa-reacts button:hover { background: var(--hover); }
+.wa-reacts button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
+.wa-m.wa-lit { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wa-at { color: var(--accent); font-weight: 500; }
+.wa-at-me { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.wa-mtag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); color: var(--muted); font-size: calc(10.5px * var(--fk, 1)); font-weight: 500; white-space: nowrap; }
+
+/* polls, events and calls */
+.wa-ask { display: grid; gap: 4px; width: calc(230px * var(--fk, 1)); max-width: 100%; white-space: normal; }
+.wa-ask small { color: var(--muted); font-size: calc(11.5px * var(--fk, 1)); }
+.wa-ask small.wa-bad { color: var(--bad); }
+.wa-ask p { margin: 0; white-space: pre-wrap; }
+.wa-askname, .wa-call { display: inline-flex; align-items: center; gap: 6px; }
+.wa-askname { font-weight: 600; }
+.wa-askname svg, .wa-choices svg { flex: none; }
+.wa-call svg { color: var(--bad); }
+.wa-choices { display: grid; gap: 4px; padding: 2px 0; }
+.wa-choices button { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent) 0 0) 0 0 / var(--part) 100% no-repeat var(--bg); color: var(--text); font-size: calc(12px * var(--fk, 1)); text-align: start; }
+.wa-choices button:hover:not(:disabled) { border-color: var(--muted); }
+.wa-choices button:disabled { cursor: default; }
+.wa-choices button[aria-pressed="true"] { border-color: var(--accent); }
+.wa-doing { color: var(--accent) !important; }
+.wa-pinned { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: calc(12px * var(--fk, 1)); text-align: start; }
+.wa-pinned:hover { background: var(--hover); }
+.wa-pinned svg { flex: none; color: var(--accent); }
+.wa-starhead { display: flex; align-items: center; padding: 2px 8px 6px 12px; font-size: calc(12px * var(--fk, 1)); }
 
 /* writing */
-.wa-comp { flex: none; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+.wa-form { display: grid; gap: 6px; max-height: calc(300px * var(--fk, 1)); overflow-y: auto; padding: 2px; }
+.wa-form input:not([type="checkbox"]) { width: 100%; height: calc(28px * var(--fk, 1)); padding: 0 8px; border: 1px solid var(--line); border-radius: calc(6px * var(--rk, 1)); background: var(--bg); color: var(--text); font-size: calc(12.5px * var(--fk, 1)); color-scheme: inherit; }
+.wa-check { display: flex; align-items: center; gap: 7px; font-size: calc(12px * var(--fk, 1)); }
+.wa-form .wa-err { margin: 0; }
+.wa-voice { display: flex; align-items: center; gap: 8px; min-height: calc(32px * var(--fk, 1)); padding: 3px 3px 3px 10px; border: 1px solid var(--line); border-radius: calc(8px * var(--rk, 1)); background: var(--bg); font-variant-numeric: tabular-nums; }
+.wa-rec { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+.wa-down { position: absolute; right: 14px; bottom: calc(100% + 10px); z-index: 2; display: grid; place-items: center; width: calc(28px * var(--fk, 1)); height: calc(28px * var(--fk, 1)); padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); color: var(--text); }
+.wa-down:hover { background: var(--hover); }
+.wa-ats { position: absolute; left: 10px; bottom: calc(100% - 4px); z-index: 4; min-width: 200px; max-width: calc(100% - 20px); padding: 4px; border: 1px solid var(--line); border-radius: calc(8px * var(--rk, 1)); background: var(--panel); box-shadow: 0 8px 24px -8px var(--shadow); }
+.wa-ats button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: calc(5px * var(--rk, 1)); font-size: calc(12px * var(--fk, 1)); text-align: start; }
+.wa-ats button:is(:hover, [aria-selected="true"]) { background: var(--hover); }
+.wa-comp { position: relative; flex: none; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--panel); }
 .wa-cbox { display: flex; align-items: flex-end; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: calc(8px * var(--rk, 1)); background: var(--bg); }
 .wa-cbox:focus-within { border-color: var(--accent); }
 .wa-cbox textarea { flex: 1; min-width: 0; width: 100%; height: auto; field-sizing: content; min-block-size: calc(1lh + 6px); max-block-size: 7lh; resize: none; border: 0; background: none; outline: none; padding: 3px 4px; color: var(--text); font: inherit; }

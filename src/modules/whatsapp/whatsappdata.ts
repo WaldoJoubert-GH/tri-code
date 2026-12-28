@@ -12,7 +12,44 @@ export type Status = {
   syncing: number | null;
 };
 
-export type Kind = "text" | "image" | "video" | "voice" | "audio" | "file" | "sticker" | "other" | "deleted";
+/** An account linked here (`Shown` in mod.rs). */
+export type Account = {
+  id: string;
+  name: string;
+  /** A lucide icon. */
+  icon: string;
+  /** One of PROFILE_COLORS, or #rrggbb. */
+  color: string;
+  /** Its messages need the PIN. */
+  hide: boolean;
+  /** It has been linked, if only once. */
+  linked: boolean;
+  number: string | null;
+  status: Status;
+};
+/** `online`: people see when the user is online and typing, and the user sees it of them. */
+export type Accounts = { accounts: Account[]; pin: boolean; locked: boolean; relock: number; online: boolean };
+
+/** Chats and people carry their account in front: `work/123@g.us`. */
+export const accountOf = (id: string): string => id.slice(0, id.indexOf("/"));
+
+/** Connected, or trying to be: its chats are worth showing. */
+export const usable = (s: Status): boolean => ["connecting", "online", "offline"].includes(s.phase);
+/** The phone has just linked it, so there is no more code to show. */
+export const arrived = (s: Status): boolean => s.phase === "online" || s.syncing !== null;
+
+/** The account to show the linking screen for, if any: one being added, one being linked again, or the
+ *  first when none can be used. */
+export function toLink(accounts: Account[], again: string | null): Account | undefined {
+  const busy = (a: Account | undefined) => (a && !arrived(a.status) ? a : undefined);
+  const added = accounts.some((a) => a.linked) ? accounts.find((a) => !a.linked) : undefined;
+  return busy(added) ?? busy(accounts.find((a) => a.id === again)) ?? (accounts.some((a) => usable(a.status)) ? undefined : accounts.find((a) => a.status.phase !== "off"));
+}
+
+/** An account's colour as a CSS value. */
+export const colorOf = (color: string): string => (color.startsWith("#") ? color : `var(--p-${color})`);
+
+export type Kind = "hidden" | "text" | "image" | "video" | "voice" | "audio" | "file" | "sticker" | "poll" | "event" | "call" | "other" | "deleted";
 export type Msg = {
   id: string;
   chat: string;
@@ -34,12 +71,29 @@ export type Msg = {
   quote: { who: string; text: string } | null;
   status: number;
   edited: boolean;
+  /** The writer's tag in the group. */
+  tag: string | null;
+  /** The people `text` mentions, as it names them after an @. */
+  mentions: string[];
+  reactions: Reaction[];
+  starred: boolean;
+  /** Pinned in the chat, for everyone. */
+  pinned: boolean;
+  ask: Asked | null;
 };
+/** What a poll or an event asks (`Ask` in store.rs). Times are Unix ms. */
+export type Ask = { options: string[]; many: boolean; start: number | null; end: number | null; place: string | null; about: string | null; link: string | null; canceled: boolean };
+export type Asked = Ask & { choices: { name: string; who: string[]; me: boolean }[] };
+/** One emoji under a message, and who chose it ("You" for the user). */
+export type Reaction = { emoji: string; who: string[]; me: boolean };
+/** Someone in a group. `jid` is how a mention addresses them. */
+export type Member = { id: string; jid: string; name: string; tag: string | null; admin: boolean };
 export type Chat = {
   id: string;
   name: string;
   group: boolean;
   members: number | null;
+  /** -1: marked unread by hand. */
   unread: number;
   muted: boolean;
   archived: boolean;
@@ -50,13 +104,40 @@ export type Chat = {
 /** Where a sent message has got to (`store.rs`). */
 export const FAILED = 0, WAITING = 1, SENT = 2, DELIVERED = 3, READ = 4;
 
+export const isUnread = (c: Chat): boolean => c.unread !== 0;
+
 const KIND_TEXT: Partial<Record<Kind, string>> = {
-  image: "Photo", video: "Video", voice: "Voice message", audio: "Audio", sticker: "Sticker", deleted: "This message was deleted",
+  image: "Photo", video: "Video", voice: "Voice message", audio: "Audio", sticker: "Sticker", deleted: "This message was deleted", hidden: "Message hidden", poll: "Poll", event: "Event", call: "Missed call",
 };
 
 /** A message in one line: its text, else what it is. */
 export const said = (m: Pick<Msg, "kind" | "text" | "file">): string =>
-  m.text || (m.kind === "file" ? m.file || "File" : KIND_TEXT[m.kind] ?? "Message");
+  (m.text && (m.kind === "poll" || m.kind === "event") ? `${KIND_TEXT[m.kind]}: ${m.text}` : m.text) || (m.kind === "file" ? m.file || "File" : KIND_TEXT[m.kind] ?? "Message");
+
+/** Nothing to answer, react to or star. */
+export const inert = (m: Msg): boolean => ["deleted", "call", "hidden"].includes(m.kind);
+
+/** WhatsApp takes an edit for 15 minutes, and a deletion for everyone for about two and a half days. */
+export const canEdit = (m: Msg, now = Date.now()): boolean => m.me && m.kind === "text" && m.status >= SENT && now - m.at < 15 * 60_000;
+export const canRevoke = (m: Msg, admin: boolean, now = Date.now()): boolean =>
+  !inert(m) && (m.me ? m.status >= SENT && now - m.at < 60 * 3_600_000 : admin);
+
+/** What someone is doing in a chat right now. */
+export type Doing = { who: string; doing: "typing" | "recording" };
+export function doingText(l: Doing[] | undefined, group: boolean): string {
+  if (!l?.length) return "";
+  const what = l.every((d) => d.doing === "recording") ? "recording…" : "typing…";
+  if (!group) return what;
+  return l.length === 1 ? `${l[0].who} is ${what}` : `${l[0].who} and ${l.length - 1} more are ${what}`;
+}
+export type Presence = { online: boolean; seen: number | null };
+export function presenceText(p: Presence | undefined, now = Date.now()): string {
+  if (!p) return "";
+  if (p.online) return "online";
+  if (!p.seen) return "";
+  const day = dayOf(p.seen, now);
+  return `last seen ${day === "Today" || day === "Yesterday" ? day.toLowerCase() : day} at ${timeOf(p.seen)}`;
+}
 
 /** The letters on a chat's tile. */
 export function initials(name: string): string {
@@ -90,6 +171,17 @@ export function whenOf(at: number, now = Date.now()): string {
   return n < 7 ? dayOf(at, now) : new Date(at).toLocaleDateString("en", { day: "numeric", month: "short" });
 }
 
+/** When an event is. */
+export function spanOf(start: number, end: number | null, now = Date.now()): string {
+  const on = (t: number) => {
+    const ahead = daysAgo(t, now);
+    const day = ahead === 0 ? "Today" : ahead === -1 ? "Tomorrow" : new Date(t).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", ...(new Date(t).getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }) });
+    return `${day} at ${timeOf(t)}`;
+  };
+  if (!end) return on(start);
+  return `${on(start)} to ${midnight(start) === midnight(end) ? timeOf(end) : on(end)}`;
+}
+
 export const lengthOf = (secs: number): string => `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, "0")}`;
 export const sizeOf = (bytes: number): string =>
   bytes < 1000 ? `${bytes} B` : bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
@@ -106,19 +198,30 @@ export const firstUnread = (msgs: Msg[], unread: number): string | undefined =>
 
 export const matches = (c: Chat, q: string): boolean => {
   const s = q.trim().toLowerCase();
-  return !s || `${c.name} ${c.last ? said(c.last) : ""}`.toLowerCase().includes(s);
+  return !s || `${c.name} ${c.last && c.last.kind !== "hidden" ? said(c.last) : ""}`.toLowerCase().includes(s);
 };
 
-export type Part = { text: string; as?: "b" | "i" | "s" | "code"; url?: string };
+export type Part = { text: string; as?: "b" | "i" | "s" | "code" | "at"; url?: string };
 
 const MARK: Record<string, Part["as"]> = { "*": "b", _: "i", "~": "s" };
 const TOKEN = /```([\s\S]+?)```|`([^`\n]+)`|(https?:\/\/[^\s<>"]+)|(?<![\p{L}\p{N}])([*_~])(?=\S)([^\n]*?\S)\4(?![\p{L}\p{N}])/gu;
 
-/** A message's text as links, WhatsApp's own *bold* _italic_ ~struck~ `code`, and plain text. */
-export function partsOf(text: string): Part[] {
+/** A message's text as links, @mentions of `names`, WhatsApp's own *bold* _italic_ ~struck~ `code`,
+ *  and plain text. */
+export function partsOf(text: string, names: string[] = []): Part[] {
   const out: Part[] = [];
   let at = 0;
-  const plain = (to: number) => to > at && out.push({ text: text.slice(at, to) });
+  const ats = [...names].sort((a, b) => b.length - a.length).map((n) => `@${n}`);
+  function plain(to: number) {
+    for (let from = at, i = at; i <= to; i++) {
+      const hit = i < to && text[i] === "@" ? ats.find((a) => text.startsWith(a, i) && i + a.length <= to) : undefined;
+      if ((hit || i === to) && i > from) out.push({ text: text.slice(from, i) });
+      if (!hit) continue;
+      out.push({ text: hit, as: "at" });
+      from = i + hit.length;
+      i = from - 1;
+    }
+  }
   for (const m of text.matchAll(TOKEN)) {
     plain(m.index);
     at = m.index + m[0].length;
@@ -133,6 +236,16 @@ export function partsOf(text: string): Part[] {
   plain(text.length);
   return out;
 }
+
+/** The @ being typed just before `caret`: where it starts, and what follows it. */
+export function mentionAt(text: string, caret: number): { from: number; q: string } | null {
+  const m = /(?:^|[\s(])@([^\s@]*)$/.exec(text.slice(0, caret));
+  return m ? { from: caret - m[1].length - 1, q: m[1].toLowerCase() } : null;
+}
+
+/** Members to offer for it: a word of their name, or their number, starts with what was typed. */
+export const mentionable = (members: Member[], q: string): Member[] =>
+  members.filter((m) => `${m.name} ${m.tag ?? ""}`.toLowerCase().split(/[\s+]+/).some((w) => w.startsWith(q))).slice(0, 6);
 
 /** Without control characters: pasted into a terminal, an escape sequence in someone's message
  *  could end the paste and press Enter. */

@@ -1,9 +1,47 @@
 import { describe, expect, test } from "bun:test";
-import { type Msg, dayOf, firstUnread, initials, partsOf, placeOf, quoted, said, sizeOf, titleFrom, whenOf } from "./whatsappdata";
+import { type Account, type Msg, type Status, accountOf, colorOf, canEdit, canRevoke, doingText, matches, presenceText, spanOf, mentionAt, mentionable, toLink, dayOf, firstUnread, initials, partsOf, placeOf, quoted, said, sizeOf, titleFrom, whenOf } from "./whatsappdata";
 
 const msg = (o: Partial<Msg> = {}): Msg => ({
   id: "a", chat: "c", seq: 1, me: false, who: "Priya", from: "p", at: new Date(2026, 11, 28, 9, 5).getTime(), kind: "text", text: "hi", file: null, size: null,
-  secs: null, width: null, height: null, thumb: null, quote: null, status: 2, edited: false, ...o,
+  secs: null, width: null, height: null, thumb: null, quote: null, status: 2, edited: false, tag: null, mentions: [], reactions: [], starred: false, pinned: false, ask: null, ...o,
+});
+
+const status = (o: Partial<Status> = {}): Status => ({ phase: "online", qr: null, code: null, error: null, syncing: null, ...o });
+const account = (id: string, o: Partial<Account> = {}): Account => ({ id, name: id, icon: "house", color: "moss", hide: false, linked: true, number: null, status: status(), ...o });
+
+describe("WhatsApp accounts", () => {
+  test("a chat says which account it is in", () => {
+    expect(accountOf("work/123-456@g.us")).toBe("work");
+    expect(accountOf("main/2782@s.whatsapp.net\n3EB0")).toBe("main");
+  });
+
+  test("a colour is one of the theme's or any other", () => {
+    expect([colorOf("moss"), colorOf("#aabbcc")]).toEqual(["var(--p-moss)", "#aabbcc"]);
+  });
+
+  test("the linking screen shows for an account being added, until the phone links it", () => {
+    const main = account("main");
+    const added = (s: Partial<Status>) => account("work", { linked: false, status: status(s) });
+    expect(toLink([main], null)).toBeUndefined();
+    expect(toLink([main, added({ phase: "connecting" })], null)?.id).toBe("work");
+    expect(toLink([main, added({ phase: "ended", error: "no" })], null)?.id).toBe("work");
+    expect(toLink([main, added({ phase: "connecting", syncing: 0 })], null)).toBeUndefined();
+  });
+
+  test("an account that lost its link leaves the others usable", () => {
+    const lost = account("work", { status: status({ phase: "ended" }) });
+    expect(toLink([account("main"), lost], null)).toBeUndefined();
+    expect(toLink([account("main"), lost], "work")?.id).toBe("work");
+    expect(toLink([lost], null)?.id).toBe("work");
+    expect(toLink([account("main", { linked: false, status: status({ phase: "off" }) })], null)).toBeUndefined();
+    expect(toLink([account("main", { linked: false, status: status({ phase: "linking" }) })], null)?.id).toBe("main");
+  });
+
+  test("a hidden message is found by its chat's name only", () => {
+    const chat = { id: "main/c", name: "Priya", group: false, members: null, unread: 1, muted: false, archived: false, pinned: false, last: msg({ kind: "hidden", text: "" }) };
+    expect(said(chat.last)).toBe("Message hidden");
+    expect([matches(chat, "pri"), matches(chat, "hidden")]).toEqual([true, false]);
+  });
 });
 
 describe("WhatsApp messages", () => {
@@ -52,6 +90,44 @@ describe("WhatsApp messages", () => {
     expect(partsOf("2*3*4 and snake_case_name")).toEqual([{ text: "2*3*4 and snake_case_name" }]);
     expect(partsOf("`a *b*` ```c\nd```")).toEqual([{ text: "a *b*", as: "code" }, { text: " " }, { text: "c\nd", as: "code" }]);
     expect(partsOf("javascript:alert(1)")).toEqual([{ text: "javascript:alert(1)" }]);
+  });
+
+  test("mentions stand out in the text, the longest name first", () => {
+    expect(partsOf("hi @Ann B, @Ann https://a.co/@Ann @Bob", ["Ann", "Ann B"])).toEqual([
+      { text: "hi " }, { text: "@Ann B", as: "at" }, { text: ", " }, { text: "@Ann", as: "at" }, { text: " " },
+      { text: "https://a.co/@Ann", url: "https://a.co/@Ann" }, { text: " @Bob" },
+    ]);
+    expect(partsOf("@You", ["You"])).toEqual([{ text: "@You", as: "at" }]);
+  });
+
+  test("what can still be edited and deleted for everyone", () => {
+    const now = 1e12, ago = (min: number, o: Partial<Msg> = {}) => msg({ me: true, at: now - min * 60_000, ...o });
+    expect([ago(14), ago(16), ago(1, { me: false }), ago(1, { status: 1 }), ago(1, { kind: "image" })].map((m) => canEdit(m, now))).toEqual([true, false, false, false, false]);
+    expect([ago(60), ago(61 * 60), ago(1, { me: false }), ago(1, { kind: "deleted" })].map((m) => canRevoke(m, false, now))).toEqual([true, false, false, false]);
+    expect(canRevoke(ago(1, { me: false }), true, now)).toBe(true);
+  });
+
+  test("who is online and typing", () => {
+    const ann = { who: "Ann", doing: "typing" as const };
+    expect([doingText([], true), doingText([ann], false), doingText([ann], true), doingText([ann, { who: "Bo", doing: "recording" }], true), doingText([{ who: "Bo", doing: "recording" }], true)])
+      .toEqual(["", "typing…", "Ann is typing…", "Ann and 1 more are typing…", "Bo is recording…"]);
+    const now = new Date(2026, 5, 10, 12).getTime();
+    expect([presenceText(undefined), presenceText({ online: true, seen: null }), presenceText({ online: false, seen: null })]).toEqual(["", "online", ""]);
+    expect(presenceText({ online: false, seen: now - 3_600_000 }, now)).toStartWith("last seen today at ");
+    expect(spanOf(now + 86_400_000, null, now)).toStartWith("Tomorrow at ");
+    expect(spanOf(now, now + 3_600_000, now)).toMatch(/^Today at .+ to [^T]+$/);
+  });
+
+  test("a poll in one line", () => {
+    expect([said(msg({ kind: "poll", text: "Lunch?" })), said(msg({ kind: "call", text: "" }))]).toEqual(["Poll: Lunch?", "Missed call"]);
+  });
+
+  test("an @ being typed offers members", () => {
+    expect(mentionAt("hey @pr and", 7)).toEqual({ from: 4, q: "pr" });
+    expect([mentionAt("@", 1), mentionAt("me@pr", 5), mentionAt("@pr done", 8)]).toEqual([{ from: 0, q: "" }, null, null]);
+    const m = (name: string, tag: string | null = null) => ({ id: name, jid: name, name, tag, admin: false });
+    const all = [m("Priya Nair"), m("+27 82"), m("Marco", "Treasurer")];
+    expect(["na", "27", "tre", "x", ""].map((q) => mentionable(all, q).length)).toEqual([1, 1, 1, 0, 3]);
   });
 
   test("what goes to an agent is quoted and can't press keys", () => {

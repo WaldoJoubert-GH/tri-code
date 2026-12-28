@@ -395,13 +395,25 @@ pub fn run() {
             news::news_load,
             news::news_save,
             #[cfg(feature = "whatsapp")]
-            whatsapp::wa_status,
+            whatsapp::wa_open,
             #[cfg(feature = "whatsapp")]
             whatsapp::wa_start,
             #[cfg(feature = "whatsapp")]
             whatsapp::wa_retry,
             #[cfg(feature = "whatsapp")]
-            whatsapp::wa_unlink,
+            whatsapp::wa_account_add,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_account_set,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_account_remove,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_pin_set,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_unlock,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_lock,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_relock,
             #[cfg(feature = "whatsapp")]
             whatsapp::wa_chats,
             #[cfg(feature = "whatsapp")]
@@ -410,6 +422,40 @@ pub fn run() {
             whatsapp::wa_send,
             #[cfg(feature = "whatsapp")]
             whatsapp::wa_send_file,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_react,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_answered,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_members,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_edit,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_delete,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_star,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_starred,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_pin,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_pinned,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_ask,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_vote,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_send_voice,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_played,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_chat_set,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_online,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_present,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_typing,
             #[cfg(feature = "whatsapp")]
             whatsapp::wa_resend,
             #[cfg(feature = "whatsapp")]

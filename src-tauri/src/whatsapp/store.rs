@@ -9,7 +9,7 @@ use std::path::Path;
 
 use base64::Engine;
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Where a sent message has got to. Kept in order, so a status only ever moves up.
 pub const FAILED: i64 = 0;
@@ -34,6 +34,59 @@ pub struct Chat {
     pub last: Option<Msg>,
 }
 
+/// One emoji under a message, and who chose it.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Reaction {
+    pub emoji: String,
+    /// Names; the user's own is "You".
+    pub who: Vec<String>,
+    pub me: bool,
+}
+
+/// What a poll or an event asks. An event's options are the answers in `ANSWERS`.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Ask {
+    pub options: Vec<String>,
+    /// More than one may be chosen.
+    pub many: bool,
+    /// When an event starts, and when either ends. Unix ms.
+    pub start: Option<i64>,
+    pub end: Option<i64>,
+    pub place: Option<String>,
+    pub about: Option<String>,
+    pub link: Option<String>,
+    pub canceled: bool,
+}
+
+/// The answers to an event: going, maybe, not going.
+pub const ANSWERS: [&str; 3] = ["Going", "Maybe", "Not going"];
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Choice {
+    pub name: String,
+    pub who: Vec<String>,
+    pub me: bool,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Asked {
+    #[serde(flatten)]
+    pub ask: Ask,
+    pub choices: Vec<Choice>,
+}
+
+/// Someone in a group, to mention.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Member {
+    pub id: String,
+    /// The address the group knows them by, which a mention has to use.
+    pub jid: String,
+    pub name: String,
+    pub tag: Option<String>,
+    pub admin: bool,
+}
+
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Quote {
     pub who: String,
@@ -53,7 +106,7 @@ pub struct Msg {
     pub from: String,
     /// Unix ms.
     pub at: i64,
-    /// text, image, video, voice, audio, file, sticker, other or deleted.
+    /// text, image, video, voice, audio, file, sticker, poll, event, call (a missed one), other or deleted; hidden for one that needs the PIN.
     pub kind: String,
     pub text: String,
     pub file: Option<String>,
@@ -66,6 +119,23 @@ pub struct Msg {
     pub quote: Option<Quote>,
     pub status: i64,
     pub edited: bool,
+    /// The writer's tag in the group ("Treasurer").
+    pub tag: Option<String>,
+    /// The people `text` mentions, as it names them after an @.
+    pub mentions: Vec<String>,
+    pub reactions: Vec<Reaction>,
+    pub starred: bool,
+    /// Pinned in the chat, for everyone.
+    pub pinned: bool,
+    /// A poll's or an event's question, and who chose what.
+    pub ask: Option<Asked>,
+}
+
+impl Msg {
+    /// All of it that may be said while the account's messages are hidden: who, and when.
+    pub fn hidden(self) -> Self {
+        Msg { kind: "hidden".into(), text: String::new(), file: None, size: None, secs: None, width: None, height: None, thumb: None, quote: None, edited: false, tag: None, mentions: vec![], reactions: vec![], starred: false, pinned: false, ask: None, ..self }
+    }
 }
 
 /// A message to keep. `raw` is the message as WhatsApp encodes it: quoting it and fetching its
@@ -90,6 +160,7 @@ pub struct New {
     pub height: Option<i64>,
     pub thumb: Option<Vec<u8>>,
     pub quote: Option<(String, String)>,
+    pub ask: Option<Ask>,
     pub status: i64,
     /// Seconds until it disappears, in a chat with disappearing messages.
     pub expiry: Option<u32>,
@@ -171,6 +242,18 @@ CREATE INDEX IF NOT EXISTS msgs_at ON msgs (chat, at, seq);
 CREATE TABLE IF NOT EXISTS names (jid TEXT PRIMARY KEY, name TEXT NOT NULL, rank INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pictures (jid TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB);
 CREATE TABLE IF NOT EXISTS lids (lid TEXT PRIMARY KEY, pn TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reactions (
+  chat TEXT NOT NULL, msg TEXT NOT NULL, who TEXT NOT NULL, emoji TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (chat, msg, who)
+);
+CREATE TABLE IF NOT EXISTS stars (chat TEXT NOT NULL, msg TEXT NOT NULL, PRIMARY KEY (chat, msg));
+CREATE TABLE IF NOT EXISTS pins (
+  chat TEXT NOT NULL, msg TEXT NOT NULL, on_ INTEGER NOT NULL, at INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (chat, msg)
+);
+CREATE TABLE IF NOT EXISTS asks (chat TEXT NOT NULL, msg TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (chat, msg));
+CREATE TABLE IF NOT EXISTS votes (
+  chat TEXT NOT NULL, msg TEXT NOT NULL, who TEXT NOT NULL, picks TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (chat, msg, who)
+);
+CREATE TABLE IF NOT EXISTS tags (chat TEXT NOT NULL, jid TEXT NOT NULL, tag TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (chat, jid));
 CREATE TABLE IF NOT EXISTS settings (jid TEXT NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (jid, key));
 CREATE VIEW IF NOT EXISTS listed AS SELECT jid, name, members, at, unread,
   coalesce((SELECT value FROM settings s WHERE s.jid = c.jid AND key = 'mute'), muted_until) AS muted_until,
@@ -179,6 +262,9 @@ CREATE VIEW IF NOT EXISTS listed AS SELECT jid, name, members, at, unread,
   coalesce((SELECT value FROM settings s WHERE s.jid = c.jid AND key = 'lock'), locked) AS locked
   FROM chats c;
 ";
+
+/// The tables with something about a message, by its `chat` and `msg`.
+const ABOUT: [&str; 5] = ["reactions", "stars", "pins", "asks", "votes"];
 
 pub fn is_group(jid: &str) -> bool {
     jid.ends_with("@g.us")
@@ -248,7 +334,7 @@ impl Store {
         self.db.execute("DELETE FROM msgs WHERE chat = ?1", [&lid])?;
         self.db.execute(
             "INSERT INTO chats SELECT ?2, name, members, at, unread, muted_until, archived, pinned, locked, expiry FROM chats WHERE jid = ?1
-             ON CONFLICT DO UPDATE SET at = max(at, excluded.at), unread = unread + excluded.unread, locked = max(locked, excluded.locked)",
+             ON CONFLICT DO UPDATE SET at = max(at, excluded.at), unread = max(unread, 0) + max(excluded.unread, 0), locked = max(locked, excluded.locked)",
             [&lid, &pn],
         )?;
         self.db.execute("DELETE FROM chats WHERE jid = ?1", [&lid])?;
@@ -258,6 +344,10 @@ impl Store {
             [&lid, &pn],
         )?;
         self.db.execute("DELETE FROM names WHERE jid = ?1", [&lid])?;
+        for (table, column) in ABOUT.map(|t| (t, "chat")).into_iter().chain([("reactions", "who"), ("votes", "who"), ("tags", "jid")]) {
+            self.db.execute(&format!("UPDATE OR IGNORE {table} SET {column} = ?2 WHERE {column} = ?1"), [&lid, &pn])?;
+            self.db.execute(&format!("DELETE FROM {table} WHERE {column} = ?1"), [&lid])?;
+        }
         self.db.execute("UPDATE OR IGNORE settings SET jid = ?2 WHERE jid = ?1", [&lid, &pn])?;
         self.db.execute("DELETE FROM settings WHERE jid = ?1", [&lid])?;
         Ok(())
@@ -284,14 +374,78 @@ impl Store {
         Ok(())
     }
 
+    /// Every address a person is known by, this one first.
+    pub fn aliases(&self, jid: &str) -> Res<Vec<String>> {
+        let mut out = vec![bare(jid)];
+        let mut stmt = self.db.prepare_cached("SELECT lid, pn FROM lids WHERE lid = ?1 OR pn = ?1")?;
+        for pair in stmt.query_map([bare(jid)], |r| Ok([r.get::<_, String>(0)?, r.get(1)?]))? {
+            out.extend(pair?.into_iter().filter(|j| *j != out[0]).collect::<Vec<_>>());
+        }
+        Ok(out)
+    }
+
     /// A person's name, else their number.
-    fn person(&self, jid: &str) -> Res<String> {
+    pub fn person(&self, jid: &str) -> Res<String> {
         let jid = self.canon(jid)?;
         let name = self.db.query_row("SELECT name FROM names WHERE jid = ?1", [&jid], |r| r.get(0)).optional()?;
         Ok(name.unwrap_or_else(|| match jid.split_once('@') {
             Some((n, "s.whatsapp.net")) => format!("+{n}"),
             _ => "Unknown".into(),
         }))
+    }
+
+    /// This account's own number, kept for what is read before it connects.
+    pub fn set_own(&self, pn: &str) -> Res<()> {
+        self.db.execute("INSERT OR REPLACE INTO names VALUES ('own', ?1, 0)", [bare(pn)])?;
+        Ok(())
+    }
+
+    fn is_own(&self, jid: &str) -> Res<bool> {
+        let own: Option<String> = self.db.prepare_cached("SELECT name FROM names WHERE jid = 'own'")?.query_row([], |r| r.get(0)).optional()?;
+        Ok(own.as_deref() == Some(jid))
+    }
+
+    /// Who a mention's number is, when they are known.
+    fn mentioned(&self, digits: &str) -> Res<Option<String>> {
+        for server in ["s.whatsapp.net", "lid"] {
+            let jid = self.canon(&format!("{digits}@{server}"))?;
+            if self.is_own(&jid)? {
+                return Ok(Some("You".into()));
+            }
+            let name: Option<String> = self.db.prepare_cached("SELECT name FROM names WHERE jid = ?1")?.query_row([&jid], |r| r.get(0)).optional()?;
+            if name.is_some() {
+                return Ok(name);
+            }
+            // Their number says more than the LID does.
+            if server == "lid" && !jid.ends_with("@lid") {
+                return Ok(Some(self.person(&jid)?));
+            }
+        }
+        Ok(None)
+    }
+
+    /// WhatsApp writes a mention as @ and the person's number: put their name there. The names used
+    /// come along, for the window to mark.
+    pub fn name_mentions(&self, text: &str) -> Res<(String, Vec<String>)> {
+        let (mut out, mut names) = (String::with_capacity(text.len()), Vec::new());
+        let mut rest = text;
+        while let Some(i) = rest.find('@') {
+            out.push_str(&rest[..=i]);
+            let after = &rest[i + 1..];
+            let n = after.bytes().take_while(u8::is_ascii_digit).count();
+            rest = after;
+            // Not the @ of an e-mail address.
+            let starts = !out[..out.len() - 1].ends_with(char::is_alphanumeric);
+            if (5..=20).contains(&n) && starts && let Some(name) = self.mentioned(&after[..n])? {
+                out.push_str(&name);
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+                rest = &after[n..];
+            }
+        }
+        out.push_str(rest);
+        Ok((out, names))
     }
 
     /// What a chat is called, for an alert.
@@ -323,6 +477,7 @@ impl Store {
         }
         let expires = m.expiry.filter(|s| *s > 0).map_or(0, |s| m.at + i64::from(s));
         let quote = m.quote.as_ref();
+        let ask = m.ask.as_ref().map(|a| serde_json::to_string(a).unwrap_or_default());
         let added = self.db.execute(
             "INSERT OR IGNORE INTO msgs (chat, id, me, sender, peer, at, kind, text, file, size, secs, width, height, thumb, quote_who, quote_text, status, expires, raw)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
@@ -332,10 +487,13 @@ impl Store {
             ],
         )? > 0;
         if added {
+            if let Some(ask) = ask {
+                self.db.execute("INSERT OR REPLACE INTO asks VALUES (?1, ?2, ?3)", params![chat, m.id, ask])?;
+            }
             // Answering, here or on the phone, means the chat was read.
             self.db.execute(
                 "INSERT INTO chats (jid, at, unread) VALUES (?1, ?2, ?3)
-                 ON CONFLICT DO UPDATE SET at = max(at, ?2), unread = CASE WHEN ?4 THEN 0 ELSE unread + ?3 END",
+                 ON CONFLICT DO UPDATE SET at = max(at, ?2), unread = CASE WHEN ?4 THEN 0 WHEN ?3 = 0 THEN unread ELSE max(unread, 0) + ?3 END",
                 params![chat, m.at, i64::from(live && !m.me), live && m.me],
             )?;
             if live && !m.me && self.account("unarchive")? == Some(1) {
@@ -354,8 +512,153 @@ impl Store {
         Ok(())
     }
 
+    /// Someone reacted to a message (`who` is None for the user), or took it back with an empty
+    /// `emoji`. That is kept too, so an older one arriving late doesn't bring it back. `at` is in ms.
+    pub fn react(&self, chat: &str, id: &str, who: Option<&str>, emoji: &str, at: i64) -> Res<()> {
+        let who = match who {
+            Some(w) => self.canon(w)?,
+            None => String::new(),
+        };
+        self.db.execute(
+            "INSERT INTO reactions VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO UPDATE SET emoji = ?4, at = ?5 WHERE ?5 >= at",
+            params![self.canon(chat)?, id, who, emoji, at],
+        )?;
+        Ok(())
+    }
+
+    pub fn star(&self, chat: &str, id: &str, on: bool) -> Res<()> {
+        let sql = if on { "INSERT OR IGNORE INTO stars VALUES (?1, ?2)" } else { "DELETE FROM stars WHERE chat = ?1 AND msg = ?2" };
+        self.db.execute(sql, params![self.canon(chat)?, id])?;
+        Ok(())
+    }
+
+    /// A message was pinned in its chat for `secs` (0: until it is unpinned), or unpinned. `at` is in ms.
+    pub fn pin(&self, chat: &str, id: &str, on: bool, at: i64, secs: i64) -> Res<()> {
+        let until = if secs > 0 { at / 1000 + secs } else { 0 };
+        self.db.execute(
+            "INSERT INTO pins VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO UPDATE SET on_ = ?3, at = ?4, until = ?5 WHERE ?4 >= at",
+            params![self.canon(chat)?, id, on, at, until],
+        )?;
+        Ok(())
+    }
+
+    /// What someone chose in a poll or answered to an event (`who` is None for the user). `at` is in ms.
+    pub fn vote(&self, chat: &str, id: &str, who: Option<&str>, picks: &[String], at: i64) -> Res<()> {
+        let who = match who {
+            Some(w) => self.canon(w)?,
+            None => String::new(),
+        };
+        self.db.execute(
+            "INSERT INTO votes VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO UPDATE SET picks = ?4, at = ?5 WHERE ?5 >= at",
+            params![self.canon(chat)?, id, who, serde_json::to_string(picks).unwrap_or_default(), at],
+        )?;
+        Ok(())
+    }
+
+    /// What a poll or an event asks.
+    pub fn ask(&self, chat: &str, id: &str) -> Res<Option<Ask>> {
+        let data: Option<String> = self.db.prepare_cached("SELECT data FROM asks WHERE chat = ?1 AND msg = ?2")?.query_row(params![self.canon(chat)?, id], |r| r.get(0)).optional()?;
+        Ok(data.and_then(|d| serde_json::from_str(&d).ok()))
+    }
+
+    fn asked(&self, chat: &str, id: &str) -> Res<Option<Asked>> {
+        let Some(ask) = self.ask(chat, id)? else { return Ok(None) };
+        let mut choices: Vec<Choice> = ask.options.iter().map(|o| Choice { name: o.clone(), who: vec![], me: false }).collect();
+        let mut stmt = self.db.prepare_cached("SELECT who, picks FROM votes WHERE chat = ?1 AND msg = ?2 ORDER BY at")?;
+        let mut rows = stmt.query([chat, id])?;
+        while let Some(r) = rows.next()? {
+            let (who, picks): (String, String) = (r.get(0)?, r.get(1)?);
+            let picks: Vec<String> = serde_json::from_str(&picks).unwrap_or_default();
+            let name = if who.is_empty() { "You".into() } else { self.person(&who)? };
+            for c in choices.iter_mut().filter(|c| picks.contains(&c.name)) {
+                c.who.push(name.clone());
+                c.me |= who.is_empty();
+            }
+        }
+        Ok(Some(Asked { ask, choices }))
+    }
+
+    /// Polls and events kept by a version that only showed their names: chat, id and the message.
+    pub fn old_asks(&self) -> Res<Vec<(String, String, Vec<u8>)>> {
+        if self.account("asks")? == Some(1) {
+            return Ok(vec![]);
+        }
+        self.db
+            .prepare("SELECT chat, id, raw FROM msgs WHERE kind = 'other' AND (text LIKE 'Poll: %' OR text LIKE 'Event. %')")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect()
+    }
+    pub fn set_ask(&self, chat: &str, id: &str, new: &New) -> Res<()> {
+        let Some(ask) = &new.ask else { return Ok(()) };
+        self.db.execute("UPDATE msgs SET kind = ?3, text = ?4 WHERE chat = ?1 AND id = ?2", params![chat, id, new.kind, new.text])?;
+        self.db.execute("INSERT OR REPLACE INTO asks VALUES (?1, ?2, ?3)", params![chat, id, serde_json::to_string(ask).unwrap_or_default()])?;
+        Ok(())
+    }
+    pub fn got_asks(&self) -> Res<()> {
+        self.put("", "asks", 1)
+    }
+
+    /// The user deleted a message for themselves.
+    pub fn forget(&self, chat: &str, id: &str) -> Res<()> {
+        let chat = self.canon(chat)?;
+        self.forget_about(&chat, id)?;
+        self.db.execute("DELETE FROM msgs WHERE chat = ?1 AND id = ?2", params![chat, id])?;
+        Ok(())
+    }
+
+    fn forget_about(&self, chat: &str, id: &str) -> Res<()> {
+        for table in ABOUT {
+            self.db.execute(&format!("DELETE FROM {table} WHERE chat = ?1 AND msg = ?2"), [chat, id])?;
+        }
+        Ok(())
+    }
+
+    /// A member's tag in a group, empty for none. `at` is in seconds.
+    pub fn set_tag(&self, chat: &str, jid: &str, tag: &str, at: i64) -> Res<()> {
+        self.db.execute(
+            "INSERT INTO tags VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET tag = ?3, at = ?4 WHERE ?4 >= at",
+            params![bare(chat), self.canon(jid)?, tag.trim(), at],
+        )?;
+        Ok(())
+    }
+
+    /// Someone in a group as the window shows them. `jid` is as the group has it.
+    pub fn member(&self, chat: &str, jid: &str, admin: bool) -> Res<Member> {
+        let id = self.canon(jid)?;
+        Ok(Member { name: self.person(&id)?, tag: self.tag(chat, &id)?, jid: bare(jid), admin, id })
+    }
+
+    fn tag(&self, chat: &str, jid: &str) -> Res<Option<String>> {
+        self.db.prepare_cached("SELECT tag FROM tags WHERE chat = ?1 AND jid = ?2 AND tag <> ''")?.query_row([chat, jid], |r| r.get(0)).optional()
+    }
+
+    fn reactions(&self, chat: &str, id: &str) -> Res<Vec<Reaction>> {
+        let mut stmt = self.db.prepare_cached("SELECT who, emoji FROM reactions WHERE chat = ?1 AND msg = ?2 AND emoji <> '' ORDER BY at")?;
+        let mut rows = stmt.query([chat, id])?;
+        let mut out: Vec<Reaction> = Vec::new();
+        while let Some(r) = rows.next()? {
+            let (who, emoji): (String, String) = (r.get(0)?, r.get(1)?);
+            let me = who.is_empty();
+            let name = if me { "You".into() } else { self.person(&who)? };
+            match out.iter_mut().find(|x| x.emoji == emoji) {
+                Some(x) => {
+                    x.who.push(name);
+                    x.me |= me;
+                }
+                None => out.push(Reaction { emoji, who: vec![name], me }),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether a group knows its people by LID rather than by number.
+    pub fn by_lid(&self, chat: &str) -> Res<bool> {
+        self.db.query_row("SELECT EXISTS (SELECT 1 FROM msgs WHERE chat = ?1 AND NOT me AND sender LIKE '%@lid')", [bare(chat)], |r| r.get(0))
+    }
+
     /// Someone deleted a message for everyone: nothing of it is kept.
     pub fn revoke(&self, chat: &str, id: &str) -> Res<()> {
+        self.forget_about(&self.canon(chat)?, id)?;
         self.db.execute(
             "UPDATE msgs SET kind = 'deleted', text = '', file = NULL, size = NULL, secs = NULL, thumb = NULL, quote_who = NULL, quote_text = NULL, raw = x''
              WHERE chat = ?1 AND id = ?2",
@@ -413,15 +716,19 @@ impl Store {
 
     /// Whether every chat's settings were asked for since linking.
     pub fn has_settings(&self) -> Res<bool> {
-        Ok(self.account("synced")? == Some(1))
+        // 2: with the stars.
+        Ok(self.account("synced")? == Some(2))
     }
     pub fn got_settings(&self) -> Res<()> {
-        self.put("", "synced", 1)
+        self.put("", "synced", 2)
     }
 
     pub fn delete_chat(&self, jid: &str) -> Res<()> {
         let jid = self.canon(jid)?;
         self.db.execute("DELETE FROM msgs WHERE chat = ?1", [&jid])?;
+        for table in ABOUT {
+            self.db.execute(&format!("DELETE FROM {table} WHERE chat = ?1"), [&jid])?;
+        }
         self.db.execute("DELETE FROM chats WHERE jid = ?1", [&jid])?;
         Ok(())
     }
@@ -434,10 +741,42 @@ impl Store {
             return Ok(vec![]);
         }
         self.db.execute("UPDATE chats SET unread = 0 WHERE jid = ?1", [&chat])?;
+        // A missed call counts, but has no receipt.
         self.db
-            .prepare_cached("SELECT peer, sender, id FROM msgs WHERE chat = ?1 AND NOT me ORDER BY at DESC, seq DESC LIMIT ?2")?
-            .query_map(params![chat, n], |r| Ok(Unread { peer: r.get(0)?, sender: r.get(1)?, id: r.get(2)? }))?
+            .prepare_cached(
+                "SELECT peer, sender, id FROM (SELECT * FROM msgs WHERE chat = ?1 AND NOT me ORDER BY at DESC, seq DESC LIMIT ?2)
+                 WHERE kind <> 'call' ORDER BY at DESC, seq DESC",
+            )?
+            .query_map(params![chat, n.max(0)], |r| Ok(Unread { peer: r.get(0)?, sender: r.get(1)?, id: r.get(2)? }))?
             .collect()
+    }
+
+    /// The user marked the chat unread, on any device: its count is -1 until it is opened.
+    pub fn mark_unread(&self, chat: &str) -> Res<()> {
+        self.db.execute("UPDATE chats SET unread = -1 WHERE jid = ?1 AND unread = 0", [self.canon(chat)?])?;
+        Ok(())
+    }
+    pub fn marked_unread(&self, chat: &str) -> Res<bool> {
+        Ok(self.db.query_row("SELECT unread FROM chats WHERE jid = ?1", [self.canon(chat)?], |r| r.get::<_, i64>(0)).optional()?.is_some_and(|n| n < 0))
+    }
+
+    /// The address WhatsApp itself uses for a chat: the one its messages arrive under.
+    pub fn address(&self, chat: &str) -> Res<String> {
+        let chat = self.canon(chat)?;
+        let peer: Option<String> =
+            self.db.query_row("SELECT peer FROM msgs WHERE chat = ?1 AND kind <> 'call' ORDER BY me, at DESC LIMIT 1", [&chat], |r| r.get(0)).optional()?;
+        Ok(peer.map_or(chat, |p| bare(&p)))
+    }
+
+    /// The newest message WhatsApp knows of: its id and when, in Unix seconds.
+    pub fn newest(&self, chat: &str) -> Res<Option<(String, i64)>> {
+        self.db
+            .query_row(
+                "SELECT id, at FROM msgs WHERE chat = ?1 AND kind <> 'call' AND status >= ?2 ORDER BY at DESC, seq DESC LIMIT 1",
+                params![self.canon(chat)?, SENT],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
     }
 
     /// It was read on another device.
@@ -472,7 +811,14 @@ impl Store {
 
     /// Disappearing messages whose time is up.
     fn purge(&self) -> Res<()> {
-        self.db.execute("DELETE FROM msgs WHERE expires > 0 AND expires <= ?1", [now()])?;
+        let done: Vec<(String, String)> = self
+            .db
+            .prepare_cached("SELECT chat, id FROM msgs WHERE expires > 0 AND expires <= ?1")?
+            .query_map([now()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Res<_>>()?;
+        for (chat, id) in done {
+            self.forget(&chat, &id)?;
+        }
         Ok(())
     }
 
@@ -480,16 +826,26 @@ impl Store {
         let sender: String = r.get(4)?;
         let me: bool = r.get(3)?;
         let quote_who: Option<String> = r.get(14)?;
+        let (chat, id): (String, String) = (r.get(1)?, r.get(2)?);
+        let kind: String = r.get(6)?;
+        let (text, mentions) = self.name_mentions(&r.get::<_, String>(7)?)?;
+        let has = |sql: &str| self.db.prepare_cached(sql)?.exists([&chat, &id]);
         Ok(Msg {
             seq: r.get(0)?,
-            chat: r.get(1)?,
-            id: r.get(2)?,
+            tag: if me || !is_group(&chat) { None } else { self.tag(&chat, &self.canon(&sender)?)? },
+            reactions: self.reactions(&chat, &id)?,
+            starred: has("SELECT 1 FROM stars WHERE chat = ?1 AND msg = ?2")?,
+            pinned: has("SELECT 1 FROM pins WHERE chat = ?1 AND msg = ?2 AND on_ AND (until = 0 OR until > unixepoch())")?,
+            ask: if kind == "poll" || kind == "event" { self.asked(&chat, &id)? } else { None },
+            mentions,
+            chat,
+            id,
             me,
             who: if me { String::new() } else { self.person(&sender)? },
             from: if me { String::new() } else { self.canon(&sender)? },
             at: r.get::<_, i64>(5)? * 1000,
-            kind: r.get(6)?,
-            text: r.get(7)?,
+            kind,
+            text,
             file: r.get(8)?,
             size: r.get(9)?,
             secs: r.get(10)?,
@@ -497,7 +853,10 @@ impl Store {
             height: r.get(12)?,
             thumb: r.get::<_, Option<Vec<u8>>>(13)?.map(|b| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))),
             quote: match quote_who {
-                Some(w) => Some(Quote { who: if w.is_empty() { "You".into() } else { self.person(&w)? }, text: r.get::<_, Option<String>>(15)?.unwrap_or_default() }),
+                Some(w) => Some(Quote {
+                    who: if w.is_empty() || self.is_own(&self.canon(&w)?)? { "You".into() } else { self.person(&w)? },
+                    text: self.name_mentions(&r.get::<_, Option<String>>(15)?.unwrap_or_default())?.0,
+                }),
                 None => None,
             },
             status: r.get(16)?,
@@ -554,6 +913,30 @@ impl Store {
             .collect::<Res<Vec<_>>>()?;
         out.reverse();
         Ok(out)
+    }
+
+    /// The user's starred messages, newest first.
+    pub fn starred(&self, limit: usize) -> Res<Vec<Msg>> {
+        self.purge()?;
+        self.db
+            .prepare_cached(&format!(
+                "SELECT {MSG} FROM msgs m WHERE EXISTS (SELECT 1 FROM stars s WHERE s.chat = m.chat AND s.msg = m.id)
+                 AND NOT EXISTS (SELECT 1 FROM listed WHERE jid = m.chat AND locked) ORDER BY at DESC, seq DESC LIMIT ?1"
+            ))?
+            .query_map([limit as i64], |r| self.msg(r))?
+            .collect()
+    }
+
+    /// The messages pinned in a chat, the last one pinned first.
+    pub fn pinned(&self, chat: &str) -> Res<Vec<Msg>> {
+        self.purge()?;
+        self.db
+            .prepare_cached(&format!(
+                "SELECT {MSG} FROM msgs m WHERE chat = ?1 AND EXISTS (SELECT 1 FROM pins p WHERE p.chat = m.chat AND p.msg = m.id AND on_ AND (until = 0 OR until > unixepoch()))
+                 ORDER BY (SELECT p.at FROM pins p WHERE p.chat = m.chat AND p.msg = m.id) DESC"
+            ))?
+            .query_map([self.canon(chat)?], |r| self.msg(r))?
+            .collect()
     }
 
     pub fn one(&self, chat: &str, id: &str) -> Res<Option<Msg>> {
@@ -686,6 +1069,123 @@ mod tests {
         s.add(PN, &New { expiry: Some(60), ..msg("here", now(), "x") }, true).unwrap();
         assert_eq!(s.messages(PN, None, 10).unwrap().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "here"]);
         assert_eq!(s.expiry(PN).unwrap(), Some(60));
+    }
+
+    #[test]
+    fn a_hidden_message_says_only_who_and_when() {
+        let s = store();
+        let quote = Some((PN.to_string(), "secret".to_string()));
+        s.add(PN, &New { kind: "file", file: Some("secret.pdf".into()), thumb: Some(vec![1]), size: Some(5), quote, ..msg("a", 10, "secret") }, true).unwrap();
+        let m = s.one(PN, "a").unwrap().unwrap().hidden();
+        assert_eq!((m.kind.as_str(), m.who.as_str(), m.at), ("hidden", "+27820000001", 10_000));
+        let json = serde_json::to_string(&m).unwrap();
+        assert!(!json.contains("secret") && m.thumb.is_none() && m.size.is_none(), "{json}");
+    }
+
+    #[test]
+    fn a_reaction_is_one_for_each_person_and_can_be_taken_back() {
+        let s = store();
+        s.add(PN, &msg("a", 1, "x"), true).unwrap();
+        s.react(PN, "a", Some(LID), "👍", 10).unwrap();
+        s.react(PN, "a", None, "👍", 11).unwrap();
+        s.learn(LID, PN).unwrap();
+        s.name(PN, "Priya", Named::Contact).unwrap();
+        let seen = |s: &Store| s.one(PN, "a").unwrap().unwrap().reactions;
+        assert_eq!(seen(&s), [Reaction { emoji: "👍".into(), who: vec!["Priya".into(), "You".into()], me: true }]);
+        s.react(PN, "a", Some(PN), "❤️", 20).unwrap();
+        s.react(PN, "a", None, "", 21).unwrap();
+        s.react(PN, "a", None, "👍", 11).unwrap();
+        assert_eq!(seen(&s), [Reaction { emoji: "❤️".into(), who: vec!["Priya".into()], me: false }], "a late one changes nothing");
+        assert!(s.one(PN, "a").unwrap().unwrap().hidden().reactions.is_empty());
+        s.revoke(PN, "a").unwrap();
+        assert!(seen(&s).is_empty());
+    }
+
+    #[test]
+    fn a_poll_counts_each_persons_last_vote() {
+        let s = store();
+        let ask = Ask { options: vec!["Tea".into(), "Coffee".into()], ..Ask::default() };
+        s.add(LID, &New { kind: "poll", ask: Some(ask), ..msg("p", 1, "Drink?") }, true).unwrap();
+        s.vote(LID, "p", Some(LID), &["Tea".into()], 10).unwrap();
+        s.vote(LID, "p", None, &["Coffee".into()], 11).unwrap();
+        s.learn(LID, PN).unwrap();
+        s.name(PN, "Priya", Named::Contact).unwrap();
+        s.vote(PN, "p", Some(PN), &["Coffee".into()], 12).unwrap();
+        s.vote(PN, "p", Some(PN), &["Tea".into()], 9).unwrap();
+        let got = s.one(PN, "p").unwrap().unwrap().ask.unwrap().choices;
+        assert_eq!(got[0], Choice { name: "Tea".into(), who: vec![], me: false });
+        assert_eq!(got[1], Choice { name: "Coffee".into(), who: vec!["You".into(), "Priya".into()], me: true });
+        assert!(s.one(PN, "p").unwrap().unwrap().hidden().ask.is_none());
+        assert_eq!(s.aliases(PN).unwrap(), [PN, LID]);
+        assert_eq!(s.aliases(LID).unwrap(), [LID, PN]);
+    }
+
+    #[test]
+    fn stars_and_pins() {
+        let s = store();
+        for id in ["a", "b", "c"] {
+            s.add(PN, &msg(id, now(), id), true).unwrap();
+        }
+        let ids = |l: Vec<Msg>| l.into_iter().map(|m| m.id).collect::<Vec<_>>();
+        let ms = now() * 1000;
+        s.star(PN, "b", true).unwrap();
+        s.pin(PN, "a", true, ms, 86_400).unwrap();
+        s.pin(PN, "b", true, ms + 1, 0).unwrap();
+        s.pin(PN, "c", true, ms - 90_000_000, 86_400).unwrap();
+        assert_eq!((ids(s.starred(9).unwrap()), ids(s.pinned(PN).unwrap())), (vec!["b".into()], vec!["b".into(), "a".into()]));
+        let b = s.one(PN, "b").unwrap().unwrap();
+        assert!(b.starred && b.pinned && !b.clone().hidden().starred);
+        s.star(PN, "b", false).unwrap();
+        s.pin(PN, "b", false, ms + 2, 0).unwrap();
+        s.pin(PN, "b", true, ms, 0).unwrap();
+        s.forget(PN, "a").unwrap();
+        assert!(s.starred(9).unwrap().is_empty() && s.pinned(PN).unwrap().is_empty() && s.one(PN, "a").unwrap().is_none());
+    }
+
+    #[test]
+    fn marked_unread_and_missed_calls() {
+        let s = store();
+        s.add(PN, &msg("a", 1, "x"), false).unwrap();
+        s.mark_unread(PN).unwrap();
+        assert!(s.marked_unread(PN).unwrap());
+        s.add(PN, &msg("old", 0, "x"), false).unwrap();
+        assert_eq!(s.chats(None).unwrap()[0].unread, -1);
+        s.add(PN, &New { kind: "call", ..msg("call", 5, "") }, true).unwrap();
+        s.add(PN, &New { peer: LID.into(), ..msg("b", 6, "x") }, true).unwrap();
+        assert_eq!(s.chats(None).unwrap()[0].unread, 2);
+        assert_eq!(s.read(PN).unwrap().iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["b"]);
+        s.mark_unread(PN).unwrap();
+        assert!(s.read(PN).unwrap().is_empty() && !s.marked_unread(PN).unwrap());
+        s.add(PN, &mine("m", 9), true).unwrap();
+        assert_eq!((s.address(PN).unwrap().as_str(), s.newest(PN).unwrap()), (LID, None));
+    }
+
+    #[test]
+    fn a_mention_shows_the_name() {
+        let s = store();
+        s.learn("900100@lid", PN).unwrap();
+        s.name(PN, "Priya", Named::Contact).unwrap();
+        s.set_own("27820000002:4@s.whatsapp.net").unwrap();
+        let named = |t: &str| s.name_mentions(t).unwrap();
+        assert_eq!(named("hi @900100, ask @27820000002"), ("hi @Priya, ask @You".into(), vec!["Priya".into(), "You".into()]));
+        for t in ["me@27820000001.com", "@55555 @ and é@", "@everyone"] {
+            assert_eq!(named(t), (t.to_string(), vec![]));
+        }
+    }
+
+    #[test]
+    fn a_group_member_has_a_tag() {
+        let s = store();
+        s.add(GROUP, &New { sender: "9001:3@lid".into(), ..msg("a", 1, "x") }, true).unwrap();
+        s.set_tag(GROUP, LID, "Treasurer", 5).unwrap();
+        s.set_tag(GROUP, LID, "Old", 4).unwrap();
+        s.learn(LID, PN).unwrap();
+        assert_eq!(s.one(GROUP, "a").unwrap().unwrap().tag.as_deref(), Some("Treasurer"));
+        let m = s.member(GROUP, LID, true).unwrap();
+        assert_eq!((m.id.as_str(), m.jid.as_str(), m.tag.as_deref()), (PN, LID, Some("Treasurer")));
+        assert!(s.by_lid(GROUP).unwrap());
+        s.set_tag(GROUP, PN, "", 6).unwrap();
+        assert_eq!(s.one(GROUP, "a").unwrap().unwrap().tag, None);
     }
 
     #[test]
