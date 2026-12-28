@@ -5,6 +5,7 @@ Each release's section becomes its GitHub Release notes, and tri-code shows this
 ## Unreleased
 
 - The project or worktree you are in has a bold border in the sidebar, open or collapsed. It slides to the next one when you switch, unless Motion is reduced.
+- An agent using the browser tools no longer takes you to another workspace or project. `open_url` works in the background there, and `browser_screenshot` says the page isn't on screen.
 
 ## 0.2.5 — 2026-12-26
 

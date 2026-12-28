@@ -61,8 +61,8 @@ call back to it.
 | `list_all_windows` | Every window of the project (editors, browsers, panels, terminals) with its id. |
 | `notify` | A line in the status line. |
 | `open_file` | Show a file, at a line, in the project's Editor Window. |
-| `open_url`, `browser_reload` | Open a page in a browser window (one is opened if there is none), or reload one. |
-| `browser_screenshot` | A picture of a browser page, as an image. The window is brought forward if needed. |
+| `open_url`, `browser_reload` | Open a page in a browser window (one is opened if there is none), or reload one. The window takes focus only if you are in its workspace. |
+| `browser_screenshot` | A picture of a browser page, as an image. The window is brought forward if you are in its workspace; if that workspace isn't showing, the call is refused. |
 | `browser_console` | A page's console errors since it loaded (Windows). |
 | `list_issues`, `read_issue` | The project's Issues as the Issues window shows them, and one with its comments. |
 | `create_issue`, `edit_issue`, `set_issue_state`, `comment_issue`, `toggle_timer` | Change Issues through the Sources' own accounts, as the panel does. |

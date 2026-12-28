@@ -8,11 +8,11 @@
 import { createEffect } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { type Project, type Tab, activePage, app, focusTab, projectById, screenOf, space, spaceLabel, tabName, wsOf } from "../../shared/state/state";
+import { type Project, type Tab, activePage, app, focusTab, projectById, screenOf, shownOn, space, spaceLabel, tabName, userIsIn, wsOf } from "../../shared/state/state";
 import { flash } from "../../shared/ui/ui";
 import { commands, windowTitle } from "../commands";
 import { openFile } from "../../modules/editor";
-import { addressToUrl, browserReload, consoleErrors, navigateBrowser, openUrlInProject, pagePicture } from "../../modules/browser";
+import { addressToUrl, browserReload, consoleErrors, navigateBrowser, openUrlInProject, openUrlOnSpace, pagePicture } from "../../modules/browser";
 import {
   SOURCE_NAMES, type Source, type TrackedIssue, type UnifiedIssue, commentsOf, createIssue, devOf, draftOf, ensureComments, issueKey, issueLabels,
   labelsFor, loadDev, postComment, runningEntry, setIssueState, shownIssues, slugOf, sourcesOf, stateOf, statesFor, syncNow, toggleTimer, updateIssue,
@@ -75,6 +75,9 @@ function browserOf(p: Project, id: string): Tab {
   const focused = browsers.find((t) => t.id === space(p).focus && t.space === wsOf(p));
   return focused ?? browsers.filter((t) => t.space === wsOf(p) && !t.min).pop() ?? browsers.pop() ?? refuse("this project has no browser window: open_url opens one");
 }
+
+/** What open_url adds when it left the user where they are: a page first loads when its window is seen. */
+const IN_BACKGROUND = "in the background, as the user is in another workspace: a page that hasn't been shown yet loads when they go there";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -185,7 +188,7 @@ export const TOOLS: AgentTool[] = [
   },
   {
     name: "open_url", group: "Browser", title: "Open a page in a browser window",
-    description: "Open a URL in one of this project's browser windows, such as the dev server's page; with window, in that browser window. A browser window is opened if the project has none. Words that aren't an address are searched for.",
+    description: "Open a URL in one of this project's browser windows, such as the dev server's page; with window, in that browser window. A browser window is opened if the project has none. Words that aren't an address are searched for. The window takes focus only if the user is in its workspace.",
     inputSchema: obj({ url: text("The address, such as http://localhost:5173."), window: text("A browser window id from list_all_windows.") }, ["url"]),
     run: async ({ p, args }) => {
       const url = addressToUrl(str(args.url)) || refuse("url is empty");
@@ -194,24 +197,30 @@ export const TOOLS: AgentTool[] = [
         const t = browserOf(p, id);
         const page = activePage(t) ?? refuse("that browser window has no page");
         navigateBrowser(page.id, url);
+        if (!userIsIn(p, t)) return `opened ${url} in window ${t.id} ${IN_BACKGROUND}`;
         focusTab(p.id, t.id);
-      } else {
+      } else if (app.activeProject === p.id) {
+        // It opens on the workspace the user is in.
         openUrlInProject(p.id, url);
+      } else {
+        const made = openUrlOnSpace(p.id, url, wsOf(p)) ?? refuse("this project is closed");
+        return `opened ${url} in window ${made.tab} ${IN_BACKGROUND}`;
       }
       return `opened ${url}`;
     },
   },
   {
     name: "browser_screenshot", group: "Browser", title: "Picture a browser page",
-    description: "Take a picture of a browser window's page, as the user sees it, to check a change. The window is brought forward if it isn't on screen.",
+    description: "Take a picture of a browser window's page, as the user sees it, to check a change. The page has to be on screen: its window is brought forward if the user is in its workspace, and the call is refused if that workspace isn't showing.",
     inputSchema: obj({ window: WINDOW }),
     run: async ({ p, args }) => {
       const t = browserOf(p, str(args.window));
       const page = activePage(t) ?? refuse("that browser window has no page");
       let shot = await pagePicture(page.id);
       if (!shot) {
-        // Only a page on screen can be pictured.
-        focusTab(p.id, t.id);
+        // Only a page on screen can be pictured, and the user isn't taken to another workspace for it.
+        if (userIsIn(p, t)) focusTab(p.id, t.id);
+        else if (!shownOn(p, t)) refuse(`window ${t.id} is in workspace ${spaceLabel(p, t.space)} of ${p.name}, which the user isn't in, and only a page on screen can be pictured: ask them to go there, or try again later`);
         await sleep(600);
         shot = await pagePicture(page.id);
       }

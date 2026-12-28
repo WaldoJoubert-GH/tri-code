@@ -4,7 +4,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   type Project, type Tab, addProject, addTab, app, canvasTabs, dropProject, focusTab, focusedTab, goSpace, hideHosts, migrate, minimiseTab, moveTab, promote, removeTab,
-  restoreTab, secondWs, sendTo, setApp, setLayout, setSpaceName, shownOn, space, spaceLabel, swapTabs, takeTo, toggleMono, visibleTabs, wsOf,
+  restoreTab, secondWs, sendTo, setApp, setLayout, setSpaceName, shownOn, space, spaceLabel, swapTabs, takeTo, toggleMono, userIsIn, visibleTabs, wsOf,
 } from "./state";
 import { setSecond } from "../screens";
 
@@ -64,6 +64,30 @@ describe("moving with a window", () => {
     takeTo("a", "a1", 1);
     expect(space(p("a"), 1).mono).toBeUndefined();
     expect(ids(canvasTabs(p("a")))).toEqual(["a1", "aw"]);
+  });
+});
+
+describe("userIsIn", () => {
+  const isIn = (id: string, tab: string) => userIsIn(p(id), p(id).tabs.find((t) => t.id === tab)!);
+
+  test("only the active project's workspace that is up", () => {
+    expect([isIn("a", "aw"), isIn("b", "bw")]).toEqual([true, false]);
+    goSpace("a", 1);
+    expect(isIn("a", "aw")).toBe(false);
+  });
+
+  test("a Shared Workspace that is up, whichever project the window is from", () => {
+    sendTo("b", "bw", 4);
+    expect(isIn("b", "bw")).toBe(false);
+    goSpace("a", 4);
+    expect([isIn("b", "bw"), isIn("a", "aw")]).toEqual([true, false]);
+  });
+
+  test("not the workspace on the other Screen", () => {
+    sendTo("a", "aw", 1);
+    setSecond(popup);
+    expect(shownOn(p("a"), p("a").tabs.find((t) => t.id === "aw")!)).toBe("second");
+    expect([isIn("a", "a1"), isIn("a", "aw")]).toEqual([true, false]);
   });
 });
 

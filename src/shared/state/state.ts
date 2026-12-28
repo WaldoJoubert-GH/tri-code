@@ -603,6 +603,8 @@ export function screenOf(p: Project, i: number): Screen | undefined {
 /** The Screen a window's workspace is on now, whichever project is active. */
 export const shownOn = (p: Project, t: Tab): Screen | undefined =>
   isShared(t.space) || app.activeProject === p.id ? screenOf(p, t.space) : undefined;
+/** Whether the user is in a window's workspace: it is up on the Screen in use. */
+export const userIsIn = (p: Project, t: Tab) => shownOn(p, t) === screen();
 
 /** The project a window belongs to. On a Shared Workspace that needn't be the active one. */
 export const ownerOf = (tabId: string) => app.projects.find((p) => p.tabs.some((t) => t.id === tabId));
