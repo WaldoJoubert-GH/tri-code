@@ -5,6 +5,6 @@
 export { SignalsForm, SignalsPopover, closeSignals, signalsOpen, toggleSignals } from "./SignalSettings";
 export { SoundSelect } from "./SoundSelect";
 export {
-  EVENTS, SIG_TEXT, applySignalColors, nextSignal, onAlert, onSignal, playFor, playSound, reloadSound, sigOf, sigSummary,
+  EVENTS, SIG_TEXT, applySignalColors, nextSignal, notifyAbout, onAlert, onSignal, playFor, playSound, reloadSound, sigOf, sigSummary,
   soundFor, soundName, toggleDnd, topSig,
 } from "./signals";

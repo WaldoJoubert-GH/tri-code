@@ -25,6 +25,8 @@ mod terminal;
 mod tour;
 mod transfer;
 mod usage;
+#[cfg(feature = "whatsapp")]
+mod whatsapp;
 mod workflows;
 
 /// The terminal host, which `main.rs` runs when started with `--pty-daemon`.
@@ -392,6 +394,32 @@ pub fn run() {
             news::news_page,
             news::news_load,
             news::news_save,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_status,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_start,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_retry,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_unlink,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_chats,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_messages,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_send,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_send_file,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_resend,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_read,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_media,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_picture,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_save,
             browser::forward::forward_port,
             browser::forward::forward_dir,
             browser::forward::forward_close,
@@ -498,6 +526,8 @@ pub fn run() {
                 db::close_all();
                 docker::close_all();
                 monitor::close_all();
+                #[cfg(feature = "whatsapp")]
+                whatsapp::close();
                 media::media_unwatch();
                 browser::forward::close_all();
             }

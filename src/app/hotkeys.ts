@@ -26,6 +26,7 @@ import { closeTransferAsk, openEditor, transferAskOpen } from "../modules/editor
 import { openDockerPanel } from "../modules/docker";
 import { openMonitorPanel } from "../modules/monitor";
 import { openNewsPanel } from "../modules/news";
+import { openWhatsAppPanel } from "../modules/whatsapp";
 import { openCalcPanel } from "../modules/calc";
 import { openWorkflowPanel } from "../modules/workflows";
 import { openGitPanel } from "../modules/git";
@@ -135,6 +136,9 @@ function run(id: string, p: Project, f: Tab | undefined): boolean {
       return true;
     case "news":
       openNewsPanel(p);
+      return true;
+    case "whatsapp":
+      openWhatsAppPanel(p);
       return true;
     case "calc":
       openCalcPanel(p);

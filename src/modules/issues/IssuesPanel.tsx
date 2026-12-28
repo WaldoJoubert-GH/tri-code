@@ -13,8 +13,8 @@ import {
   type StatusFilter, type TrackedIssue, type UnifiedIssue,
   accumulatedMs, addDraftImage, ago, assigneesOf, avatarColor, changingTo, clearDraft, commentsOf, createIssue, dev,
   draftOf, ensureComments, fgFor, filtersOf, formatDay, formatHm, formatHms, getDraft, guessRepo, initials, isActive,
-  issueKey, issueLabels, labelOf, labelsFor, loadDev, membersFor, pendingIssue, postComment, priorityRank, removeDraftImage,
-  runningEntry, saveSources, searchIssues, setDraftText, setIssueDates, setIssueState, setPendingIssue, shownIssues, slugOf, sourcesOf,
+  issueKey, issueLabels, labelOf, labelsFor, loadDev, membersFor, pendingIssue, pendingNew, postComment, priorityRank, removeDraftImage,
+  runningEntry, saveSources, searchIssues, setDraftText, setIssueDates, setIssueState, setPendingIssue, setPendingNew, shownIssues, slugOf, sourcesOf,
   statesFor, statusStopsOf, stateOf, syncDev, syncNow, toggleLabel, toggleTimer, updateIssue,
 } from "./issues";
 import { openUrlInProject } from "../browser";
@@ -91,7 +91,8 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
   const [jq, setJq] = createSignal("");
   /** The highlighted match in the search dropdown. */
   const [hit, setHit] = createSignal(0);
-  const [creating, setCreating] = createSignal(false);
+  /** New Issue is open; an object is what it starts filled in with. */
+  const [creating, setCreating] = createSignal<boolean | { title: string; description: string }>(false);
   /** The issue the Edit modal is open on. */
   const [editingIssue, setEditingIssue] = createSignal<TrackedIssue | null>(null);
   /** The Sources form is open over a connected panel (the ⚙ button). */
@@ -157,6 +158,14 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
     if (!p || p.projectId !== home().id) return;
     setPendingIssue(null);
     openDetailById(p.issueId);
+  });
+  // Or a new one started from another window.
+  createEffect(() => {
+    const p = pendingNew();
+    if (!p || p.projectId !== home().id) return;
+    setPendingNew(null);
+    setView("list");
+    setCreating({ title: p.title, description: p.description });
   });
 
   onMount(() => {
@@ -699,6 +708,7 @@ export default function IssuesPanel(props: { project: Project; home?: Project; t
             project={props.project}
             state={state()}
             sources={sources()}
+            filled={untrack(() => { const c = creating(); return typeof c === "object" ? c : undefined; })}
             onClose={() => setCreating(false)}
             onDone={(issue) => { setCreating(false); openDetailById(issueKey(issue)); }}
           />
@@ -730,13 +740,15 @@ function IssueModal(props: {
   state: DevState | undefined;
   sources: Source[];
   editing?: TrackedIssue;
+  /** What a new one starts with. */
+  filled?: { title: string; description: string };
   onClose: () => void;
   onDone: (issue: TrackedIssue) => void;
 }): JSX.Element {
   const start = untrack(() => (props.editing ? draftOf(props.state, props.editing) : undefined));
   const [dest, setDest] = createSignal<Source>(untrack(() => props.editing?.source ?? props.sources[0] ?? "local"));
-  const [title, setTitle] = createSignal(start?.title ?? "");
-  const [desc, setDesc] = createSignal(start?.description ?? "");
+  const [title, setTitle] = createSignal(start?.title ?? untrack(() => props.filled?.title) ?? "");
+  const [desc, setDesc] = createSignal(start?.description ?? untrack(() => props.filled?.description) ?? "");
   const [tags, setTags] = createSignal<string[]>(start?.labels ?? []);
   const [people, setPeople] = createSignal<string[]>(start?.assignees ?? []);
   const [busy, setBusy] = createSignal(false);

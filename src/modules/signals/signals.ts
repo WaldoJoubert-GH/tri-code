@@ -240,6 +240,9 @@ async function notify(title: string, body: string, extra: NotifyTarget) {
   }
 }
 
+/** A desktop notification about a window that isn't an agent (WhatsApp); a click on it goes there. */
+export const notifyAbout = (projectId: string, tabId: string, title: string, body: string) => void notify(title, body, { projectId, tabId });
+
 const WHAT: Record<SoundEvent, string> = { blocked: "needs input", done: "is done", error: "stopped with an error" };
 
 type AlertListener = (ev: SoundEvent, tab: Tab, title: string, body: string) => void;

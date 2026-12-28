@@ -38,7 +38,8 @@ tauri-plugin-dialog = "2"
 trash = "5"
 # Database Window (db/): one driver per cargo feature, so a dev build can leave one out.
 # TLS stays on ring through tokio-rustls, like ureq; nothing pulls in aws-lc or OpenSSL.
-rusqlite = { version = "0.41.0", features = ["bundled", "column_decltype"], optional = true }
+# 0.43: the one whose libsqlite3-sys (0.40) is also whatsapp-rust's. Cargo links SQLite once, so they move together.
+rusqlite = { version = "0.43.0", features = ["bundled", "column_decltype"], optional = true }
 tokio-postgres = { version = "0.7.18", optional = true }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"], optional = true }
 webpki-roots = { version = "1.0.11", optional = true }
@@ -57,6 +58,8 @@ sysinfo = { version = "0.40.1", default-features = false, features = ["system", 
 png = "0.17"
 # The News Window (news.rs): RSS 0.9-2.0, Atom and JSON Feed, with Media RSS images, into one shape.
 feed-rs = "3"
+# The WhatsApp Window (whatsapp/): an unofficial WhatsApp Web client. No voip; TLS on ring, like the rest.
+whatsapp-rust = { version = "0.9", default-features = false, features = ["sqlite-storage-bundled", "tokio-transport", "tokio-runtime", "tokio-native", "ureq-client", "ring"], optional = true }
 # Folders copied to and from an ssh Environment (transfer.rs). Already in the tree through Tauri.
 tar = { version = "0.4", default-features = false }
 
@@ -69,6 +72,14 @@ debug = false
 opt-level = 1
 
 # Thin LTO and the default codegen units: full LTO on one unit took most of each release build.
+# Large and mostly glue: optimising these is most of a first build, and a dev build does not need it.
+[profile.dev.package.whatsapp-rust]
+opt-level = 0
+[profile.dev.package.wacore]
+opt-level = 0
+[profile.dev.package.waproto]
+opt-level = 0
+
 [profile.release]
 lto = "thin"
 opt-level = 3
@@ -112,8 +123,9 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
 
 [features]
-default = ["db-pg", "db-sqlite", "db-mongo", "db-mysql"]
+default = ["db-pg", "db-sqlite", "db-mongo", "db-mysql", "whatsapp"]
 db-pg = ["dep:tokio-postgres", "dep:tokio-rustls", "dep:webpki-roots", "dep:futures-util"]
 db-sqlite = ["dep:rusqlite", "dep:csv", "dep:calamine"]
 db-mongo = ["dep:mongodb", "dep:futures-util"]
 db-mysql = ["dep:mysql_async", "dep:futures-util"]
+whatsapp = ["dep:whatsapp-rust", "dep:rusqlite"]

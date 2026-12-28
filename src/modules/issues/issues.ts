@@ -445,6 +445,15 @@ export function changingTo(projectId: string, issue: TrackedIssue): PlaneState |
 /** The issue the toolbar or sidebar asked the panel to open; cleared by the panel. */
 export const [pendingIssue, setPendingIssue] = createSignal<{ projectId: string; issueId: string } | null>(null);
 
+/** A new issue another window started (a WhatsApp message): the panel opens its form filled in with it. */
+export const [pendingNew, setPendingNew] = createSignal<{ projectId: string; title: string; description: string } | null>(null);
+
+/** Focus the project's issues panel (opening one if needed) on New Issue, filled in. */
+export function openNewIssue(project: Project, draft: { title: string; description: string }): void {
+  openIssuePanel(project);
+  setPendingNew({ projectId: project.id, ...draft });
+}
+
 /** Focus the project's issues panel (opening one if needed) and drill into `issueId`. */
 export function openIssuePanel(project: Project, issueId?: string): void {
   const existing = project.tabs.find((t) => t.kind === "issues");
