@@ -91,9 +91,13 @@ pub(crate) fn place_of(p: &Process, dirs: &[String]) -> Option<usize> {
 }
 
 /// `pid`'s parent if it is still the process that started it: a pid can be reused, and a process
-/// started after the child cannot be its parent.
+/// started after the child cannot be its parent. Off Windows, pid 1 (launchd, init) adopts a process
+/// whose parent has ended, so it doesn't count as one.
 fn live_parent<'a>(procs: &'a HashMap<Pid, Process>, p: &Process) -> Option<&'a Process> {
     let parent = procs.get(&p.parent()?)?;
+    if cfg!(not(windows)) && parent.pid().as_u32() == 1 {
+        return None;
+    }
     (parent.start_time() <= p.start_time()).then_some(parent)
 }
 
@@ -332,6 +336,13 @@ mod tests {
         assert_eq!(c.prunable, vec![Prunable { path: "/r.worktrees/gone".into(), branch: Some("gone".into()) }]);
     }
 
+    /// What `detach` leaves running off Windows.
+    #[test]
+    #[ignore = "run by detach"]
+    fn sleeper() {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+    }
+
     /// A shell in `dir` that starts a sleeper and exits at once, so the sleeper's parent is gone.
     fn detach(dir: &std::path::Path, session: Option<&str>) {
         #[cfg(windows)]
@@ -343,7 +354,9 @@ mod tests {
         #[cfg(not(windows))]
         let mut c = {
             let mut c = std::process::Command::new("sh");
-            c.args(["-c", "sleep 20 >/dev/null 2>&1 &"]);
+            // This test program, not `sleep`: macOS hides the environment of its own programs.
+            c.args(["-c", "\"$0\" --ignored --exact leftovers::tests::sleeper >/dev/null 2>&1 &"]);
+            c.arg(std::env::current_exe().unwrap());
             c
         };
         c.current_dir(dir).env_remove(SESSION_ENV);
@@ -359,6 +372,9 @@ mod tests {
     fn a_detached_process_is_a_stray_only_when_a_tri_code_terminal_started_it() {
         let dir = std::env::temp_dir().join(format!("tri-leftover-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        // macOS's temp folder is behind a link, and a process reports its real folder.
+        #[cfg(not(windows))]
+        let dir = dir.canonicalize().unwrap();
         detach(&dir, Some("tri-p-t"));
         detach(&dir, None);
         std::thread::sleep(std::time::Duration::from_millis(2000));
