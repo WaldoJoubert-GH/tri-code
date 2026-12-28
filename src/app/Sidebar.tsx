@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup } from "solid-js";
 import {
   Project, app, dropProject, envHeadersHidden, envIcon, envName, isLocalHost, isPinned, moveProject, projectById, removeEnvironment, renameProject, setApp, setEnvStyle,
   setSidebarCollapsed, togglePin, worktreesOf,
@@ -178,6 +178,17 @@ export default function Sidebar() {
   createEffect(() => document.body.classList.toggle("dragging-project", dragging() !== null));
   onCleanup(() => clearTimeout(timer));
 
+  // The border on the active row (styles.css, `aside::before`) slides only when you switch. When the
+  // list itself moves under it (a new Worktree, a reorder, the density), it stays on its row.
+  const [gliding, setGliding] = createSignal(false);
+  let glideTimer: number | undefined;
+  createEffect(on(() => app.activeProject, () => {
+    clearTimeout(glideTimer);
+    setGliding(true);
+    glideTimer = window.setTimeout(() => setGliding(false), 300);
+  }, { defer: true }));
+  onCleanup(() => clearTimeout(glideTimer));
+
   /** The loudest signal among another project's windows, and how many windows share it. A repo
    *  with Worktrees counts the windows of every checkout but the one you are in. `working` counts
    *  too, so a project whose agents are only working shows a spinner. */
@@ -217,7 +228,8 @@ export default function Sidebar() {
     return (
       <div
         class="wt"
-        classList={{ active: app.activeProject === w.id, shelved: shelf, locked: locked() }}
+        classList={{ active: app.activeProject === w.id, here: !shelf && app.activeProject === w.id, shelved: shelf, locked: locked() }}
+        aria-current={app.activeProject === w.id || undefined}
         style={{ "--wa": w.accent }}
         title={[
           ...labelOf(w).tip, shelf ? `${repo().name} · ${envName(repo().host)}` : "", w.path,
@@ -365,7 +377,7 @@ export default function Sidebar() {
 
 
   return (
-    <aside onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+    <aside classList={{ gliding: gliding() }} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <div class="side-head">
         <span>Projects</span>
         <button
@@ -443,6 +455,7 @@ export default function Sidebar() {
                   class="project"
                   classList={{
                     active: inFamily(p),
+                    here: app.activeProject === p.id && !hasRows(p),
                     lifted: dragging() === p.id,
                     "drop-before": dropAt()?.id === p.id && !dropAt()!.after,
                     "drop-after": dropAt()?.id === p.id && dropAt()!.after && !worktreesOf(p.id).length,

@@ -5,7 +5,8 @@
    data-motion from Settings › Appearance › Motion, or from the system's reduced-motion setting.
    Every sheet asks data-motion, never @media (prefers-reduced-motion), so the setting can overrule
    the system either way; the prefix sits in :where() so it adds no specificity.
-   Only opacity and transforms are animated, so it all stays on the compositor. */
+   Only opacity and transforms are animated, so it all stays on the compositor (the sidebar's one
+   anchored border is the exception: anchor() can only move it by its insets). */
 :root {
   --dur-fast: 100ms;  /* hover, press */
   --dur: 150ms;       /* popups, menus, toggles */

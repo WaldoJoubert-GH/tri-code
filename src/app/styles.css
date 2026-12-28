@@ -145,7 +145,7 @@ kbd.big svg { width: 20px; height: 20px; }
 /* Sidebar: full list, or collapsed to a rail of project chips */
 .app.rail { grid-template-columns: 48px 1fr; }
 aside {
-  grid-area: side; background: var(--panel); border-right: 1px solid var(--line);
+  position: relative; grid-area: side; background: var(--panel); border-right: 1px solid var(--line);
   padding: 4px 6px 8px; overflow-y: auto; overflow-x: hidden; min-width: 0;
   display: flex; flex-direction: column; scrollbar-width: none;
 }
@@ -172,7 +172,6 @@ aside > * { flex: none; }
 .rail:not(.peek) aside h2 .env-icon { width: auto; margin: 0; }
 .rail:not(.peek) .project { justify-content: center; padding: 4px 0; position: relative; }
 .rail:not(.peek) .project.active { background: none; }
-.rail:not(.peek) .project.active .swatch { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--pa); }
 /* Collapsed, the rail drops Open project and Add environment; peeking (hover) brings them back, and Alt+O still opens a project. */
 .rail:not(.peek) .side-actions { display: none; }
 .rail:not(.peek) .add { padding: 6px 0; justify-content: center; }
@@ -232,7 +231,7 @@ body.dragging-project, body.dragging-project * { cursor: grabbing !important; }
    On the row rather than the tile (which clips), at the tile's top-right corner open or collapsed. */
 .project { position: relative; }
 .project > .sb {
-  position: absolute; left: 24px; top: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: calc(7px * var(--rk, 1));
+  position: absolute; z-index: 1; left: 24px; top: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: calc(7px * var(--rk, 1));
   background: var(--sc); box-shadow: 0 0 0 2px var(--panel); color: var(--bg); font: 700 calc(9px * var(--fk, 1))/calc(14px * var(--fk, 1)) var(--ui); text-align: center;
 }
 .project > .sb:empty { min-width: 0; width: 10px; height: 10px; padding: 0; left: 26px; top: 1px; }
@@ -303,7 +302,38 @@ body.dragging-project, body.dragging-project * { cursor: grabbing !important; }
 .rail:not(.peek) .wt { justify-content: center; padding: 0; }
 .rail:not(.peek) .wt .bn, .rail:not(.peek) .wt .count, .rail:not(.peek) .wt .x, .rail:not(.peek) .wt .sub, .rail:not(.peek) .wt .pin, .rail:not(.peek) .wt .lk { display: none; }
 .rail:not(.peek) .wt.active { background: none; }
-.rail:not(.peek) .wt.active .wtile { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--wa); }
+/* a pinned copy of the active row keeps a ring on its tile; the row itself has the border below */
+.rail:not(.peek) .wt.active.shelved .wtile { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--wa); }
+/* The active row (.here, one at most) wears one bold border. It is a single box anchored to that row, so on a switch (.gliding, Sidebar.tsx) it slides to the next one. Top and
+   height, not bottom, so a taller window never moves it. */
+.here .name, .here .bn { font-weight: 700; }
+aside:has(.here)::before {
+  content: ""; box-sizing: border-box; position: absolute; z-index: 1; pointer-events: none;
+  border: 2px solid var(--accent); border-radius: calc(6px * var(--rk, 1));
+  position-anchor: --here; top: anchor(top); left: anchor(left); right: anchor(right); height: anchor-size(height);
+}
+.here { anchor-name: --here; }
+/* Collapsed, it hugs the tile instead of the row: a small gap, then the ring, its corners following
+   the tile's (5px, a project's 7px, plus the 4px it stands off). */
+.rail:not(.peek) .here { anchor-name: none; }
+.rail:not(.peek) .here > :is(.wtile, .swatch) { anchor-name: --here; }
+.rail:not(.peek) aside:has(.here)::before {
+  --off: 4px; border-width: 2.5px; border-radius: calc(5px * var(--rk, 1) + var(--off));
+  top: calc(anchor(top) - var(--off)); left: calc(anchor(left) - var(--off)); right: calc(anchor(right) - var(--off));
+  height: calc(anchor-size(height) + 2 * var(--off));
+}
+.rail:not(.peek) aside:has(.project.here)::before { border-radius: calc(7px * var(--rk, 1) + var(--off)); }
+:where(:root[data-motion="full"]) aside.gliding::before {
+  transition: var(--dur-slow) var(--ease-out); transition-property: top, left, right, height, border-color, border-radius;
+}
+/* the border would hide the row's own focus outline, so that one sits outside it */
+.here:has(> .rowmain:focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
+/* older macOS and WebKitGTK: the same border, drawn on the row, without the slide */
+@supports not (top: anchor(top)) {
+  aside:has(.here)::before { content: none; }
+  :where(.app:not(.rail), .peek) :where(.here) { box-shadow: inset 0 0 0 2px var(--accent); }
+  .rail:not(.peek) .here > :is(.wtile, .swatch) { box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 4px var(--accent); }
+}
 .side-actions { margin-top: 10px; }
 .add { display: flex; align-items: center; gap: 8px; width: 100%; white-space: nowrap; padding: 6px 4px; text-align: left; color: var(--muted); border-radius: calc(6px * var(--rk, 1)); }
 .add .glyph { width: 28px; flex: none; text-align: center; font-size: calc(15px * var(--fk, 1)); line-height: 18px; }
@@ -1547,11 +1577,11 @@ aside h2 .env-lock.on { opacity: 1; color: var(--warn); }
    its own row rather than drawing over the tiles above and below it in the collapsed rail. */
 :root[data-density="compact"] .wt .wtile { width: 18px; height: 18px; font-size: calc(8.5px * var(--fk, 1)); }
 :root[data-density="compact"] .wt .wtile.face svg { width: 11px; height: 11px; }
-:root[data-density="compact"] .rail:not(.peek) .wt.active .wtile { box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 2.5px var(--wa); }
+:root[data-density="compact"] .rail:not(.peek) aside:has(.here)::before { --off: 3px; border-width: 2px; }
+:root[data-density="compact"] .rail:not(.peek) .wt.active.shelved .wtile { box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 2.5px var(--wa); }
 :root[data-density="compact"] .wt > .sb { left: 19px; }
 :root[data-density="compact"] .wt > .sb:empty { left: 21px; }
-:root[data-density="compact"] .wts::before { left: 16px; }
-:root[data-density="compact"] .rail:not(.peek) .project.active .swatch { box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 2.5px var(--pa); }
+:root[data-density="compact"] :is(.app:not(.rail), .peek) .wts::before { left: 16px; }
 :root[data-density="compact"] .project { padding: 2px 4px; }
 :root[data-density="compact"] .project .swatch { width: 24px; height: 24px; }
 :root[data-density="compact"] .grow { height: 22px; }
@@ -1559,7 +1589,8 @@ aside h2 .env-lock.on { opacity: 1; color: var(--warn); }
 :root[data-density="roomy"] .app { grid-template-rows: 40px 1fr 30px; }
 :root[data-density="roomy"] .bar { height: 32px; }
 :root[data-density="roomy"] .wt { height: 30px; }
-:root[data-density="roomy"] .project { padding: 6px 5px; }
+/* 2px, so the larger tile keeps its centre over the Worktrees' tiles, their stem and the other icons */
+:root[data-density="roomy"] .project { padding: 6px 2px; }
 :root[data-density="roomy"] .project .swatch { width: 32px; height: 32px; }
 :root[data-density="roomy"] .grow { height: 30px; }
 :root[data-density="roomy"] .set-row { padding-block: 13px; }

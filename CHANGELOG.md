@@ -2,6 +2,10 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## Unreleased
+
+- The project or worktree you are in has a bold border in the sidebar, open or collapsed. It slides to the next one when you switch, unless Motion is reduced.
+
 ## 0.2.5 — 2026-12-26
 
 - Switch branch from the git window: click the branch name in its header, type to find a branch (or name a new one) and press Enter. Uncommitted changes come along. When git won't allow that, it lists the files in the way and offers to stash them, take them along anyway, or open the branch in a new worktree. It asks first when an agent is working in the folder, and a branch checked out in another worktree takes you there.
