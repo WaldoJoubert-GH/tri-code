@@ -4,13 +4,11 @@
 // of the canvas and its terminals don't start. An unlock lasts `minutes`, then it
 // locks again.
 
-import { onWindows } from "../../shared/screens";
 import { invoke } from "@tauri-apps/api/core";
-import { For, createSignal, onCleanup } from "solid-js";
 import { createStore } from "solid-js/store";
 import { app, envName, hideHosts } from "../../shared/state/state";
 import { clock } from "../../shared/ui/ui";
-import { Icon } from "../../shared/ui/lucide";
+import { PinPad as Pad } from "../../shared/ui/PinPad";
 
 /** Unlocked hosts, until when (ms). Runtime only, so a restart locks every PIN'd environment again. */
 const [unlocked, setUnlocked] = createStore<Record<string, number>>({});
@@ -79,56 +77,6 @@ export async function tryPin(host: string, pin: string): Promise<string> {
 }
 
 /** Shown in place of the canvas while the active project's environment is locked. */
-export function PinPad(props: { host: string }) {
-  const [pin, setPin] = createSignal("");
-  const [error, setError] = createSignal("");
-  const [busy, setBusy] = createSignal(false);
-  const [shake, setShake] = createSignal(false);
-
-  const submit = async () => {
-    if (busy() || !pin()) return;
-    setBusy(true);
-    const problem = await tryPin(props.host, pin());
-    setBusy(false);
-    if (!problem) return;
-    setPin("");
-    setError(problem);
-    setShake(true);
-    setTimeout(() => setShake(false), 300);
-  };
-  const digit = (d: string) => {
-    if (pin().length < 8) setPin(pin() + d);
-    setError("");
-  };
-
-  // Plain keys type the PIN while the pad is up; nothing else on screen takes digits.
-  const onKey = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
-    if (/^\d$/.test(e.key)) digit(e.key);
-    else if (e.key === "Backspace") setPin(pin().slice(0, -1));
-    else if (e.key === "Enter") void submit();
-    else return;
-    e.preventDefault();
-  };
-  onCleanup(onWindows("keydown", onKey));
-
-  return (
-    <div class="pin-wrap">
-      <div class="pin-pad" classList={{ shake: shake() }} role="dialog" aria-label={`Unlock ${envName(props.host)}`}>
-        <Icon name="lock" size={20} />
-        <div class="who">{envName(props.host)}</div>
-        <div class="sub">Enter the PIN to open this environment</div>
-        <div class="dots" aria-label={`${pin().length} digits entered`}>
-          <For each={Array.from({ length: Math.max(4, pin().length) })}>{(_, i) => <i classList={{ f: i() < pin().length }} />}</For>
-        </div>
-        <div class="keys">
-          <For each={["1", "2", "3", "4", "5", "6", "7", "8", "9"]}>{(d) => <button type="button" onClick={() => digit(d)}>{d}</button>}</For>
-          <button type="button" title="Delete" aria-label="Delete" onClick={() => setPin(pin().slice(0, -1))}><Icon name="delete" size={16} /></button>
-          <button type="button" onClick={() => digit("0")}>0</button>
-          <button type="button" title="Unlock (Enter)" aria-label="Unlock" disabled={busy()} onClick={submit}><Icon name="lock-open" size={16} /></button>
-        </div>
-        <div class="err">{error()}</div>
-      </div>
-    </div>
-  );
-}
+export const PinPad = (props: { host: string }) => (
+  <Pad title={envName(props.host)} sub="Enter the PIN to open this environment" submit={(pin) => tryPin(props.host, pin)} />
+);

@@ -25,6 +25,8 @@ mod terminal;
 mod tour;
 mod transfer;
 mod usage;
+#[cfg(feature = "whatsapp")]
+mod whatsapp;
 mod workflows;
 
 /// The terminal host, which `main.rs` runs when started with `--pty-daemon`.
@@ -392,6 +394,78 @@ pub fn run() {
             news::news_page,
             news::news_load,
             news::news_save,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_open,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_start,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_retry,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_account_add,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_account_set,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_account_remove,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_pin_set,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_unlock,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_lock,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_relock,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_chats,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_messages,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_send,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_send_file,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_react,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_answered,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_members,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_edit,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_delete,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_star,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_starred,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_pin,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_pinned,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_ask,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_vote,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_send_voice,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_played,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_chat_set,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_online,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_present,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_typing,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_resend,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_read,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_media,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_picture,
+            #[cfg(feature = "whatsapp")]
+            whatsapp::wa_save,
             browser::forward::forward_port,
             browser::forward::forward_dir,
             browser::forward::forward_close,
@@ -498,6 +572,8 @@ pub fn run() {
                 db::close_all();
                 docker::close_all();
                 monitor::close_all();
+                #[cfg(feature = "whatsapp")]
+                whatsapp::close();
                 media::media_unwatch();
                 browser::forward::close_all();
             }

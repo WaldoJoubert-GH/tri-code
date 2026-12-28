@@ -32,6 +32,7 @@ import { DbPanel } from "../modules/db";
 import { DockerPanel, closeDockerWindow } from "../modules/docker";
 import { MonitorPanel } from "../modules/monitor";
 import { NewsPanel } from "../modules/news";
+import { WhatsAppPanel, unreadChats } from "../modules/whatsapp";
 import { CalcPanel } from "../modules/calc";
 import { WorkflowPanel } from "../modules/workflows";
 import { closeSession as closeDbSession, dbTitle, isProd } from "../modules/db";
@@ -207,9 +208,10 @@ export default function Canvas(props: { project: Project }) {
     const isDocker = tab.kind === "docker";
     const isMonitor = tab.kind === "monitor";
     const isNews = tab.kind === "news";
+    const isWhatsApp = tab.kind === "whatsapp";
     const isCalc = tab.kind === "calc";
     const isWorkflow = tab.kind === "workflow";
-    const isPanel = isIssues || isEditor || isGit || isAgents || isDb || isDocker || isMonitor || isNews || isCalc || isWorkflow;
+    const isPanel = isIssues || isEditor || isGit || isAgents || isDb || isDocker || isMonitor || isNews || isCalc || isWorkflow || isWhatsApp;
 
     let barEl!: HTMLDivElement;
     let termEl!: HTMLDivElement;
@@ -263,6 +265,7 @@ export default function Canvas(props: { project: Project }) {
       : isGit ? `${owner().name} · ${gitOf(owner().id).status?.branch ?? ""}`
       : isAgents ? "the + menu, for every project"
       : isDb ? dbTitle(owner(), tab)
+      : isWhatsApp ? (unreadChats() ? `${unreadChats()} unread` : "")
       : (live[id]?.title ?? "");
 
     /** Browser windows: the shown page. Back, reload, the address and the star act on it. */
@@ -563,6 +566,7 @@ export default function Canvas(props: { project: Project }) {
               : isDocker ? "docker"
               : isMonitor ? "monitor"
               : isNews ? "news"
+              : isWhatsApp ? "whatsapp"
               : isCalc ? "calc"
               : isWorkflow ? "workflow"
               : (live[id]?.status ?? "connecting")
@@ -776,6 +780,8 @@ export default function Canvas(props: { project: Project }) {
           <MonitorPanel project={owner()} tab={tab} focused={focused()} />
         ) : isNews ? (
           <NewsPanel project={owner()} tab={tab} focused={focused()} />
+        ) : isWhatsApp ? (
+          <WhatsAppPanel project={owner()} tab={tab} focused={focused()} />
         ) : isCalc ? (
           <CalcPanel project={owner()} tab={tab} focused={focused()} />
         ) : isWorkflow ? (

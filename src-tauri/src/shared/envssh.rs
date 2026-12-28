@@ -69,7 +69,7 @@ pub struct PinHash {
     pub hash: String,
 }
 
-fn digest(salt: &str, pin: &str) -> String {
+pub(crate) fn digest(salt: &str, pin: &str) -> String {
     // Stretched so a copied state.json costs a little more to brute-force. With
     // 4–8 digits it is still a gate, not a secret.
     let mut h = Sha256::digest(format!("{salt}:{pin}"));
@@ -79,7 +79,7 @@ fn digest(salt: &str, pin: &str) -> String {
     h.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn new_salt() -> String {
+pub(crate) fn new_salt() -> String {
     use std::hash::{BuildHasher, RandomState};
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let a = RandomState::new().hash_one(nanos);
@@ -87,7 +87,7 @@ fn new_salt() -> String {
     format!("{a:016x}{b:016x}")
 }
 
-fn valid_pin(pin: &str) -> bool {
+pub(crate) fn valid_pin(pin: &str) -> bool {
     (4..=8).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit())
 }
 

@@ -229,7 +229,7 @@ onProjectDropped((p) => forgetSounds(p.id));
 let permission: Promise<boolean> | undefined;
 
 /** Which agent a desktop notification is about, carried in its `extra` so a click can go there. */
-type NotifyTarget = { projectId: string; tabId: string };
+type NotifyTarget = { projectId: string; tabId: string; /** What in the window it is about: a WhatsApp chat. */ item?: string };
 
 async function notify(title: string, body: string, extra: NotifyTarget) {
   permission ??= (async () => (await isPermissionGranted()) || (await requestPermission()) === "granted")();
@@ -238,6 +238,15 @@ async function notify(title: string, body: string, extra: NotifyTarget) {
   } catch (e) {
     console.warn("notification failed:", e);
   }
+}
+
+/** A desktop notification about something in a window that isn't an agent (a WhatsApp chat); a click on
+ *  it goes to the window and tells the onNotifyClick listeners which `item`. */
+export const notifyAbout = (projectId: string, tabId: string, item: string, title: string, body: string) => void notify(title, body, { projectId, tabId, item });
+
+const clickListeners: ((tabId: string, item: string) => void)[] = [];
+export function onNotifyClick(fn: (tabId: string, item: string) => void) {
+  clickListeners.push(fn);
 }
 
 const WHAT: Record<SoundEvent, string> = { blocked: "needs input", done: "is done", error: "stopped with an error" };
@@ -273,7 +282,7 @@ export function onSignal(projectId: string, t: Tab, state: AgentState, msg: stri
 // report clicks when a listener existed as they were shown, so listen from the start.
 onAction(async ({ actionId, notification }) => {
   if (actionId !== "tap") return;
-  const { projectId, tabId } = (notification?.extra ?? {}) as Partial<NotifyTarget>;
+  const { projectId, tabId, item } = (notification?.extra ?? {}) as Partial<NotifyTarget>;
   const w = getCurrentWindow();
   try {
     await w.unminimize();
@@ -285,6 +294,7 @@ onAction(async ({ actionId, notification }) => {
   const p = projectId ? projectById(projectId) : undefined;
   if (!p || !p.tabs.some((t) => t.id === tabId)) return flash("that agent is gone");
   focusTab(p.id, tabId!);
+  if (item) for (const fn of clickListeners) fn(tabId!, item);
 }).catch((e) => console.warn("notification clicks unavailable:", e));
 
 /** When a window's signal came. */

@@ -1352,11 +1352,11 @@ aside h2 .env-lock.on { opacity: 1; color: var(--warn); }
 .settings-dlg .set-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); color: var(--text); font-size: calc(12px * var(--fk, 1)); white-space: nowrap; }
 .settings-dlg .set-btn:hover:not(:disabled) { background: var(--hover); }
 .settings-dlg .set-btn:disabled { opacity: .45; cursor: default; }
-:is(.pop, .settings-dlg) .set-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); overflow: hidden; background: var(--panel); }
-:is(.pop, .settings-dlg) .set-seg button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: calc(12px * var(--fk, 1)); color: var(--muted); white-space: nowrap; }
-:is(.pop, .settings-dlg) .set-seg button + button { border-left: 1px solid var(--line); }
-:is(.pop, .settings-dlg) .set-seg button:hover:not([aria-checked="true"]) { color: var(--text); }
-:is(.pop, .settings-dlg) .set-seg button[aria-checked="true"] { background: var(--raised); color: var(--text); }
+:is(.pop, .settings-dlg, .wa-accts) .set-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: calc(5px * var(--rk, 1)); overflow: hidden; background: var(--panel); }
+:is(.pop, .settings-dlg, .wa-accts) .set-seg button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: calc(12px * var(--fk, 1)); color: var(--muted); white-space: nowrap; }
+:is(.pop, .settings-dlg, .wa-accts) .set-seg button + button { border-left: 1px solid var(--line); }
+:is(.pop, .settings-dlg, .wa-accts) .set-seg button:hover:not([aria-checked="true"]) { color: var(--text); }
+:is(.pop, .settings-dlg, .wa-accts) .set-seg button[aria-checked="true"] { background: var(--raised); color: var(--text); }
 .set-select, .set-input, .set-text {
   height: 26px; padding: 0 6px; font: calc(12px * var(--fk, 1)) var(--ui); color: var(--text); background: var(--panel);
   border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); outline: none; user-select: text;

@@ -41,6 +41,8 @@ tri-code is a minimal agent development environment. The left sidebar lists proj
 
 ![News window listing developer blog headlines beside pi asking to run a test](docs/screenshots/news.png)
 
+**WhatsApp window.** `Alt+Shift+C` opens your own chats beside your work, linked to your phone like WhatsApp Web. Reply, react, mention people, edit, delete, star and pin messages, send files, voice notes, polls and events, see who is typing, type a message into an agent's prompt or turn it into an issue. Link more than one account, each with its own icon and colour, in one list. An account can hide its messages: you see who wrote, and the text shows after your PIN. It uses an unofficial client, and WhatsApp may suspend a number that uses one, so try it with a spare number first.
+
 **Monitor window.** `Alt+M` shows what the project's host is doing: CPU, memory, network and disks over a live process list, sortable, as a tree or narrowed to the project's own processes. Over ssh it reads the remote host.
 
 **Docker window.** See what's running on the project's host, locally or over ssh: containers, their health and their ports, with compose logs for a stack and logs for each container. Start and stop a container or a whole stack; running ones list first. A port opens in a browser window, through an ssh tunnel on a remote host (`Alt+Y`).
@@ -180,7 +182,7 @@ Layout:
 - `modules/<name>/`: one folder per module, entered only through its `index.ts`. Each holds its logic, windows, dialogs, CSS, tests and Settings page:
   - `terminal/`: one xterm and one PTY per tab (`terms.ts`): output, resize, reconnect backoff, bell detection, OSC 7501 agent status, the WebGL renderer for the visible tab only; the tour's scripted terminals (`demo.ts`).
   - `agents/` (Commands), `signals/` (Agent Signals, the sounds, notifications and `Alt+U`), `browser/`, `editor/`, `git/`, `issues/` (the `.dev/` store, the Plane and GitHub syncs, Local issues, the issues window and its Timeline), `linked-folders/`, `environments/` (the Environment and Open Project dialogs, Environment Lock), `worktrees/` (`git worktree list` per repo, create and remove, the New Worktree dialog), `leftovers/`, `phone/` (Remote Control), `appearance/` (the Appearance panel and Backdrop).
-  - `db/`, `docker/`, `monitor/`, `news/`, `calc/`, `media/`, `sandbox/`, `usage/`, `welcome/`, `tour/` (its six stops, the spotlight and the try-it checks).
+  - `db/`, `docker/`, `monitor/`, `news/`, `whatsapp/`, `calc/`, `media/`, `sandbox/`, `usage/`, `welcome/`, `tour/` (its six stops, the spotlight and the try-it checks).
 
 `src-tauri/src/`
 

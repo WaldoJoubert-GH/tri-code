@@ -4,7 +4,7 @@
 
 export { default as IssuesPanel } from "./IssuesPanel";
 export {
-  type DevState, type UnifiedIssue, dev, devOf, formatHm, formatHms, inProgress, isActive, issueKey, loadDev, openIssuePanel, shownIssues, panelTitle, runningEntry, slugOf,
+  type DevState, type UnifiedIssue, dev, devOf, formatHm, formatHms, inProgress, isActive, issueKey, loadDev, openIssuePanel, openNewIssue, shownIssues, panelTitle, runningEntry, slugOf,
   sourcesOf, stateOf, todayTotal,
 } from "./issues";
 // What agent tools (app/agenttools) do to issues, as the panel does.

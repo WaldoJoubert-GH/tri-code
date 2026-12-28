@@ -29,6 +29,7 @@ import { openEditor } from "../modules/editor";
 import { openDockerPanel } from "../modules/docker";
 import { openMonitorPanel } from "../modules/monitor";
 import { openNewsPanel } from "../modules/news";
+import { openWhatsAppPanel } from "../modules/whatsapp";
 import { openCalcPanel } from "../modules/calc";
 import { openWorkflowPanel } from "../modules/workflows";
 import { openGitPanel } from "../modules/git";
@@ -165,6 +166,7 @@ export function commands(p: Project | undefined = activeProject(), own = false):
     add({ id: "docker", group: "New", title: "Docker", hint: "containers, ports and logs", icon: "container", keys: capsOf("docker"), run: () => void openDockerPanel(p) });
     add({ id: "monitor", group: "New", title: "Monitor", hint: "CPU, memory and processes", icon: "activity", keys: capsOf("monitor"), run: () => void openMonitorPanel(p) });
     add({ id: "news", group: "New", title: "News", hint: "RSS and Atom feeds", icon: "rss", keys: capsOf("news"), run: () => void openNewsPanel(p) });
+    add({ id: "whatsapp", group: "New", title: "WhatsApp", hint: "your chats", icon: "message-circle", keys: capsOf("whatsapp"), run: () => void openWhatsAppPanel(p) });
     add({ id: "calc", group: "New", title: "Calculator", hint: "a tape of sums", icon: "calculator", keys: capsOf("calc"), run: () => void openCalcPanel(p) });
     add({ id: "workflows", group: "New", title: "Workflows", hint: "shell, agent and you nodes as a graph", icon: "workflow", keys: capsOf("workflows"), run: () => void openWorkflowPanel(p) });
     add({ id: "agents", group: "New", title: "Commands", hint: "edit the + menu", icon: "settings-2", keys: capsOf("agents"), run: () => void openAgentsPanel(p) });
