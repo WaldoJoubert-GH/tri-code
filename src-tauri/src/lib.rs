@@ -13,6 +13,7 @@ mod git;
 mod grammars;
 mod issues;
 mod leftovers;
+mod mail;
 mod mdpdf;
 mod media;
 mod monitor;
@@ -388,6 +389,15 @@ pub fn run() {
             monitor::monitor_start,
             monitor::monitor_stop,
             monitor::monitor_end,
+            mail::mail_accounts,
+            mail::mail_sign_in,
+            mail::mail_sign_in_cancel,
+            mail::mail_admin_link,
+            mail::mail_rename,
+            mail::mail_remove,
+            mail::mail_folders,
+            mail::mail_list,
+            mail::mail_read,
             news::news_fetch,
             news::news_page,
             news::news_load,
