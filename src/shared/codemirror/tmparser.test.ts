@@ -32,7 +32,7 @@ async function styled(id: string, doc: string, installed = new Set(grammarsOf(id
     getInjections: (scope) => injectionsInto(scope, installed),
   });
   const grammar = (await reg.loadGrammar(GRAMMARS[id].scope))!;
-  const lang = StreamLanguage.define(parser(grammar, langById(id)!));
+  const lang = StreamLanguage.define(parser(grammar, langById(id)!, 0));
   const state = EditorState.create({ doc, extensions: lang });
   const tree = ensureSyntaxTree(state, doc.length, 5000)!;
   const out: [string, string][] = [];
@@ -107,8 +107,8 @@ describe("Vue", () => {
   });
 });
 
-test("every line gets tokens, however long", async () => {
+test("a line too long to tokenize whole doesn't change the colours of the next one", async () => {
   const long = `const s = "${"x".repeat(12_000)}";\nconst after = 1;`;
   const { cls } = await styled("zig", long);
-  expect(cls("after")).toBeDefined();
+  expect(cls("after")).toContain("tok-variableName");
 });
