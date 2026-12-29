@@ -2,8 +2,9 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
-## Unreleased
+## 0.2.6 — 2026-12-29
 
+- The WhatsApp Window (`Alt+Shift+C`) shows your own chats beside your work, linked to your phone like WhatsApp Web. Reply, react, mention people, edit, delete, star and pin messages, send files, voice notes, polls and events, type a message into an agent's prompt or turn it into an issue. Several accounts share one list, and an account can hide its messages behind a PIN. It uses an unofficial client, and WhatsApp may suspend a number that uses one, so try it with a spare number first. ([#114](https://github.com/WaldoJoubert-GH/tri-code/pull/114))
 - Extensions in browser windows (Windows): the Add button in the Chrome Web Store and Edge Add-ons installs one, and the puzzle button in the nav bar pins, turns off or removes it, or installs an unpacked one from its folder. Pinned ones show their icon in the bar and open their popup there. Each browser profile has its own. On Windows tri-code's own interface now keeps its data apart from Personal's pages, so extensions there can't reach it; Personal's sign-ins stay.
 - Links that open in a new tab work with a plain click in browser windows; many did nothing unless you Ctrl+clicked them. On Windows so do sites that open an empty tab first and give it its address after.
 - The project or worktree you are in has a bold border in the sidebar, open or collapsed. It slides to the next one when you switch, unless Motion is reduced.
