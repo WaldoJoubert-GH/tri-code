@@ -177,7 +177,9 @@ pub fn run() {
             }
         })
         .plugin(browser::DialogPlugin::new())
-        .plugin(tauri_plugin_opener::init())
+        // Its click script goes into every page, browser panes too, where it stops target=_blank links and
+        // asks for a command pages may not use, so they did nothing. The app opens its own links itself.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -221,6 +223,9 @@ pub fn run() {
                 .auto_resize()
                 .disable_drag_drop_handler()
                 .devtools(cfg!(debug_assertions));
+            // Not the default folder, which is the Personal profile's: its extensions stay out of here.
+            #[cfg(windows)]
+            let main = main.data_directory(browser::ui_data(app.handle())?);
             // The Second Window is drawn by this page, so it has to keep going while its own window is
             // covered or minimised. WebKit would slow its timers down (macOS 14+).
             #[cfg(target_os = "macos")]
@@ -538,6 +543,14 @@ pub fn run() {
             browser::downloads::download_reveal,
             browser::downloads::download_cancel,
             browser::downloads::downloads_folder,
+            browser::extensions::extension_list,
+            browser::extensions::extension_install,
+            browser::extensions::extension_install_store,
+            browser::extensions::extension_enable,
+            browser::extensions::extension_pin,
+            browser::extensions::extension_remove,
+            browser::extensions::extension_popup,
+            browser::extensions::extension_popup_close,
             appearance::bg::bg_save,
             appearance::bg::bg_load,
             appearance::bg::bg_delete,

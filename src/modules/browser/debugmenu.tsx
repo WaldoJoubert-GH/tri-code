@@ -144,7 +144,7 @@ export function DebugMenu() {
                         when={prof().id !== DEFAULT_PROFILE}
                         fallback={
                           <div class="dm-sub flat">
-                            Remote debugging needs a profile of its own: {prof().name} shares tri-code's browser process.{" "}
+                            Remote debugging is for profiles other than {prof().name}.{" "}
                             <a href="#" onClick={(e) => { e.preventDefault(); closeDebugMenu(); openSettings("browser"); }}>Make one in Settings</a>
                           </div>
                         }

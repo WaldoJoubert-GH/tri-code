@@ -164,6 +164,9 @@
 .nav .dbgbtn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .dbgbtn .badge { position: absolute; top: -2px; right: -3px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: calc(7px * var(--rk, 1)); background: var(--bad); color: #fff; font-size: calc(9px * var(--fk, 1)); font-weight: 700; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 .dbgbtn .attach { position: absolute; bottom: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); pointer-events: none; }
+/* Extensions (src/modules/browser/extensions.tsx): the pinned ones' icons and the puzzle button */
+.nav .extbtn { display: grid; place-items: center; }
+.nav .extbtn[aria-expanded="true"], .nav .extbtn[aria-pressed="true"] { background: var(--hover); color: var(--text); }
 /* Page Profiles: a page tab's profile colour, and a dot for a background page with console errors */
 .ptab .pdot { width: 7px; height: 7px; border-radius: 50%; background: var(--pc); flex: none; }
 .ptab .perr { width: 5px; height: 5px; border-radius: 50%; background: var(--bad); flex: none; }

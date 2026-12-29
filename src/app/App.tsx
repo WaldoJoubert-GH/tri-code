@@ -41,7 +41,7 @@ import { installHotkeys } from "./hotkeys";
 import { installClipboardFallback } from "../shared/ui/clipboard";
 import {
   openExternal, openExternalIn, openUrlInProject, setBrowsersOverlaid, setBrowsersSuspended, FavPopover, favEditOpen,
-  TunnelPopover, tunnelPopOpen, ProfileMenu, profileMenuOpen, DebugMenu, debugMenuOpen, DownloadMenu, downloadMenuOpen,
+  TunnelPopover, tunnelPopOpen, ProfileMenu, profileMenuOpen, DebugMenu, debugMenuOpen, ExtensionMenu, extensionMenuOpen, DownloadMenu, downloadMenuOpen,
 } from "../modules/browser";
 import { Palette, paletteOpen, togglePalette } from "./Palette";
 import { Tour, startTour, tourOpen } from "../modules/tour";
@@ -63,7 +63,7 @@ import {
 } from "../modules/issues";
 
 /** A menu, popover or dialog that can lie over a browser page is open. */
-const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || transferAskOpen() || envDialogOpen() || accountsOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
+const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || extensionMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || transferAskOpen() || envDialogOpen() || accountsOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
 
 /** The toast, in the window in use. */
 function Toast() {
@@ -265,6 +265,7 @@ export default function App() {
         <TunnelPopover />
         <ProfileMenu />
         <DebugMenu />
+        <ExtensionMenu />
         <DownloadMenu />
         <Palette />
         <OpenProjectDialog />

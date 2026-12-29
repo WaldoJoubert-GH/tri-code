@@ -8,7 +8,7 @@ import {
   ProfileAvatar, profileColor, profilesInUse, toggleProfileMenu, browserInfo, nativeBrowsers, closeBrowser, closePage,
   browserBack, browserForward, browserReload, navigateBrowser, answerPassword, openExternalIn,
   passwordPrompts, pickElement, placeBrowser, screenshotPage, profilesSupported, setBrowsersSuspended, consoleErrors,
-  debugPortOf, debugSupport, profilesKey, browserKeys, focusApp, focusPage, DebugButton, fwdOfPage, heldBy, RemoteStart,
+  debugPortOf, debugSupport, profilesKey, browserKeys, focusApp, focusPage, DebugButton, ExtensionButtons, extensionsSupported, fwdOfPage, heldBy, RemoteStart,
   TunnelBar, TunnelChip, TunnelHeld, FavBar, StartPage, closeFavEdit, favEditFor, starPage, DownloadBar, DownloadButton,
   forgetDownloads, AddressField, HistoryView, historyProfile, pagePicture,
 } from "../modules/browser";
@@ -708,6 +708,9 @@ export default function Canvas(props: { project: Project }) {
                 <button title="Screenshot the page and draw on it, for the agent" onClick={() => screenshotPage(owner(), pageId())}>
                   <Icon name="camera" size={14} />
                 </button>
+              </Show>
+              <Show when={extensionsSupported()}>
+                <ExtensionButtons projectId={owner().id} tabId={id} pageId={pageId()} profile={profile()} />
               </Show>
               <Show when={nativeBrowsers && app.settings.debugMenu && debugSupport().devtools}>
                 <DebugButton projectId={owner().id} tabId={id} pageId={pageId()} port={debugPortOf(profile())} />

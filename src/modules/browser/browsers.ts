@@ -145,6 +145,13 @@ function send(pageId: string, cmd: string, args: Record<string, unknown> | Promi
   queues.set(pageId, (queues.get(pageId) ?? Promise.resolve()).then(run));
 }
 
+/** A call on a page's webview that answers, after its earlier ones. */
+export async function callPage<T>(pageId: string, cmd: string, args: Record<string, unknown>): Promise<T> {
+  await queues.get(pageId);
+  if (!created.has(pageId)) throw new Error("load a page first");
+  return invoke<T>(cmd, { label: label(pageId), ...args });
+}
+
 /** The project and browser window a page belongs to. */
 function ownerOf(pageId: string): { project: Project; tab: Tab; page: Page } | undefined {
   for (const project of app.projects) {
@@ -832,7 +839,7 @@ export function setBrowsersCovered(right: number): void {
 }
 
 /** The roots of the HTML overlays setBrowsersOverlaid measures. */
-const OVERLAYS = ".tabmenu, .pop, .iconpick, .gtf, .dialog-scrim, .profmenu, .dlmenu, .dbgmenu, .toast";
+const OVERLAYS = ".tabmenu, .pop, .iconpick, .gtf, .dialog-scrim, .profmenu, .dlmenu, .dbgmenu, .extmenu, .toast";
 let overlayRo: ResizeObserver | undefined;
 let overlayRaf = 0;
 

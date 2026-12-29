@@ -108,16 +108,33 @@ mod windows_impl {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use tauri::{AppHandle, Webview};
+    use tauri::{AppHandle, Emitter, Webview};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON, COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED,
         COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
-        ICoreWebView2_4, ICoreWebView2DownloadOperation,
+        ICoreWebView2, ICoreWebView2_4, ICoreWebView2DownloadOperation,
     };
     use webview2_com::{BytesReceivedChangedEventHandler, DownloadStartingEventHandler, StateChangedEventHandler, take_pwstr};
     use windows_core::{Interface, PWSTR};
 
+    use super::super::crx;
     use super::{Download, NEXT, Ordering, State, emit, name_of, remember};
+
+    /// An extension's package that its store's "Add" button is downloading: `(store, id)`.
+    unsafe fn store_extension(sender: Option<ICoreWebView2>, op: &ICoreWebView2DownloadOperation, uri: &str) -> windows_core::Result<Option<(&'static str, String)>> {
+        let Some(sender) = sender else { return Ok(None) };
+        let (mut page, mut mime) = (PWSTR::null(), PWSTR::null());
+        unsafe {
+            sender.Source(&mut page)?;
+            op.MimeType(&mut mime)?;
+        }
+        let (page, mime) = (take_pwstr(page), take_pwstr(mime));
+        let Some(store) = crx::store_of(&page) else { return Ok(None) };
+        if mime != "application/x-chrome-extension" && !uri.to_ascii_lowercase().contains("crx") {
+            return Ok(None);
+        }
+        Ok(crx::id_in(uri, &page).map(|id| (store, id)))
+    }
 
     /// How often a running download reports progress.
     const TICK: Duration = Duration::from_millis(250);
@@ -146,23 +163,30 @@ mod windows_impl {
         label: String,
     ) -> windows_core::Result<()> {
         let webview: ICoreWebView2_4 = unsafe { controller.CoreWebView2()?.cast()? };
-        let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
+        let handler = DownloadStartingEventHandler::create(Box::new(move |sender, args| {
             let Some(args) = args else { return Ok(()) };
             unsafe {
                 args.SetHandled(true)?; // no WebView2 flyout
                 let op = args.DownloadOperation()?;
+                let mut uri = PWSTR::null();
+                op.Uri(&mut uri)?;
+                let uri = take_pwstr(uri);
+                // WebView2 always fails these: extensions.tsx asks, then crx.rs installs it.
+                if let Some((store, id)) = store_extension(sender, &op, &uri)? {
+                    args.SetCancel(true)?;
+                    let _ = app.emit("extension-offer", serde_json::json!({ "label": label, "store": store, "id": id }));
+                    return Ok(());
+                }
                 let mut path = PWSTR::null();
                 args.ResultFilePath(&mut path)?;
                 let path = PathBuf::from(take_pwstr(path));
-                let mut uri = PWSTR::null();
-                op.Uri(&mut uri)?;
                 let mut total = 0i64;
                 op.TotalBytesToReceive(&mut total)?;
                 let id = NEXT.fetch_add(1, Ordering::Relaxed);
                 let dl = Download {
                     id,
                     label: label.clone(),
-                    url: take_pwstr(uri),
+                    url: uri,
                     name: name_of(&path),
                     state: State::Running,
                     received: 0,

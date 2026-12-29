@@ -19,7 +19,7 @@ import { closeNewWorktree, newWorktreeOpen, openNewWorktree } from "../modules/w
 import { closeCtxMenu, ctxMenuOpen } from "../shared/ui/ctxmenu";
 import {
   closeFavEdit, favEditOpen, closeTunnelPop, tunnelPopOpen, closeProfileMenu, profileMenuOpen, closeDebugMenu,
-  debugMenuOpen, closeDownloadMenu, downloadMenuOpen, browserKeys, focusApp, nativeBrowsers, pageOfLabel,
+  debugMenuOpen, closeExtensionMenu, extensionMenuOpen, closeDownloadMenu, downloadMenuOpen, browserKeys, focusApp, nativeBrowsers, pageOfLabel,
 } from "../modules/browser";
 import { openIssuePanel } from "../modules/issues";
 import { closeTransferAsk, openEditor, transferAskOpen } from "../modules/editor";
@@ -268,6 +268,7 @@ function onKey(e: KeyboardEvent) {
     else if (tunnelPopOpen()) closeTunnelPop();
     else if (profileMenuOpen()) closeProfileMenu();
     else if (debugMenuOpen()) closeDebugMenu();
+    else if (extensionMenuOpen()) closeExtensionMenu();
     else if (downloadMenuOpen()) closeDownloadMenu();
     else return;
     e.preventDefault();
