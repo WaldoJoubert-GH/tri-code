@@ -1,8 +1,11 @@
 //! Native browser panes: child webviews embedded in the main window and tiled
 //! by the frontend. Coordinates are logical pixels relative to the main window.
 
+#[cfg(windows)]
+pub(crate) mod crx;
 pub(crate) mod debug;
 pub(crate) mod downloads;
+pub(crate) mod extensions;
 pub(crate) mod forward;
 #[cfg(target_os = "linux")]
 pub(crate) mod gtk;
@@ -177,14 +180,15 @@ fn tell_position(webview: &Webview) -> Result<(), String> {
 /// One of the app's windows moved: its pages are told.
 #[cfg(windows)]
 pub fn window_moved(window: &tauri::Window) {
-    for webview in window.webviews().iter().filter(|w| w.label().starts_with("browser-")) {
+    for webview in window.webviews().iter().filter(|w| w.label().starts_with("browser-") || w.label().starts_with(extensions::POPUP)) {
         if let Err(e) = tell_position(webview) {
             eprintln!("a page doesn't know its window moved: {e}");
         }
     }
 }
 
-/// The Browser Profile that keeps the app's own webview data, so nobody is signed out by profiles.
+/// The Browser Profile that keeps the data from before profiles, so nobody is signed out by them. It is
+/// in Tauri's default data folder, which on Windows the app's own webviews don't use (`ui_data`).
 const DEFAULT_PROFILE: &str = "default";
 
 /// A Browser Profile's data folder (cookies, storage, history, saved passwords, autofill):
@@ -303,6 +307,118 @@ fn watch_favicon(app: &AppHandle, webview: &Webview, label: &str) -> Result<(), 
         .map_err(|e| e.to_string())
 }
 
+/// The data folder of the app's own webviews: `<app_local_data_dir>/app-ui`. Apart from every Browser
+/// Profile's, so extensions, which can reach every page of their data folder, can't reach the app's
+/// commands. Every webview of the app that isn't a browser page is made with it.
+#[cfg(windows)]
+pub fn ui_data(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_local_data_dir()?.join("app-ui"))
+}
+
+/// Gives a webview a Browser Profile's data. WebView2 runs one browser process per data folder and
+/// refuses a webview whose options differ from those it was started with, so every webview of a
+/// profile (its pages, an extension's popup) is made through here.
+fn in_profile(builder: WebviewBuilder<tauri::Wry>, app: &AppHandle, profile: &str, debug_port: Option<u16>) -> Result<WebviewBuilder<tauri::Wry>, String> {
+    let dir = profile_dir(app, profile)?;
+    if dir.is_some() && !stores_supported() {
+        return Err("browser profiles need macOS 14 or later".into());
+    }
+    // Remote debugging isn't offered for the default profile.
+    #[cfg(windows)]
+    let debug_port = debug_port.filter(|_| dir.is_some());
+    let builder = match dir {
+        #[cfg(target_os = "macos")]
+        Some(_) => builder.data_store_identifier(store_id(profile)),
+        #[cfg(not(target_os = "macos"))]
+        Some(dir) => builder.data_directory(dir),
+        None => builder,
+    };
+    #[cfg(windows)]
+    let builder = {
+        let builder = builder.browser_extensions_enabled(true);
+        match debug_port {
+            Some(port) => builder.additional_browser_args(&debug::browser_args(port)),
+            None => builder,
+        }
+    };
+    #[cfg(not(windows))]
+    let _ = debug_port;
+    Ok(builder)
+}
+
+/// How long a window made by `blank_window` may stay empty.
+#[cfg(windows)]
+const BLANK_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Answers a page's `window.open()` without an address. Sites do that to be allowed a new tab while the
+/// click is fresh, and give it its address once they know it, so they need a real window back: a hidden
+/// one, whose first address opens as a page beside the opener instead. One the site writes into
+/// (a report, a print view) has no address to open, so that window is shown.
+#[cfg(windows)]
+fn blank_window(app: &AppHandle, opener: &str, features: tauri::webview::NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    // As for the Second Window: with another webview being made, WebView2 makes this one itself.
+    let Ok(_making) = crate::second::MAKING.try_lock() else { return NewWindowResponse::Allow };
+    let label = format!("blank-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let blank = Url::parse("about:blank").expect("a valid address");
+    let (nav_app, nav_label, opener) = (app.clone(), label.clone(), opener.to_string());
+    let window = tauri::WebviewWindowBuilder::new(app, &label, WebviewUrl::External(blank))
+        .window_features(features)
+        .title("New page")
+        .inner_size(1000.0, 760.0)
+        .visible(false)
+        .focused(false)
+        .on_navigation(move |url| {
+            if !is_web(url) {
+                return true;
+            }
+            let _ = nav_app.emit("browser-open", OpenPayload { label: opener.clone(), url: url.to_string(), background: false });
+            let (app, label) = (nav_app.clone(), nav_label.clone());
+            // Not from inside the webview's own callback.
+            tauri::async_runtime::spawn(async move {
+                if let Some(w) = app.get_webview_window(&label) {
+                    let _ = w.destroy();
+                }
+            });
+            false
+        })
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
+        .build();
+    let window = match window {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("a page's new window didn't open: {e}");
+            return NewWindowResponse::Allow;
+        }
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        const WRITTEN: &str = r#"{"expression":"!!document.body && (document.body.innerText.trim() !== '' || !!document.body.querySelector('img,svg,canvas,iframe,embed,object'))"}"#;
+        let started = std::time::Instant::now();
+        let mut written = 0;
+        while started.elapsed() < BLANK_LIMIT {
+            pause(500).await;
+            let Some(w) = app.get_webview_window(&label) else { return };
+            let Ok(answer) = debug::cdp_call(w.as_ref(), "Runtime.evaluate".into(), WRITTEN.into()).await else { continue };
+            let has = serde_json::from_str::<serde_json::Value>(&answer).is_ok_and(|v| v["result"]["value"] == true);
+            written = if has { written + 1 } else { 0 };
+            // Twice, since some sites write "Loading…" just before the address.
+            if written == 2 {
+                let _ = w.show();
+                let _ = w.set_focus();
+                return;
+            }
+        }
+        if let Some(w) = app.get_webview_window(&label) {
+            let _ = w.destroy();
+        }
+    });
+    NewWindowResponse::Create { window }
+}
+
 /// Creates the browser webview, or navigates and repositions it if it exists. A `hidden` one
 /// loads behind the shown page (a background tab). `profile` is the Browser Profile whose data
 /// it uses (unset: the default); `autofill` and `passwords` are that profile's switches, and
@@ -401,6 +517,10 @@ pub async fn browser_open(
             if features.size().is_some() {
                 return NewWindowResponse::Allow;
             }
+            #[cfg(windows)]
+            if url.as_str() == "about:blank" {
+                return blank_window(&new_app, &new_label, features);
+            }
             if is_web(&url) {
                 let _ = new_app.emit(
                     "browser-open",
@@ -438,23 +558,7 @@ pub async fn browser_open(
     let (autofill, passwords) = (autofill.unwrap_or(true), passwords.unwrap_or(true));
     // DevTools for every page (F12, the Debug Menu); the app's own webview keeps them for debug builds.
     let builder = builder.general_autofill_enabled(autofill).devtools(true);
-    let builder = match profile_dir(&app, &profile)? {
-        Some(_) if !stores_supported() => return Err("browser profiles need macOS 14 or later".into()),
-        #[cfg(target_os = "macos")]
-        Some(_) => builder.data_store_identifier(store_id(&profile)),
-        #[cfg(not(target_os = "macos"))]
-        Some(dir) => builder.data_directory(dir),
-        None => builder,
-    };
-    // The default profile shares its data folder, and so its browser process, with the app's own
-    // webview, whose arguments can't change: remote debugging is for the other profiles only.
-    #[cfg(windows)]
-    let builder = match debug_port {
-        Some(port) if profile_dir(&app, &profile)?.is_some() => builder.additional_browser_args(&crate::browser::debug::browser_args(port)),
-        _ => builder,
-    };
-    #[cfg(not(windows))]
-    let _ = debug_port;
+    let builder = in_profile(builder, &app, &profile, debug_port)?;
     let making = crate::second::MAKING.lock().await;
     let webview = window
         .add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(width, height))
@@ -469,6 +573,8 @@ pub async fn browser_open(
     crate::browser::debug::watch_console(&app, &webview, &label)?;
     #[cfg(windows)]
     watch_favicon(&app, &webview, &label)?;
+    #[cfg(windows)]
+    extensions::load(&app, &webview, &profile);
     crate::browser::keys::watch(&app, &webview, &label)?;
     #[cfg(target_os = "macos")]
     crate::browser::passwords::install(&app, &webview, &label, &profile, passwords)?;
@@ -547,7 +653,7 @@ pub async fn browser_close_all(app: AppHandle) -> Result<(), String> {
         w.destroy().map_err(|e| e.to_string())?;
     }
     for (label, webview) in app.webviews() {
-        if label.starts_with("browser-") {
+        if label.starts_with("browser-") || label.starts_with(extensions::POPUP) {
             #[cfg(target_os = "macos")]
             crate::browser::passwords::unwatch(&label);
             webview.close().map_err(|e| e.to_string())?;

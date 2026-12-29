@@ -90,6 +90,10 @@ strip = true
 # Same versions as wry's, so the controller Tauri hands out is this crate's type.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
+# Extensions from the browser stores (browser/crx.rs): checking a package's signature and unpacking it.
+# Both already in the tree, through rustls and calamine.
+ring = "0.17"
+zip = { version = "9.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 windows-core = "0.62"
 windows-registry = "0.6"
 # Media Controls (media.rs): the system media sessions. Same version as webview2-com's.

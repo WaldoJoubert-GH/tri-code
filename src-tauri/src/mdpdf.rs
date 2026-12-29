@@ -39,7 +39,10 @@ fn blank_window(app: &AppHandle, visible: bool) -> Result<(WebviewWindow, tokio:
     let (tx, rx) = tokio::sync::oneshot::channel();
     let tx = Mutex::new(Some(tx));
     let url = "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())?;
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url));
+    #[cfg(windows)]
+    let builder = builder.data_directory(crate::browser::ui_data(app).map_err(|e| e.to_string())?);
+    let window = builder
         .title("Export PDF")
         .inner_size(860.0, 1000.0)
         .visible(visible)
