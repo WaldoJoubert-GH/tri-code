@@ -1,23 +1,21 @@
-// Per-project appearance: name, icon, accent colour, background preset or uploaded image, dim, the
+// Per-project appearance: name, icon, accent colour, background preset or uploaded file, dim, the
 // Backdrop Effect and Transparency;
 // on its Signals tab, the project's sounds and alerts for agent signals;
 // on its PDF export tab, the page and CSS Export PDF uses for Markdown files (mdexport.ts).
 // The popover is anchored under the toolbar button, or beside a sidebar gear.
 
-import { invoke } from "@tauri-apps/api/core";
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import { CLEAR_MAX, type Clear, type Fx, type FxKind, fxOn, paintBackdrop } from "../../shared/backdrop";
-import { createStore, produce } from "solid-js/store";
 import { THEME_EVENT } from "../../shared/look";
-import { ACCENTS, GAP_MAX, type MdExport, Project, activeProject, app, onProjectDropped, projectById, renameProject, repoOf, setAppearance, setGap, setIcon, setMdExport } from "../../shared/state/state";
+import { ACCENTS, type BgPlay, GAP_MAX, type MdExport, Project, activeProject, app, projectById, renameProject, repoOf, setAppearance, setGap, setIcon, setMdExport } from "../../shared/state/state";
 import { CSS_HINT, DEFAULT_MARGIN, PAGES } from "../editor";
 import { IconFace, Logo, PROJECT_ICONS, autoIcon, iconImages, letterOf, scanLogos, uploadIcon, useLogo } from "../../shared/ui/icons";
 import { Icon, toggleIconPicker } from "../../shared/ui/lucide";
 import { SignalsForm } from "../signals";
-import { flash } from "../../shared/ui/ui";
 import { keyOf } from "../../shared/keys/keymap";
 import { isEnter } from "../../shared/ui/enterkey";
 import { Popover } from "../../shared/ui/Popover";
+import { bgFiles, dropOtherVideos, loadBg, moves, playOf, stillUrl, uploadBg, usePlaying } from "./bgfile";
 
 const tint = (a: string, p: number) => `color-mix(in srgb, ${a} ${p}%, transparent)`;
 
@@ -30,37 +28,11 @@ export const BACKGROUNDS: Record<string, { name: string; css: (accent: string) =
   dusk: { name: "Dusk", css: () => "linear-gradient(185deg, var(--dusk-a) 0%, var(--dusk-b) 40%, var(--dusk-c) 72%, var(--dusk-d) 100%)" },
 };
 
-/**
- * Uploaded background images by project id, as blob: URLs. Loaded once at startup, filled on upload.
- * Not data URLs: Chromium drops a `background` declaration whose data URL runs to megabytes, so photos never showed.
- */
-const [bgImages, setBgImages] = createStore<Record<string, string>>({});
-export { bgImages };
-
-/** Show `image` (a Blob, or the data URL stored on disk) as a project's uploaded background. */
-export async function setBgImage(projectId: string, image: Blob | string) {
-  const blob = typeof image === "string" ? await (await fetch(image)).blob() : image;
-  const old = bgImages[projectId];
-  setBgImages(projectId, URL.createObjectURL(blob));
-  if (old) URL.revokeObjectURL(old);
-}
-
-/** Drop a project's cached image (project removed). */
-export function forgetBgImage(projectId: string) {
-  const old = bgImages[projectId];
-  setBgImages(produce((s) => { delete s[projectId]; }));
-  if (old) URL.revokeObjectURL(old);
-}
-onProjectDropped((p) => {
-  invoke("bg_delete", { projectId: p.id }).catch((e) => console.error("bg_delete failed:", e));
-  forgetBgImage(p.id);
-});
-
-/** CSS `background` for a project's backdrop layer. */
-export function backgroundCss(p: Project): string {
+/** CSS `background` for a project's backdrop layer. A video's still, which its <video> covers once it has a frame. */
+function backgroundCss(p: Project, playing: boolean): string {
   if (p.bg === "image") {
-    const url = bgImages[p.id];
-    return url ? `center / cover no-repeat url("${url}"), var(--canvas)` : "var(--canvas)";
+    const f = bgFiles[p.id];
+    return f ? `center / cover no-repeat url("${playing && !f.video ? f.url : stillUrl(f)}"), var(--canvas)` : "var(--canvas)";
   }
   return (BACKGROUNDS[p.bg] ?? BACKGROUNDS.none).css(p.accent);
 }
@@ -76,15 +48,60 @@ window.addEventListener(THEME_EVENT, () => setThemeTick((n) => n + 1));
  * "Sidebar and bars too"). Plain CSS, or a canvas when the project has a Backdrop Effect: the effect needs pixels.
  */
 export function Backdrop(props: { project?: Project }) {
+  const file = () => (props.project?.bg === "image" ? bgFiles[props.project.id] : undefined);
   const withFx = () => (props.project && fxOn(props.project.fx) ? props.project : undefined);
+  createEffect(() => {
+    const p = props.project;
+    if (!p) return;
+    const wanted = p.bg === "image";
+    void p.bgFile?.video;
+    untrack(() => {
+      dropOtherVideos(p.id);
+      if (wanted) void loadBg(p);
+    });
+  });
+  const playing = usePlaying(() => (props.project && !withFx() && moves(file()) ? playOf(props.project) : undefined));
   const css = () => {
     const p = props.project;
-    return p ? { background: backgroundCss(p), "--dim": String(p.dim / 100) } : { background: "var(--canvas)", "--dim": "0" };
+    return p ? { background: backgroundCss(p, playing()), "--dim": String(p.dim / 100) } : { background: "var(--canvas)", "--dim": "0" };
+  };
+  /** Its URL while there is a video to show; paused for good, its still is enough. */
+  const video = () => {
+    const f = file();
+    return f?.video && playOf(props.project!) !== "still" ? f.url : undefined;
   };
   return (
-    <Show when={withFx()} keyed fallback={<div class="bg" style={css()} />}>
+    <Show when={withFx()} keyed fallback={
+      <div class="bg" style={css()}>
+        <Show when={video()} keyed>{(url) => <BackdropVideo url={url} playing={playing()} />}</Show>
+      </div>
+    }>
       {(p) => <FxBackdrop project={p} />}
     </Show>
+  );
+}
+
+/** A background video: silent, looping, and out of reach of the pointer (.bg) and the keyboard. */
+function BackdropVideo(props: { url: string; playing: boolean }) {
+  let el!: HTMLVideoElement;
+  const sync = () => {
+    if (props.playing) el.play().catch(() => {}); // cut short by a pause, or not in a window yet: onCanPlay tries again
+    else el.pause();
+  };
+  createEffect(sync);
+  onCleanup(() => {
+    el.removeAttribute("src");
+    el.load();
+  });
+  return (
+    <video
+      ref={(v) => {
+        el = v;
+        v.muted = true;
+        v.disablePictureInPicture = true;
+      }}
+      src={props.url} loop playsinline preload="auto" tabindex="-1" aria-hidden="true" onCanPlay={sync}
+    />
   );
 }
 
@@ -94,7 +111,7 @@ function FxBackdrop(props: { project: Project }) {
   const [image, setImage] = createSignal<HTMLImageElement>();
 
   createEffect(() => {
-    const url = props.project.bg === "image" ? bgImages[props.project.id] : undefined;
+    const f = props.project.bg === "image" ? bgFiles[props.project.id] : undefined, url = f && stillUrl(f);
     setImage(undefined);
     if (!url) return;
     let live = true;
@@ -161,33 +178,11 @@ export function toggleAppearance(anchor?: HTMLElement | null) {
 /** Mount once (in App). Under the toolbar button, or right of the sidebar from a sidebar gear; a
  *  press outside closes it, but not one in the icon picker it opens (Escape is handled in hotkeys.ts). */
 export function AppearancePopover() {
-  let fileEl: HTMLInputElement | undefined;
-
   return (
     <Show when={pop()} keyed>
       {(s) => (
         <Show when={projectById(s.projectId)} keyed>
           {(p) => {
-            const onFile = (e: Event) => {
-              const input = e.currentTarget as HTMLInputElement;
-              const f = input.files?.[0];
-              input.value = "";
-              if (!f) return;
-              const r = new FileReader();
-              r.onload = async () => {
-                const dataUrl = String(r.result);
-                try {
-                  await invoke("bg_save", { projectId: p.id, dataUrl });
-                } catch (err) {
-                  flash(`couldn't save image: ${err}`);
-                  return;
-                }
-                await setBgImage(p.id, f);
-                setAppearance(p.id, { bg: "image", dim: p.dim || 30 });
-              };
-              r.readAsDataURL(f);
-            };
-
             return (
               <Popover
                 class="pop"
@@ -241,42 +236,13 @@ export function AppearancePopover() {
                       <input type="color" value={p.accent} onInput={(e) => setAppearance(p.id, { accent: e.currentTarget.value })} />
                     </label>
                   </div>
-                  <h4>Background</h4>
-                  <div class="bgs">
-                    <For each={Object.entries(BACKGROUNDS)}>
-                      {([key, b]) => (
-                        <button
-                          type="button"
-                          style={{ background: b.css(p.accent) }}
-                          aria-pressed={p.bg === key}
-                          onClick={() => setAppearance(p.id, { bg: key })}
-                        >
-                          {b.name}
-                        </button>
-                      )}
-                    </For>
-                    <Show when={bgImages[p.id]} keyed>
-                      {(url) => (
-                        <button
-                          type="button"
-                          style={{ background: `center / cover no-repeat url("${url}")` }}
-                          aria-pressed={p.bg === "image"}
-                          onClick={() => setAppearance(p.id, { bg: "image" })}
-                        >
-                          Your image
-                        </button>
-                      )}
-                    </Show>
-                    <label class="upload" role="button" tabindex="0" onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), fileEl?.click())}>
-                      Upload image…
-                      <input ref={fileEl} type="file" accept="image/*" hidden onChange={onFile} />
-                    </label>
-                  </div>
+                  <BackgroundSection project={p} />
                   <div class="row">
                     <span class="lb">Dim</span>
                     <input type="range" min="0" max="85" step="5" value={String(p.dim)} aria-label="Dim" onInput={(e) => setAppearance(p.id, { dim: +e.currentTarget.value })} />
                     <span class="val">{p.dim}%</span>
                   </div>
+                  <PlaybackSection project={p} />
                   <BackdropSection project={p} />
                   <label class="row" title={`Between windows, in every project${keyOf("gap-less") || keyOf("gap-more") ? ` (${[keyOf("gap-less"), keyOf("gap-more")].filter(Boolean).join(" / ")})` : ""}`}>
                     Gap
@@ -353,6 +319,81 @@ function ExportSection(props: { project: Project }) {
         Laid over tri-code's print CSS when a Markdown file is exported (Export PDF in the editor). {repoNote(props.project)}
       </div>
     </>
+  );
+}
+
+/** The background: a preset, or the project's own file (design/animated-backdrops.html, B). */
+function BackgroundSection(props: { project: Project }) {
+  const p = () => props.project;
+  const [tab, setTab] = createSignal<"presets" | "file">(props.project.bg === "image" ? "file" : "presets");
+  const [busy, setBusy] = createSignal(false);
+  const file = () => bgFiles[p().id];
+  // One kept behind a preset, or from before names were kept, isn't loaded yet.
+  createEffect(() => tab() === "file" && untrack(() => void loadBg(p())));
+  const upload = async () => {
+    setBusy(true);
+    await uploadBg(p()).finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <h4>Background</h4>
+      <div class="seg wide" role="group" aria-label="Background from">
+        <button type="button" aria-pressed={tab() === "presets"} onClick={() => setTab("presets")}>Presets</button>
+        <button type="button" aria-pressed={tab() === "file"} onClick={() => setTab("file")}>Your file</button>
+      </div>
+      <Show when={tab() === "presets"}>
+        <div class="bgs">
+          <For each={Object.entries(BACKGROUNDS)}>
+            {([key, b]) => (
+              <button type="button" style={{ background: b.css(p().accent) }} aria-pressed={p().bg === key} onClick={() => setAppearance(p().id, { bg: key })}>
+                {b.name}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={tab() === "file"}>
+        <div class="bgs">
+          <Show when={file()}>
+            {(f) => (
+              <button
+                type="button"
+                class="mine"
+                title={p().bgFile?.name}
+                style={{ background: `center / cover no-repeat url("${stillUrl(f())}")` }}
+                aria-pressed={p().bg === "image"}
+                onClick={() => setAppearance(p().id, { bg: "image" })}
+              >
+                <Show when={moves(f())}><Icon name="film" size={11} /></Show>
+                <span>{p().bgFile?.name ?? "Your image"}</span>
+              </button>
+            )}
+          </Show>
+          <button type="button" class="upload" disabled={busy()} onClick={upload}>{busy() ? "Adding…" : "Upload image, GIF or video…"}</button>
+        </div>
+        <div class="note">From Wallpaper Engine: pick the wallpaper's project.json. Video wallpapers work; scene and web ones don't.</div>
+      </Show>
+    </>
+  );
+}
+
+/** When a moving background plays. An effect shows one frame of it, so there is nothing to choose then. */
+function PlaybackSection(props: { project: Project }) {
+  const p = () => props.project;
+  const names: [BgPlay, string][] = [["front", "In front"], ["always", "Always"], ["still", "Paused"]];
+  return (
+    <Show when={p().bg === "image" && moves(bgFiles[p().id])}>
+      <h4>Playback</h4>
+      <Show when={!fxOn(p().fx)} fallback={<div class="note">Still while an effect is on.</div>}>
+        <div class="seg wide" role="group" aria-label="Playback">
+          <For each={names}>
+            {([play, name]) => (
+              <button type="button" title={play === "front" ? "Plays while tri-code is the app in front" : undefined} aria-pressed={playOf(p()) === play} onClick={() => setAppearance(p().id, { bgPlay: play })}>{name}</button>
+            )}
+          </For>
+        </div>
+      </Show>
+    </Show>
   );
 }
 

@@ -126,6 +126,16 @@ describe("import", () => {
     expect(writes).toContainEqual({ kind: "sound", key: "mine-done", dataUrl: "data:snd" });
   });
 
+  test("a background video stays behind: the project here keeps its own, a new one gets none", () => {
+    const video = { bg: "image", bgFile: { name: "rain.mp4", video: "video/mp4" } };
+    const from = state({ projects: [proj("a", video), proj("b", video)] });
+    expect(assetKeys(from, ALL)).toEqual([]);
+    const s = state({ projects: [proj("mine", { path: "/src/a", bg: "image", bgFile: { name: "sea.png" } })] });
+    applyImport(s, buildExport(from, ALL, {}, "0.2.7"), ALL, ids);
+    expect([s.projects[0].bg, s.projects[0].bgFile]).toEqual(["image", { name: "sea.png" }]);
+    expect([s.projects[1].bg, s.projects[1].bgFile]).toEqual(["none", undefined]);
+  });
+
   test("a custom sound the file lacks goes back to the default", () => {
     const s = target();
     applyImport(s, file(), ALL, ids);

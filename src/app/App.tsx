@@ -28,7 +28,7 @@ import { startCli } from "./cli/cli";
 import { phoneStatus, startPhoneSync } from "../modules/phone";
 import { MediaPopover } from "../modules/media";
 import { mediaPopOpen } from "../modules/media";
-import { AppearancePopover, Backdrop, appearanceOpen, setBgImage, toggleAppearance } from "../modules/appearance";
+import { AppearancePopover, Backdrop, appearanceOpen, loadBg, toggleAppearance } from "../modules/appearance";
 import { clearLook } from "../shared/backdrop";
 import { AboutDialog, aboutOpen, setAboutOpen } from "./About";
 import { Icon, IconPicker, iconPickerOpen } from "../shared/ui/lucide";
@@ -111,14 +111,8 @@ export default function App() {
     const keep = app.projects.flatMap((p) => p.tabs.filter((t) => isTerminal(t) && !t.demo).map((t) => sessionName(p, t)));
     await invoke("pty_reap", { keep }).catch((e) => console.warn("pty_reap failed:", e));
     await syncEnvs();
-    for (const p of app.projects) {
-      if (p.bg !== "image") continue;
-      invoke<string | null>("bg_load", { projectId: p.id })
-        .then((dataUrl) => {
-          if (dataUrl) return setBgImage(p.id, dataUrl);
-        })
-        .catch((e) => console.error("bg_load failed:", e));
-    }
+    // Images, so switching project shows them at once. A video is loaded when its project is (Backdrop).
+    for (const p of app.projects) if (p.bg === "image" && !p.bgFile?.video) void loadBg(p);
     loadIcons();
     // Before any terminal starts: a Sandboxed Worktree's agents must not start outside its sandbox.
     await adoptSandboxes().catch((e) => console.warn("adoptSandboxes failed:", e));

@@ -283,6 +283,11 @@ export type Project = {
   accent: string;
   /** Background: a preset key (see BACKGROUNDS in Appearance) or "image" for an uploaded file. */
   bg: string;
+  /** The uploaded background's name, and its MIME type when it is a video (stored apart from images, bg.rs).
+   *  Kept while a preset shows. Unset for an image uploaded before names were kept. */
+  bgFile?: BgFile;
+  /** When a moving background plays; unset is while tri-code is in front, or never with Motion reduced. */
+  bgPlay?: BgPlay;
   /** Dim over the background, 0..85 (percent). */
   dim: number;
   /** The Backdrop Effect: the background dithered or printed in dots. Unset or strength 0 is off. */
@@ -335,6 +340,9 @@ export type Project = {
    *  starts it with the sample; "" once cleared. Kept when the window closes. */
   calc?: string;
 };
+
+export type BgFile = { name: string; video?: string };
+export type BgPlay = "front" | "always" | "still";
 
 /** A project's PDF export settings; a missing field is the default (A4, 18 mm, no CSS). `preview`
  *  draws the Editor's Markdown preview with the same CSS, as the PDF will look. */
@@ -1438,7 +1446,7 @@ export function setProjectNotify(projectId: string, patch: ProjectNotify) {
   });
 }
 
-export function setAppearance(projectId: string, patch: Partial<Pick<Project, "accent" | "bg" | "dim" | "fx" | "clear">>) {
+export function setAppearance(projectId: string, patch: Partial<Pick<Project, "accent" | "bg" | "bgFile" | "bgPlay" | "dim" | "fx" | "clear">>) {
   edit(projectId, (p) => Object.assign(p, patch));
 }
 
@@ -2095,6 +2103,8 @@ export function migrate(raw: any): Persisted {
       id: p.id, name: p.name, host: p.host || "local", path: p.path, tabs,
       ws: p.ws ?? 0, ...(Number.isInteger(p.ws2) && p.ws2 >= 0 && p.ws2 < SPACES ? { ws2: p.ws2 } : {}), spaces,
       accent: p.accent ?? ACCENTS[i % ACCENTS.length], bg: p.bg ?? "none", dim: p.dim ?? 0,
+      ...(p.bgFile ? { bgFile: p.bgFile } : {}),
+      ...(p.bgPlay ? { bgPlay: p.bgPlay } : {}),
       ...(p.fx ? { fx: p.fx } : {}),
       ...(p.clear ? { clear: p.clear } : {}),
       favs: p.favs ?? [], diffMode: p.diffMode, icon: p.icon, notify: p.notify, profile: p.profile,

@@ -594,6 +594,8 @@ svg.lucide.fill { fill: currentColor; }
 /* The backdrop sits under the canvas's grid area, or under everything when the sidebar and bars show it too.
    z-index -1 in .app's stacking context: under every child, over .app's own background. */
 .bg { position: absolute; inset: 0; grid-area: canvas; z-index: -1; pointer-events: none; transition: background 200ms; }
+/* A background video. It takes no pointer (.bg) and no focus. */
+.bg > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .app.see-chrome .bg { grid-area: 1 / 1 / -1 / -1; }
 .bg::after { content: ""; position: absolute; inset: 0; background: var(--canvas); opacity: var(--dim, 0); }
 /* A Backdrop Effect draws on a canvas, with the Dim in its pixels. A canvas doesn't stretch to inset: 0. */
@@ -676,6 +678,11 @@ h4 > .muted { color: var(--muted); text-transform: none; letter-spacing: 0; font
   display: flex; height: 46px; border: 1px dashed var(--line); border-radius: calc(5px * var(--rk, 1)); cursor: pointer;
   font-size: calc(11px * var(--fk, 1)); color: var(--muted); align-items: center; justify-content: center; background: var(--bg);
 }
+.bgs .upload { grid-column: auto / span 2; }
+.bgs .upload:only-child { grid-column: 1 / -1; }
+.bgs .upload:disabled { cursor: default; opacity: .6; }
+.bgs .mine span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bgs .mine svg { position: absolute; top: 4px; right: 4px; filter: drop-shadow(0 0 2px var(--bg)); }
 .bgs .upload:hover, .bgs .upload:focus-visible { color: var(--text); outline: 1px solid var(--accent); outline-offset: 1px; }
 .pop .row { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: calc(12px * var(--fk, 1)); }
 .pop .row .lb { width: 58px; flex: none; }

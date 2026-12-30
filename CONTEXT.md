@@ -151,11 +151,11 @@ The box over Settings' page list (focused on open, `/` or Ctrl+F from anywhere i
 _Avoid_: Filter, find in settings.
 
 **Backdrop**:
-What a project's windows sit on: its background (a preset drawn from the accent, or an uploaded image) with its Dim. A Worktree shows its repo's. It fills the canvas, or the whole window when Transparency takes in the sidebar and bars.
+What a project's windows sit on: its background (a preset drawn from the accent, or an uploaded image, GIF or video) with its Dim. A Wallpaper Engine video wallpaper is uploaded by its `project.json`; its scene, web and application types need Wallpaper Engine. A moving one plays while tri-code is in front, always or never (Playback; never by default with Motion reduced), without sound, and takes no pointer or keyboard. Chosen from design/animated-backdrops.html (variant B, with Wallpaper Engine in the upload). A Worktree shows its repo's. It fills the canvas, or the whole window when Transparency takes in the sidebar and bars.
 _Avoid_: Wallpaper.
 
 **Backdrop Effect**:
-The Backdrop redrawn through Zeron's Dither or Halftone (`backdrop.ts`, ported under its MIT notice), laid over the picture at a Strength from 0 (off) to 100; in the picture's colours or the accent's alone. Drawn on a canvas, with the Dim in its pixels, so it runs again on a resize or a theme change, previews included. Presets draw on the Theme's canvas and dusk colours; a Theme that names no dusk gets one mixed from its own colours.
+The Backdrop redrawn through Zeron's Dither or Halftone (`backdrop.ts`, ported under its MIT notice), laid over the picture at a Strength from 0 (off) to 100; in the picture's colours or the accent's alone. Drawn on a canvas, with the Dim in its pixels, so it runs again on a resize or a theme change, previews included. Over a GIF or video it draws one still frame. Presets draw on the Theme's canvas and dusk colours; a Theme that names no dusk gets one mixed from its own colours.
 _Avoid_: Filter, shader.
 
 **Transparency**:
@@ -163,7 +163,7 @@ How much of the Backdrop shows through panel windows and through terminals, each
 _Avoid_: Opacity (the text stays opaque), glass.
 
 **Configuration Export**:
-One JSON file (`format: "tri-code-config"`) holding the sections picked in Settings › Backup: Preferences (`settings`, `notify`, `gap`), Commands, Browser Profiles (names and colours only, never cookies or passwords), Environments (with `envSsh`) and Projects (place and appearance, with their uploaded backgrounds, icons and sounds inlined as data URLs). Made for moving to a new machine (`config.ts`). Worktrees, the Sample Project, window layouts, PIN Locks and Remote Control pairing are left out. **Import** previews each section, then merges: entries with a matching id are replaced, a project at the same host and path keeps its windows and takes the file's appearance, anything else is added, nothing is deleted. Read through the same `migrate()` as `state.json`, so older exports keep working.
+One JSON file (`format: "tri-code-config"`) holding the sections picked in Settings › Backup: Preferences (`settings`, `notify`, `gap`), Commands, Browser Profiles (names and colours only, never cookies or passwords), Environments (with `envSsh`) and Projects (place and appearance, with their uploaded backgrounds, icons and sounds inlined as data URLs). Made for moving to a new machine (`config.ts`). Background videos, Worktrees, the Sample Project, window layouts, PIN Locks and Remote Control pairing are left out. **Import** previews each section, then merges: entries with a matching id are replaced, a project at the same host and path keeps its windows and takes the file's appearance, anything else is added, nothing is deleted. Read through the same `migrate()` as `state.json`, so older exports keep working.
 _Avoid_: Backup file, settings sync, profile (a Browser Profile is something else).
 
 **Second Window**:

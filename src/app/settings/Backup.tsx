@@ -121,7 +121,7 @@ export function BackupPage() {
       <SettingsSection title="Export">
         <Setting
           label="Export a configuration" wide keywords="backup save file json"
-          desc="One JSON file with your preferences, hotkeys, commands, browser profiles, environments and projects, with their uploaded backgrounds, icons and sounds, and My sounds with Preferences. Window layouts, Worktrees, PIN locks, phone pairing and browser cookies stay on this machine."
+          desc="One JSON file with your preferences, hotkeys, commands, browser profiles, environments and projects, with their uploaded backgrounds, icons and sounds, and My sounds with Preferences. Background videos, window layouts, Worktrees, PIN locks, phone pairing and browser cookies stay on this machine."
         >
           <div class="bk-checks">
             <For each={SECTIONS}>

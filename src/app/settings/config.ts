@@ -24,7 +24,7 @@ const EVENTS: SoundEvent[] = ["blocked", "done", "error"];
 
 /** A project as exported: its place and its appearance, no windows. */
 export type ProjectConfig = Pick<Project, "id" | "name" | "host" | "path" | "accent" | "bg" | "dim" | "favs"> &
-  Partial<Pick<Project, "icon" | "notify" | "profile" | "diffMode" | "setup" | "branchPrefix" | "copyIgnored" | "links" | "mdExport">>;
+  Partial<Pick<Project, "bgFile" | "bgPlay" | "icon" | "notify" | "profile" | "diffMode" | "setup" | "branchPrefix" | "copyIgnored" | "links" | "mdExport">>;
 
 export type ConfigFile = {
   format: typeof CONFIG_FORMAT;
@@ -50,10 +50,10 @@ export const assetName = (a: AssetRef) => `${a.kind}/${a.key}`;
 /** Projects that travel: not Worktrees, not the Sample Project. */
 export const exportable = (s: Pick<Persisted, "projects">) => s.projects.filter((p) => !p.parent && !p.sample);
 
-/** The uploaded files a project has, by the key appearance/bg.rs stores them under. */
-export function assetsOf(p: Pick<Project, "id" | "bg" | "icon" | "notify">): AssetRef[] {
+/** The uploaded files a project has, by the key appearance/bg.rs stores them under. Not a background video: too big for a JSON file. */
+export function assetsOf(p: Pick<Project, "id" | "bg" | "bgFile" | "icon" | "notify">): AssetRef[] {
   const out: AssetRef[] = [];
-  if (p.bg === "image") out.push({ kind: "bg", key: p.id });
+  if (p.bg === "image" && !p.bgFile?.video) out.push({ kind: "bg", key: p.id });
   if (p.icon?.kind === "image") out.push({ kind: "icon", key: p.id });
   for (const ev of EVENTS) if (p.notify?.[ev] === "custom") out.push({ kind: "sound", key: `${p.id}-${ev}` });
   return out;
@@ -71,8 +71,8 @@ export const assetKeys = (s: Persisted, sections: Section[]): AssetRef[] => [
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 function projectConfig(p: Project): ProjectConfig {
-  const { id, name, host, path, accent, bg, dim, favs, icon, notify, profile, diffMode, setup, branchPrefix, copyIgnored, links, mdExport } = p;
-  return clone({ id, name, host, path, accent, bg, dim, favs, icon, notify, profile, diffMode, setup, branchPrefix, copyIgnored, links, mdExport });
+  const { id, name, host, path, accent, bg, bgFile, bgPlay, dim, favs, icon, notify, profile, diffMode, setup, branchPrefix, copyIgnored, links, mdExport } = p;
+  return clone({ id, name, host, path, accent, bg, bgFile, bgPlay, dim, favs, icon, notify, profile, diffMode, setup, branchPrefix, copyIgnored, links, mdExport });
 }
 
 /** The file for `sections` of `s`. `assets` holds what assetKeys asked for (missing ones are skipped). */
@@ -192,7 +192,7 @@ export function applyImport(s: Persisted, f: ConfigFile, picks: Section[], newId
       const here = exportable(s).find((q) => sameProject(q, p));
       const id = here?.id ?? newId();
       ids.set(fileId, id);
-      const fields = { name: p.name, accent: p.accent, bg: p.bg, dim: p.dim, fx: p.fx, clear: p.clear, favs: p.favs as Fav[], icon: p.icon, notify: p.notify, profile: p.profile, diffMode: p.diffMode, setup: p.setup, branchPrefix: p.branchPrefix, copyIgnored: p.copyIgnored, links: p.links, mdExport: p.mdExport };
+      const fields = { name: p.name, accent: p.accent, bg: p.bg, bgFile: p.bgFile, bgPlay: p.bgPlay, dim: p.dim, fx: p.fx, clear: p.clear, favs: p.favs as Fav[], icon: p.icon, notify: p.notify, profile: p.profile, diffMode: p.diffMode, setup: p.setup, branchPrefix: p.branchPrefix, copyIgnored: p.copyIgnored, links: p.links, mdExport: p.mdExport };
       // An uploaded file the export lacked falls back to the default.
       for (const a of assetsOf({ ...p, id: fileId })) {
         const dataUrl = f.assets[assetName(a)];
@@ -201,6 +201,11 @@ export function applyImport(s: Persisted, f: ConfigFile, picks: Section[], newId
         else if (a.kind === "bg") fields.bg = "none";
         else if (a.kind === "icon") fields.icon = undefined;
         else if (fields.notify) fields.notify = { ...fields.notify, [a.key.slice(fileId.length + 1)]: undefined };
+      }
+      // Without its file here (a video, or one behind a preset) the background is what this machine has.
+      if (!writes.some((w) => w.kind === "bg" && w.key === id)) {
+        if (fields.bg === "image") fields.bg = here?.bg ?? "none";
+        fields.bgFile = here?.bgFile;
       }
       if (here) {
         const target = s.projects.find((q) => q.id === id)!;
