@@ -90,6 +90,22 @@ export type Page = {
   here?: true;
   /** A Browser Profile of its own; read only while its window's `profileScope` is "page". Unset is the window's. */
   profile?: string;
+  /** The Page Group it is in (an id in its window's `groups`). A group's pages sit together in order. */
+  group?: string;
+};
+
+/** The colours a Page Group can have; the --tg-* tokens (styles.css) are tuned for light and dark. */
+export const GROUP_COLORS = ["blue", "red", "yellow", "green", "purple", "cyan", "orange", "grey"] as const;
+export type GroupColor = (typeof GROUP_COLORS)[number];
+
+/** Pages of a browser window kept together under a name and a colour. It goes with its last page. */
+export type PageGroup = {
+  id: string;
+  /** "" shows how many pages it has. */
+  name: string;
+  color: GroupColor;
+  /** Its pages are put away, but for the one that is shown. */
+  folded?: true;
 };
 
 /** A window on the canvas. Terminals run a PTY; browsers are native child webviews;
@@ -109,6 +125,12 @@ export type Tab = {
   profile?: string;
   /** Browser tabs only: "page" lets each Page pick its own profile (Page Profiles). Unset: the pages share the window's. */
   profileScope?: "page";
+  /** Browser tabs only: its Page Groups. Where a group stands is where its pages do. */
+  groups?: PageGroup[];
+  /** Browser tabs only: "side" lists its pages down the side (Side Tabs) instead of in the title bar. */
+  tabsAt?: "side";
+  /** Browser tabs only: the Side Tabs are folded to icons, and open over the page on hover. */
+  tabsFolded?: true;
   /** Editor tabs only: the file shown, one of `files` (unset when none is open). */
   path?: string;
   /** Editor tabs only: the open files, in tab order. */
@@ -117,7 +139,7 @@ export type Tab = {
   preview?: string;
   /** Editor and Git tabs: `false` hides the side list (the file tree, Git's changes). */
   tree?: false;
-  /** Editor and Git tabs: the side list's width in px, dragged (SideSplit.tsx). Unset is the default. */
+  /** Editor, Git and browser tabs: the side list's width in px, dragged (SideSplit.tsx). Unset is the default. */
   side?: number;
   /** Editor tabs only: a line a drill asked for, and whether to show its diff. `seq` makes a repeat a new drill. */
   at?: { line: number; mode?: "source" | "diff"; seq: number };
@@ -164,6 +186,25 @@ export type DemoKind = "claude" | "pi" | "server";
 
 /** The page a browser window shows. */
 export const activePage = (t: Tab): Page | undefined => t.pages?.find((p) => p.id === t.page) ?? t.pages?.[0];
+export const pageGroup = (t: Tab, pg: Page): PageGroup | undefined => (pg.group ? t.groups?.find((g) => g.id === pg.group) : undefined);
+export const groupPages = (t: Tab, groupId: string): Page[] => (t.pages ?? []).filter((p) => p.group === groupId);
+export const groupName = (t: Tab, g: PageGroup): string => {
+  const n = groupPages(t, g.id).length;
+  return g.name.trim() || `${n} tab${n === 1 ? "" : "s"}`;
+};
+/** Whether a page has a tab to see: a folded group hides its pages, but never the one that is shown. */
+export const pageSeen = (t: Tab, pg: Page): boolean => !pageGroup(t, pg)?.folded || activePage(t)?.id === pg.id;
+/** The pages in order, with each group standing where its pages are. */
+export function pageRows(t: Tab): (Page | PageGroup)[] {
+  const out: (Page | PageGroup)[] = [], done = new Set<string>();
+  for (const pg of t.pages ?? []) {
+    const g = pageGroup(t, pg);
+    if (!g) out.push(pg);
+    else if (!done.has(g.id)) out.push((done.add(g.id), g));
+  }
+  return out;
+}
+export const isPageGroup = (x: Page | PageGroup): x is PageGroup => !("url" in x);
 
 /** Terminals own a PTY; browsers and panels do not. */
 export const isTerminal = (t: Tab) => t.kind === "term";
@@ -459,6 +500,8 @@ export type Settings = {
   profile?: string;
   /** Browser windows start with Page Profiles on (each page picks its own). Unset: one profile per window. */
   pageProfiles?: true;
+  /** New browser windows list their pages down the side (Side Tabs). Unset: in the title bar. */
+  sideTabs?: true;
   /** false stops browser windows adding pages to their profile's history. Unset keeps it. */
   history?: boolean;
   /** Shows the Debug Menu's bug button in browser windows' nav bars. Unset hides it; F12 opens DevTools anyway. */
@@ -962,7 +1005,7 @@ export function addTab(projectId: string, kind: TabKind, opts: { url?: string; p
     const at = opts.space ?? wsOf(p);
     const tab: Tab = {
       id, kind, space: at,
-      ...(kind === "browser" ? { ...newPages(opts.url ?? ""), ...(a ? { agent: a.id, name: a.name } : {}), ...(a?.profile ? { profile: a.profile } : {}), ...(app.settings.pageProfiles ? { profileScope: "page" as const } : {}) } : {}),
+      ...(kind === "browser" ? { ...newPages(opts.url ?? ""), ...(a ? { agent: a.id, name: a.name } : {}), ...(a?.profile ? { profile: a.profile } : {}), ...(app.settings.pageProfiles ? { profileScope: "page" as const } : {}), ...(app.settings.sideTabs && a?.bar !== "app" ? { tabsAt: "side" as const } : {}) } : {}),
       ...(kind === "editor" && opts.path ? { path: opts.path, files: [opts.path] } : {}),
       ...(kind === "db" && opts.db ? { db: opts.db } : {}),
       ...(kind === "term" ? { agent: a?.id, name: a?.name ?? "shell", ...(a && namesWindows(a, app.settings.nameCommands) ? { label: nextLabel(p, a) } : {}), cmd: a?.command ?? "", ...(opts.by ? { by: opts.by } : {}), ...(opts.once ? { once: true as const } : {}) } : {}),
@@ -1005,13 +1048,15 @@ export function setNameCommand(id: string, on: boolean | undefined) {
 }
 
 export function removeTab(projectId: string, tabId: string) {
-  editOwner(projectId, tabId, (p, s, tab) => {
-    const i = tab.space, was = tabsIn(s, p, i).map((t) => t.id);
-    p.tabs.splice(p.tabs.findIndex((t) => t.id === tabId), 1);
-    if (spaceIn(s, p, i)!.mono === tabId) endMono(s, p, i);
-    refocus(s, p, i, tabId, was);
-  });
+  editOwner(projectId, tabId, (p, s, tab) => takeTab(s, p, tab));
   setLive(produce((l) => delete l[tabId]));
+}
+
+function takeTab(s: Persisted, p: Project, tab: Tab) {
+  const id = tab.id, i = tab.space, was = tabsIn(s, p, i).map((t) => t.id);
+  p.tabs.splice(p.tabs.findIndex((t) => t.id === id), 1);
+  if (spaceIn(s, p, i)!.mono === id) endMono(s, p, i);
+  refocus(s, p, i, id, was);
 }
 
 /** Move a tab to another project's active workspace and focus it there; one on a Shared Workspace stays
@@ -1415,6 +1460,9 @@ function newPages(url: string): Pick<Tab, "pages" | "page"> {
 function editTab(projectId: string, tabId: string, fn: (t: Tab) => void) {
   editOwner(projectId, tabId, (_, __, t) => fn(t));
 }
+/** The window editTab would change. */
+const projectOfTab = (projectId: string, tabId: string): Tab | undefined =>
+  (projectById(projectId)?.tabs.find((t) => t.id === tabId)) ?? app.projects.flatMap((p) => p.tabs).find((t) => t.id === tabId);
 
 /** A terminal whose agent quit carries on as a plain login shell. */
 export function becomeShell(projectId: string, tabId: string) {
@@ -1482,21 +1530,141 @@ export function setPageUrl(projectId: string, tabId: string, pageId: string, url
   });
 }
 
+/** Put a window's groups right after a change to its pages: each group's pages together where its first
+ *  one is, no page in a group that is gone, no group without pages. */
+function tidyGroups(t: Tab) {
+  const pages = t.pages;
+  if (!pages) return;
+  const known = new Set((t.groups ?? []).map((g) => g.id)), done = new Set<string>(), out: Page[] = [];
+  for (const pg of pages) if (pg.group && !known.has(pg.group)) delete pg.group;
+  for (const pg of pages) {
+    if (!pg.group) out.push(pg);
+    else if (!done.has(pg.group)) {
+      done.add(pg.group);
+      out.push(...pages.filter((x) => x.group === pg.group));
+    }
+  }
+  if (out.some((pg, i) => pg.id !== pages[i].id)) t.pages = out;
+  if (!done.size) delete t.groups;
+  else if (done.size < known.size) t.groups = t.groups!.filter((g) => done.has(g.id));
+}
+
+/** Where a page or a group is dropped: beside a page, or at the end without one. */
+export type PageSpot = { page?: string; after?: boolean };
+
+/** Take the pages `moves` picks and put them, in order, at `to`. */
+function placePages(t: Tab, moves: (pg: Page) => boolean, to: PageSpot) {
+  const pages = t.pages ?? [], taken = pages.filter(moves), rest = pages.filter((pg) => !moves(pg));
+  const i = rest.findIndex((pg) => pg.id === to.page);
+  rest.splice(i < 0 ? rest.length : i + (to.after ? 1 : 0), 0, ...taken);
+  t.pages = rest;
+}
+
+/** Move a page beside another, into `group` or out of any. Beside itself only its group changes. */
+export function movePage(projectId: string, tabId: string, pageId: string, to: PageSpot & { group?: string }) {
+  editTab(projectId, tabId, (t) => {
+    const pg = t.pages?.find((x) => x.id === pageId);
+    if (!pg) return;
+    if (to.group) pg.group = to.group;
+    else delete pg.group;
+    if (to.page !== pageId) placePages(t, (x) => x.id === pageId, to);
+    tidyGroups(t);
+  });
+}
+
+/** Move a whole group beside a page that isn't its own. */
+export function movePageGroup(projectId: string, tabId: string, groupId: string, to: PageSpot) {
+  editTab(projectId, tabId, (t) => {
+    if (t.pages?.find((x) => x.id === to.page)?.group === groupId) return;
+    placePages(t, (x) => x.group === groupId, to);
+    tidyGroups(t);
+  });
+}
+
+/** Put a page last in a group; without one, just after the group it leaves. */
+export function setPageInGroup(projectId: string, tabId: string, pageId: string, group: string | undefined) {
+  const t = projectOfTab(projectId, tabId), pg = t?.pages?.find((x) => x.id === pageId);
+  if (!t || !pg || pg.group === group) return;
+  const last = groupPages(t, (group ?? pg.group)!).filter((x) => x.id !== pageId).at(-1);
+  movePage(projectId, tabId, pageId, { page: last?.id ?? pageId, after: true, group });
+}
+
+/** The colour the window's next group gets: the first its groups don't have. */
+export function nextGroupColor(t: Tab): GroupColor {
+  const used = (t.groups ?? []).map((g) => g.color);
+  return GROUP_COLORS.find((c) => !used.includes(c)) ?? GROUP_COLORS[used.length % GROUP_COLORS.length];
+}
+
+/** Start a group with one page; returns its id. */
+export function newPageGroup(projectId: string, tabId: string, pageId: string): string {
+  const id = newId();
+  setPageInGroup(projectId, tabId, pageId, undefined);
+  editTab(projectId, tabId, (t) => {
+    const pg = t.pages?.find((x) => x.id === pageId);
+    if (!pg) return;
+    t.groups = [...(t.groups ?? []), { id, name: "", color: nextGroupColor(t) }];
+    pg.group = id;
+  });
+  return id;
+}
+
+/** Start a group of a loose page and another put after it, where the loose one is; returns its id. */
+export function groupPagesTogether(projectId: string, tabId: string, ontoId: string, pageId: string): string | undefined {
+  const pages = projectOfTab(projectId, tabId)?.pages ?? [], onto = pages.find((x) => x.id === ontoId);
+  if (!onto || onto.group || ontoId === pageId || !pages.some((x) => x.id === pageId)) return;
+  const id = newPageGroup(projectId, tabId, ontoId);
+  setPageInGroup(projectId, tabId, pageId, id);
+  return id;
+}
+
+/** Rename, recolour or fold a group. */
+export function editPageGroup(projectId: string, tabId: string, groupId: string, patch: { name?: string; color?: GroupColor; folded?: boolean }) {
+  editTab(projectId, tabId, (t) => {
+    const g = t.groups?.find((x) => x.id === groupId);
+    if (!g) return;
+    if (patch.name !== undefined) g.name = patch.name;
+    if (patch.color) g.color = patch.color;
+    if (patch.folded) g.folded = true;
+    else if (patch.folded === false) delete g.folded;
+  });
+}
+
+/** Undo a group: its pages stay where they are. */
+export function ungroupPages(projectId: string, tabId: string, groupId: string) {
+  editTab(projectId, tabId, (t) => {
+    for (const pg of t.pages ?? []) if (pg.group === groupId) delete pg.group;
+    tidyGroups(t);
+  });
+}
+
+/** A browser window's tabs down the side, or in its title bar. */
+export function setTabsAt(projectId: string, tabId: string, side: boolean) {
+  editTab(projectId, tabId, (t) => { if (side) t.tabsAt = "side"; else delete t.tabsAt; });
+}
+
+/** Side Tabs folded to icons, or pinned open. */
+export function setTabsFolded(projectId: string, tabId: string, folded: boolean) {
+  editTab(projectId, tabId, (t) => { if (folded) t.tabsFolded = true; else delete t.tabsFolded; });
+}
+
 /**
  * Add a page to a browser window, after `opener` and the pages it already opened (so several
- * Ctrl+clicks line up in click order), or at the end. `show` makes it the shown page.
+ * Ctrl+clicks line up in click order) and in its group, last in `group`, or at the end. `show`
+ * makes it the shown page.
  */
-export function addPage(projectId: string, tabId: string, url: string, opts: { opener?: string; show?: boolean } = {}) {
+export function addPage(projectId: string, tabId: string, url: string, opts: { opener?: string; show?: boolean; group?: string } = {}) {
   const id = newId();
   editTab(projectId, tabId, (t) => {
     const pages = (t.pages ??= []);
     let at = opts.opener ? pages.findIndex((x) => x.id === opts.opener) : -1;
-    if (at < 0) at = pages.length - 1;
-    else while (pages[at + 1]?.opener === opts.opener) at++;
+    const group = at < 0 ? t.groups?.find((g) => g.id === opts.group)?.id : pages[at].group;
+    if (at < 0) at = group ? pages.findLastIndex((x) => x.group === group) : pages.length - 1;
+    else while (pages[at + 1]?.opener === opts.opener && pages[at + 1].group === group) at++;
     // Page Profiles: a page opened from another keeps its profile, so a sign-in it starts goes on working.
     const from = t.profileScope === "page" ? pages.find((x) => x.id === (opts.opener ?? t.page))?.profile : undefined;
-    pages.splice(at + 1, 0, { id, url, ...(opts.opener ? { opener: opts.opener } : {}), ...(from ? { profile: from } : {}) });
+    pages.splice(at + 1, 0, { id, url, ...(opts.opener ? { opener: opts.opener } : {}), ...(from ? { profile: from } : {}), ...(group ? { group } : {}) });
     if (opts.show || !t.page) t.page = id;
+    tidyGroups(t);
   });
   return id;
 }
@@ -1513,7 +1681,105 @@ export function removePage(projectId: string, tabId: string, pageId: string) {
     if (i < 0 || pages.length < 2) return;
     pages.splice(i, 1);
     if (t.page === pageId) t.page = (pages[i] ?? pages[i - 1]).id;
+    tidyGroups(t);
   });
+}
+
+// ---- pages between windows ----
+
+/** What is dragged out of a browser window's tabs: one page, or a whole group. */
+export type DraggedPages = { page: string } | { group: string };
+
+export const draggedPages = (t: Tab, what: DraggedPages): Page[] =>
+  (t.pages ?? []).filter((pg) => ("page" in what ? pg.id === what.page : pg.group === what.group));
+
+/** Whether pages can go to another project's window (on a Shared Workspace): not when only their own host answers them. */
+export function pagesCanJoin(from: Project, to: Project, t: Tab, what: DraggedPages): boolean {
+  return from.id === to.id || canJoin(from, to, { ...t, pages: draggedPages(t, what) });
+}
+
+type Taken = { pages: Page[]; profiles: string[]; group?: PageGroup; shown: string };
+
+/** Take pages out of a window, which closes when they were its last. */
+function takePages(s: Persisted, p: Project, t: Tab, what: DraggedPages): Taken {
+  const all = t.pages ?? [], pages = draggedPages(t, what), first = all.indexOf(pages[0]);
+  const group = "group" in what ? t.groups?.find((g) => g.id === what.group) : undefined;
+  const taken: Taken = {
+    pages, profiles: pages.map((pg) => pageProfile(p, t, pg).id), group: group && { ...group },
+    shown: pages.find((pg) => pg.id === t.page)?.id ?? pages[0].id,
+  };
+  const ids = new Set(pages.map((pg) => pg.id)), rest = all.filter((pg) => !ids.has(pg.id));
+  t.pages = rest;
+  if (!rest.length) takeTab(s, p, t);
+  else {
+    if (ids.has(t.page ?? "")) t.page = (rest[first] ?? rest[rest.length - 1]).id;
+    tidyGroups(t);
+  }
+  return taken;
+}
+
+/** Put taken pages in a window, one of them shown. Each stays in the profile it was in, or it would load again
+ *  signed out: a window in another profile gets Page Profiles for that. */
+function putPages(p: Project, t: Tab, { pages, profiles, group, shown }: Taken, to: PageSpot & { group?: string }) {
+  const own = tabProfile(p, t).id;
+  pages.forEach((pg, i) => {
+    delete pg.opener;
+    const g = group?.id ?? to.group;
+    if (g) pg.group = g;
+    else delete pg.group;
+    if (profiles[i] === own) delete pg.profile;
+    else {
+      pg.profile = profiles[i];
+      t.profileScope = "page";
+    }
+  });
+  if (group) t.groups = [...(t.groups ?? []), group];
+  const list = [...(t.pages ?? [])], i = list.findIndex((pg) => pg.id === to.page);
+  list.splice(i < 0 ? list.length : i + (to.after ? 1 : 0), 0, ...pages);
+  t.pages = list;
+  t.page = shown;
+  tidyGroups(t);
+}
+
+/** Move pages out to a new browser window on the same workspace, after the window `after`, and focus it. Returns
+ *  its id; undefined when they are all the window has. */
+export function detachPages(projectId: string, tabId: string, what: DraggedPages, after = tabId): string | undefined {
+  let made: string | undefined;
+  editOwner(projectId, tabId, (p, s, t) => {
+    const n = draggedPages(t, what).length;
+    if (!n || n === t.pages!.length) return;
+    const taken = takePages(s, p, t, what), id = (made = newId()), profile = taken.profiles[0];
+    const tab: Tab = {
+      id, kind: "browser", space: t.space, pages: [],
+      ...(profile !== projectProfile(p).id ? { profile } : {}),
+      ...(t.profileScope ? { profileScope: t.profileScope } : {}),
+      ...(t.tabsAt ? { tabsAt: t.tabsAt } : {}), ...(t.tabsFolded ? { tabsFolded: t.tabsFolded } : {}), ...(t.side ? { side: t.side } : {}),
+    };
+    putPages(p, tab, taken, {});
+    const i = p.tabs.findIndex((x) => x.id === after);
+    p.tabs.splice((i < 0 ? p.tabs.findIndex((x) => x.id === tabId) : i) + 1, 0, tab);
+    if (isShared(tab.space)) orderShared(s, id, after);
+    spaceIn(s, p, tab.space)!.focus = id;
+    endMono(s, p, tab.space);
+  });
+  return made;
+}
+
+/** Move pages into another browser window, and focus it. The window they leave closes with its last page. */
+export function mergePages(tabId: string, what: DraggedPages, toId: string, to: PageSpot & { group?: string } = { after: true }): boolean {
+  const from = ownerOf(tabId), target = ownerOf(toId);
+  const t = from?.tabs.find((x) => x.id === tabId);
+  if (!from || !target || !t || tabId === toId || !draggedPages(t, what).length || !pagesCanJoin(from, target, t, what)) return false;
+  let closed = false;
+  setApp(produce((s) => {
+    const p = s.projects.find((x) => x.id === from.id)!, q = s.projects.find((x) => x.id === target.id)!;
+    const src = p.tabs.find((x) => x.id === tabId)!, dst = q.tabs.find((x) => x.id === toId)!;
+    putPages(q, dst, takePages(s, p, src, what), to);
+    closed = !p.tabs.some((x) => x.id === tabId);
+  }));
+  if (closed) setLive(produce((l) => delete l[tabId]));
+  focusTab(target.id, toId);
+  return true;
 }
 
 /** Add a favourite at the end of the bar; a URL that is already one is left as it is. */
@@ -1795,6 +2061,7 @@ function migrateTab(t: any): Tab {
     Object.assign(tab, { pages: [{ id: t.id, url: t.url ?? "" }], page: t.id });
     delete tab.url;
   }
+  if (tab.kind === "browser") tidyGroups(tab);
   return tab;
 }
 

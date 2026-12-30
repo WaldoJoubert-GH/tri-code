@@ -1,16 +1,16 @@
 import "./canvas.css";
-import { type JSX, For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import {
-  lifted, wsOf, type Page, type Project, type Tab, activePage, addPage, agentOf, app, focusTab, isRemote, isTerminal, live, removePage,
+  lifted, wsOf, type Page, type Project, type Tab, activePage, pageSeen, setTabsAt, addPage, agentOf, app, focusTab, isRemote, isTerminal, live, removePage,
   canvasTabs, minimiseTab, removeTab, repoOf, restoreTab, isShared, ownerOf, setRatio, showPage, space, spaceLabel, swapTabs, tabIcon, tabName, pageProfile, toggleMono, visibleTabs,
 } from "../shared/state/state";
 import {
   ProfileAvatar, profileColor, profilesInUse, toggleProfileMenu, browserInfo, nativeBrowsers, closeBrowser, closePage,
   browserBack, browserForward, browserReload, navigateBrowser, answerPassword, openExternalIn,
-  passwordPrompts, pickElement, placeBrowser, screenshotPage, profilesSupported, setBrowsersSuspended, consoleErrors,
+  passwordPrompts, pickElement, placeBrowser, screenshotPage, profilesSupported, setBrowsersSuspended,
   debugPortOf, debugSupport, profilesKey, browserKeys, focusApp, focusPage, DebugButton, ExtensionButtons, extensionsSupported, fwdOfPage, heldBy, RemoteStart,
   TunnelBar, TunnelChip, TunnelHeld, FavBar, StartPage, closeFavEdit, favEditFor, starPage, DownloadBar, DownloadButton,
-  forgetDownloads, AddressField, HistoryView, historyProfile, pagePicture,
+  forgetDownloads, AddressField, HistoryView, historyProfile, pagePicture, SideTabs, TabIcon, TopTabs, sideTabsWidth, tabDrag, tabDropOn,
 } from "../modules/browser";
 import { type Screen, screen, screenOfPointer, useScreen, viewOf } from "../shared/screens";
 import { sendWindow } from "./send";
@@ -38,7 +38,6 @@ import { WorkflowPanel } from "../modules/workflows";
 import { closeSession as closeDbSession, dbTitle, isProd } from "../modules/db";
 import { SIG_TEXT, sigOf } from "../modules/signals";
 import { askOf } from "../shared/sigs";
-import { hostHue, monogram } from "../shared/ui/favicons";
 import { ago } from "../shared/text/ago";
 
 /** Loads shorter than this (HMR, cache) show no line at all, so they don't flicker. Matches .loadbar's delay. */
@@ -244,7 +243,7 @@ export default function Canvas(props: { project: Project }) {
     const appBar = () => isBrowser && agentOf(tab)?.bar === "app";
     const bare = () => appBar() && !showAddr();
     const tipText = () => {
-      const r = rect();
+      const r = isBrowser ? { ...rect(), w: rect().w - sideTabsWidth(tab, rect().w) } : rect();
       if (bare()) return <>{Math.round(r.w)} × {Math.max(0, Math.round(r.h - BAR))} <span>px</span></>;
       if (isBrowser) {
         const favs = owner().favs.length ? FAVS : 0;
@@ -290,6 +289,9 @@ export default function Canvas(props: { project: Project }) {
       closePage(pg);
     };
     const newPage = () => addPage(owner().id, id, "", { show: true });
+    /** The pages are listed down the side (Side Tabs) rather than in the title bar. */
+    const side = () => isBrowser && tab.tabsAt === "side";
+    const tabsProps = () => ({ project: owner(), tab, shown: pageId(), title: pageTitle, dots: pageDots(), onClose: closeTabPage });
 
     const blank = () => !url() || url() === "about:blank";
     /** The shown page's address, for the address field. */
@@ -301,7 +303,7 @@ export default function Canvas(props: { project: Project }) {
      */
     /** The History view is open in place of the page. */
     const [hist, setHist] = createSignal(false);
-    /** While the address field's list is open the page's webview hides and its picture shows instead. */
+    /** While the address field's list or the folded Side Tabs are open over the page, its webview hides and its picture shows instead. */
     const [covering, setCovering] = createSignal(false);
     const [picture, setPicture] = createSignal<string>();
     let coverRun = 0;
@@ -314,7 +316,7 @@ export default function Canvas(props: { project: Project }) {
         setTimeout(() => run === coverRun && setPicture(undefined), PICTURE_LINGER);
         return;
       }
-      if (blank() || held() || hist() || !nativeBrowsers) return setCovering(true);
+      if (blank() || held() || hist() || !nativeBrowsers) return void setCovering(true);
       const src = await pagePicture(pageId());
       if (src) {
         const img = new Image();
@@ -324,6 +326,16 @@ export default function Canvas(props: { project: Project }) {
       if (run !== coverRun) return;
       setPicture(src);
       setCovering(true);
+    };
+    /** What lies over the page now. A second one finds it covered already: a hidden page has no picture to take. */
+    const covers = new Set<"address" | "tabs">();
+    let covered: Promise<void> = Promise.resolve();
+    const cover = (by: "address" | "tabs", on: boolean) => {
+      const was = covers.size > 0;
+      if (on) covers.add(by);
+      else covers.delete(by);
+      if (was !== covers.size > 0) covered = coverPage(!was);
+      return covered;
     };
     /** Remote projects: the page's tunnel is opening or failed, so the window shows that instead of the webview. */
     const held = () => (blank() ? undefined : heldBy(pageId()));
@@ -406,9 +418,10 @@ export default function Canvas(props: { project: Project }) {
     const browserKey = (act: string, inPage: boolean) => {
       const pages = tab.pages ?? [];
       const step = (d: number) => {
-        if (pages.length < 2) return;
-        const i = pages.findIndex((pg) => pg.id === pageId());
-        const next = pages[(i + d + pages.length) % pages.length].id;
+        const seen = pages.filter((pg) => pageSeen(tab, pg));
+        if (seen.length < 2) return;
+        const i = seen.findIndex((pg) => pg.id === pageId());
+        const next = seen[(i + d + seen.length) % seen.length].id;
         showPage(owner().id, id, next);
         // The page that was shown hides: the shown one takes the keyboard once it is placed.
         if (inPage) requestAnimationFrame(() => focusPage(next));
@@ -472,10 +485,21 @@ export default function Canvas(props: { project: Project }) {
       /** The workspace it would be sent to: a workspace button's, or the one on the other Screen. */
       let to: number | null = null;
       let btn: HTMLElement | null = null;
+      /** A browser window with one page is dragged as its tab: over another one's tabs, it joins that window. */
+      const lone = isBrowser && tab.pages?.length === 1 ? tab.pages[0] : undefined;
+      const asTab = lone && tabDrag(tab, lone.group ? { group: lone.group } : { page: lone.id }, mine, true);
+      let joins = false;
       setDrag({ id, dx: 0, dy: 0, dropId: null, ws: null });
 
       const move = (ev: PointerEvent) => {
         const q = local(ev.clientX, ev.clientY);
+        joins = asTab?.other(ev) === "into";
+        if (joins) {
+          btn?.classList.remove("target");
+          btn = to = dropId = null;
+          return void setDrag({ id, dx: q.x - start.x, dy: q.y - start.y, dropId, ws: to });
+        }
+        asTab?.end();
         const t = tiling();
         // The window under the pointer is the swap target.
         const hit = t.tabs.find((x, i) => {
@@ -497,13 +521,17 @@ export default function Canvas(props: { project: Project }) {
         setDrag({ id, dx: q.x - start.x, dy: q.y - start.y, dropId, ws: to });
       };
 
-      const up = () => {
+      const up = (ev: PointerEvent) => {
         barEl.removeEventListener("pointermove", move);
         barEl.removeEventListener("pointerup", up);
         barEl.removeEventListener("pointercancel", up);
         btn?.classList.remove("target");
+        joins &&= ev.type === "pointerup";
+        if (joins) asTab!.drop();
+        else asTab?.end();
         setBrowsersSuspended(false);
         setDrag(null);
+        if (joins) return;
         if (to !== null) {
           sendWindow(owner(), tab, to);
         } else if (dropId !== null) {
@@ -530,6 +558,7 @@ export default function Canvas(props: { project: Project }) {
           "sig-done": sigOf(tab) === "done",
           floating: dragging(),
           drop: dropping(),
+          tabdrop: isBrowser && tabDropOn(id),
           sizing: sized() === id,
           hidden: hidden(),
           peek: peek(),
@@ -585,37 +614,20 @@ export default function Canvas(props: { project: Project }) {
           </Show>}>
             {(a) => <span class="ast s-blocked" title={a().msg}><span class="sg s-blocked" />{SIG_TEXT.blocked} · {ago(a().at, "narrow", clock())}</span>}
           </Show>
-          <Show when={isBrowser && (tab.pages?.length ?? 0) > 1} fallback={<>{isBrowser && page() && <TabIcon pageId={pageId()} url={page()!.url} />}<span class="ttl">{title()}</span></>}>
-            <div class="ptabs" role="tablist">
-              <For each={tab.pages}>
-                {(pg) => (
-                  <div
-                    class="ptab"
-                    role="tab"
-                    classList={{ on: pg.id === pageId() }}
-                    aria-selected={pg.id === pageId()}
-                    title={`${browserInfo[pg.id]?.url || pg.url}${pageDots() ? ` · ${pageProfile(owner(), tab, pg).name}` : ""}`}
-                    onClick={() => showPage(owner().id, id, pg.id)}
-                    onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-                    onAuxClick={(e) => e.button === 1 && closeTabPage(pg.id)}
-                  >
-                    <Show when={pageDots()}>
-                      <i class="pdot" style={{ "--pc": profileColor(pageProfile(owner(), tab, pg)) }} />
-                    </Show>
-                    <TabIcon pageId={pg.id} url={pg.url}>
-                      <Show when={(consoleErrors[pg.id]?.length ?? 0) > 0 && app.settings.debugMenu && pg.id !== pageId()}>
-                        <i class="perr" title={`${consoleErrors[pg.id]!.length} console errors`} />
-                      </Show>
-                    </TabIcon>
-                    <span>{pageTitle(pg)}</span>
-                    <button title="Close tab" onClick={(e) => { e.stopPropagation(); closeTabPage(pg.id); }}><Icon name="x" size={12} /></button>
-                  </div>
-                )}
-              </For>
-            </div>
+          <Show when={isBrowser && !side() && ((tab.pages?.length ?? 0) > 1 || tab.groups?.length)} fallback={<>{isBrowser && !side() && page() && <TabIcon pageId={pageId()} url={page()!.url} />}<span class="ttl">{title()}</span></>}>
+            <TopTabs {...tabsProps()} />
           </Show>
-          <Show when={isBrowser}>
+          <Show when={isBrowser && !side()}>
             <button class="newtab" title="New tab" onClick={newPage}><Icon name="plus" size={14} /></button>
+          </Show>
+          <Show when={isBrowser && !bare()}>
+            <button
+              title={side() ? "Tabs across the top" : "Tabs down the side"}
+              aria-label={side() ? "Tabs across the top" : "Tabs down the side"}
+              onClick={() => setTabsAt(owner().id, id, !side())}
+            >
+              <Icon name={side() ? "panel-top" : "panel-left"} size={13} />
+            </button>
           </Show>
           <Show when={appBar()}>
             <button title={showAddr() ? "Hide the address bar" : "Show the address bar"} onClick={() => setShowAddr(!showAddr())}>
@@ -687,7 +699,7 @@ export default function Canvas(props: { project: Project }) {
                   room={rect().h - BAR - NAV - 14}
                   ref={(el) => (inputEl = el)}
                   onGo={open}
-                  onOpen={(on) => void coverPage(on)}
+                  onOpen={(on) => void cover("address", on)}
                 />
                 <button
                   class="star"
@@ -749,6 +761,10 @@ export default function Canvas(props: { project: Project }) {
             <Show when={!bare()}>
               <FavBar projectId={owner().id} favs={owner().favs} url={url()} onOpen={open} />
             </Show>
+            <div class="pgrow">
+            <Show when={side()}>
+              <SideTabs {...tabsProps()} room={rect().w} onNew={newPage} cover={(on) => cover("tabs", on)} />
+            </Show>
             <div class="page" ref={pageEl}>
               <Show when={picture()}>{(src) => <img class="pagepic" classList={{ dim: covering() }} src={src()} alt="" />}</Show>
               <Show when={hist()}>
@@ -765,6 +781,7 @@ export default function Canvas(props: { project: Project }) {
               <Show when={!nativeBrowsers && url() && !held() && !hist() ? `${pageId()}|${browserInfo[pageId()]?.rev ?? 0}|${browserInfo[pageId()]?.src ?? url()}` : false} keyed>
                 {(k) => <iframe class="frame" src={k.split("|").slice(2).join("|")} title={url()} />}
               </Show>
+            </div>
             </div>
           </>
         ) : isIssues ? (
@@ -878,7 +895,8 @@ export function requestClose(tabId: string): void {
   const p = ownerOf(tabId);
   const index = p ? p.tabs.findIndex((t) => t.id === tabId) : -1;
   if (!p || index < 0) return;
-  const tab: Tab = { ...p.tabs[index], pages: p.tabs[index].pages?.map((pg) => ({ ...pg })) };
+  const { pages, groups } = p.tabs[index];
+  const tab: Tab = { ...p.tabs[index], pages: pages?.map((pg) => ({ ...pg })), ...(groups ? { groups: groups.map((g) => ({ ...g })) } : {}) };
   // Read the title first: removeTab drops the live entry.
   const title =
     tab.kind === "browser" ? browserInfo[activePage(tab)?.id ?? ""]?.title
@@ -893,31 +911,5 @@ export function requestClose(tabId: string): void {
       undo: () => restoreTab(p.id, tab, index),
     },
     () => (tab.kind === "browser" ? (closeBrowser(tab), forgetDownloads(tabId)) : isTerminal(tab) ? closeSession(tabId) : tab.kind === "editor" ? dropEditor(tabId) : tab.kind === "db" ? closeDbSession(tabId) : tab.kind === "docker" ? closeDockerWindow(tabId) : undefined),
-  );
-}
-
-/** A browser page's site icon: a spinner while it loads, the site's icon, or else the host's
- *  letter (a globe for a new tab). `children` sit on its corner (the console error dot). */
-function TabIcon(props: { pageId: string; url: string; children?: JSX.Element }) {
-  const info = () => browserInfo[props.pageId];
-  const addr = () => info()?.url || props.url;
-  /** The icon that failed to load; a different one is tried again. */
-  const [broken, setBroken] = createSignal("");
-  return (
-    <span class="tfav">
-      <Switch
-        fallback={
-          <Show when={monogram(addr())} fallback={<Icon name="globe" size={13} />}>
-            <i class="mono" style={{ "--mh": hostHue(addr()) }}>{monogram(addr())}</i>
-          </Show>
-        }
-      >
-        <Match when={info()?.loading}><i class="spin" /></Match>
-        <Match when={info()?.icon && info()!.icon !== broken() && info()!.icon}>
-          {(icon) => <img src={icon()} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => setBroken(icon())} />}
-        </Match>
-      </Switch>
-      {props.children}
-    </span>
   );
 }

@@ -17,7 +17,7 @@ import { openSettings } from "../../shared/nav";
 import { flash } from "../../shared/ui/ui";
 import { isEnter } from "../../shared/ui/enterkey";
 import { Popover } from "../../shared/ui/Popover";
-import { OnOff, Section, Setting } from "../../shared/ui/settings";
+import { OnOff, Section, Seg, Setting } from "../../shared/ui/settings";
 
 /** A profile's colour as a CSS value; the --p-* tokens are tuned for light and dark. */
 export const profileColor = (p: Profile) => `var(--p-${p.color})`;
@@ -428,6 +428,16 @@ function HistorySection() {
   );
 }
 
+/** Settings › Browser: where new windows list their pages. */
+const TabsSetting = () => (
+  <Setting
+    label="Tabs" keywords="vertical side top browser column strip groups"
+    desc="Where new browser windows list their pages: across the title bar, or down the side as in the sidebar. Any window can change this from the button in its title bar."
+  >
+    <Seg label="Tabs" value={!!app.settings.sideTabs} items={[[false, "Top", undefined, "panel-top"], [true, "Side", undefined, "panel-left"]]} set={(on) => setSettings({ sideTabs: on ? true : undefined })} />
+  </Setting>
+);
+
 export function BrowserPage() {
   onCleanup(() => setFresh(null));
   return (
@@ -436,6 +446,8 @@ export function BrowserPage() {
     <Show
       when={nativeBrowsers && profilesSupported()}
       fallback={
+        <>
+        <Section title="Windows"><TabsSetting /></Section>
         <Section title="Profiles">
           <Setting
             label="Profiles" keywords="cookies sign-in login passwords"
@@ -446,9 +458,11 @@ export function BrowserPage() {
             }
           />
         </Section>
+        </>
       }
     >
       <Section title="Windows">
+        <TabsSetting />
         <Setting
           label="Each page its own profile" keywords="browser tab profile new window"
           desc="New windows give each page its own profile. Off, a window's pages share one. Any window can change this from the avatar in its address bar."

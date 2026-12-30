@@ -18,7 +18,7 @@ import { toggleSidebar } from "./Sidebar";
 import { closeNewWorktree, newWorktreeOpen, openNewWorktree } from "../modules/worktrees";
 import { closeCtxMenu, ctxMenuOpen } from "../shared/ui/ctxmenu";
 import {
-  closeFavEdit, favEditOpen, closeTunnelPop, tunnelPopOpen, closeProfileMenu, profileMenuOpen, closeDebugMenu,
+  closeFavEdit, favEditOpen, closeGroupEdit, groupEditOpen, closeTunnelPop, tunnelPopOpen, closeProfileMenu, profileMenuOpen, closeDebugMenu,
   debugMenuOpen, closeExtensionMenu, extensionMenuOpen, closeDownloadMenu, downloadMenuOpen, browserKeys, focusApp, nativeBrowsers, pageOfLabel,
 } from "../modules/browser";
 import { openIssuePanel } from "../modules/issues";
@@ -265,6 +265,7 @@ function onKey(e: KeyboardEvent) {
     else if (leftoversOpen()) closeLeftovers();
     else if (tabMenuOpen()) closeTabMenu();
     else if (favEditOpen()) closeFavEdit();
+    else if (groupEditOpen()) closeGroupEdit();
     else if (tunnelPopOpen()) closeTunnelPop();
     else if (profileMenuOpen()) closeProfileMenu();
     else if (debugMenuOpen()) closeDebugMenu();

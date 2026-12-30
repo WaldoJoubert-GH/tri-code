@@ -68,6 +68,16 @@ listen<Event>("browser-download", (e) => {
   }
 }).catch((e) => console.warn("listen browser-download failed:", e));
 
+/** Pages went to another window: their downloads go along, so a running one is followed there. */
+export function moveDownloads(pageIds: string[], from: string, to: string): void {
+  setDownloads(produce((all) => {
+    const mine = (d: Download) => pageIds.includes(d.pageId), moved = (all[from] ?? []).filter(mine);
+    if (!moved.length) return;
+    all[from] = all[from].filter((d) => !mine(d));
+    all[to] = [...moved, ...(all[to] ?? [])].sort((a, b) => b.id - a.id).slice(0, KEEP);
+  }));
+}
+
 /** A closed browser window's downloads go with it. */
 export function forgetDownloads(tabId: string): void {
   setDownloads(produce((all) => void delete all[tabId]));
