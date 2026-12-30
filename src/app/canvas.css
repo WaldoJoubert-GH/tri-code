@@ -101,15 +101,138 @@
 .ptabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; }
 /* + sits right after the last page tab; what follows it stays at the bar's right end */
 .ptabs + .newtab { margin-right: auto; }
-.ptab {
-  height: 22px; flex: 0 1 170px; min-width: 48px; display: flex; align-items: center; gap: 4px;
-  padding: 0 2px 0 8px; border-radius: calc(4px * var(--rk, 1)); color: var(--muted); font-size: calc(12px * var(--fk, 1)); cursor: default;
-}
-.ptab:hover { background: var(--hover); }
+.ptabs { position: relative; }
+/* A page's tab, or a Page Group's header, in the title bar or down the side (pagetabs.tsx) */
+.ptab, .phead { position: relative; display: flex; align-items: center; color: var(--muted); cursor: default; }
+.ptab:hover, .phead:hover { background: var(--hover); }
 .ptab.on { background: var(--raised); color: var(--text); }
-.ptab > span:not(.tfav) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ptab button { width: 18px; height: 18px; opacity: 0; }
-.ptab:hover button, .ptab.on button { opacity: 1; }
+.win .pt-main { flex: 1; width: auto; min-width: 0; height: 100%; display: flex; align-items: center; gap: 4px; padding: 0; color: inherit; background: none; text-align: left; line-height: inherit; border-radius: inherit; cursor: inherit; }
+.ptn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptc { flex: none; font-size: calc(11px * var(--fk, 1)); font-variant-numeric: tabular-nums; }
+.win .ptx { width: 18px; height: 18px; flex: none; display: grid; place-items: center; padding: 0; border-radius: calc(4px * var(--rk, 1)); color: var(--muted); opacity: 0; }
+.win .ptx:hover { background: var(--line); color: var(--text); }
+:is(.ptab, .phead):is(:hover, .on, :focus-within) .ptx { opacity: 1; }
+:is(.ptab, .pgrp).lifted { opacity: .45; }
+/* The tab a dragged one is held on, in the colour of the group they would make */
+.ptab.onto { background: color-mix(in srgb, var(--gc) 24%, var(--raised)); box-shadow: inset 0 0 0 2px var(--gc); }
+/* A browser window whose title bar dragged tabs are over: they go last in it */
+.win.tabdrop .bar { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); box-shadow: inset 0 0 0 2px var(--accent); }
+/* Dragged tabs outside their list: a small window under the pointer, or only their name (.window off) */
+.tabghost {
+  position: fixed; left: 0; top: 0; z-index: 200; pointer-events: none; display: flex; flex-direction: column; max-width: 260px; overflow: hidden;
+  border: 1px solid var(--gc, var(--line)); border-radius: calc(6px * var(--rk, 1)); background: var(--panel); color: var(--text);
+  box-shadow: 0 12px 32px -12px var(--shadow); font-size: calc(12px * var(--fk, 1)); white-space: nowrap;
+}
+.tabghost.window { width: 320px; height: 220px; max-width: none; border-color: var(--gc, var(--accent)); border-radius: calc(8px * var(--rk, 1)); opacity: .94; box-shadow: 0 24px 60px -16px var(--shadow); }
+.tgbar { flex: none; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 10px; }
+.tgbar b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.tgbar span:not(.tfav) { flex: none; margin-left: auto; color: var(--muted); font-size: calc(11px * var(--fk, 1)); }
+.tabghost svg { flex: none; color: var(--gc, var(--muted)); }
+.tgbody { display: none; }
+.tabghost.window .tgbar { border-bottom: 1px solid var(--line); }
+.tabghost.window .tgbody { flex: 1; min-height: 0; display: grid; place-items: center; background: var(--bg-solid); }
+.tgbody > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top left; }
+.tgbody > :is(.tfav, svg) { scale: 2; opacity: .7; }
+/* Where a dragged tab lands: the accent, or the colour of the group it would join */
+.pdrop { position: absolute; z-index: 3; pointer-events: none; background: var(--accent); border-radius: calc(2px * var(--rk, 1)); }
+.ptabs .pdrop { top: 0; bottom: 0; width: 2px; }
+.ptlist .pdrop { left: 6px; right: 6px; height: 2px; }
+
+.ptabs .ptab { height: 22px; flex: 0 1 170px; min-width: 48px; padding: 0 2px 0 8px; border-radius: calc(4px * var(--rk, 1)); font-size: calc(12px * var(--fk, 1)); }
+.ptabs .ptile { display: contents; }
+.ptabs .pgrp { display: contents; }
+.ptabs .pgrp.lifted > * { opacity: .45; }
+/* The tabs give way first, so a group's name stays readable */
+.ptabs .phead { flex: none; min-width: 26px; max-width: 130px; height: 18px; border-radius: calc(9px * var(--rk, 1)); background: var(--gc); color: var(--bg-solid); font-size: calc(11px * var(--fk, 1)); font-weight: 600; }
+.ptabs .phead:hover { filter: brightness(1.08); }
+.ptabs .phead .pt-main { gap: 3px; padding: 0 7px 0 4px; }
+.ptabs .phead .pt-main:hover { color: inherit; background: none; }
+.ptabs .phead svg { flex: none; }
+.ptabs .pgrp .ptab::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 0; border-bottom: 2px solid var(--gc); pointer-events: none; }
+
+/* Side Tabs: a column beside the page, or a strip of tiles that opens over it. Rows, tiles, the stem and
+   the bold border are the sidebar's (styles.css), whose sizes Density changes there. */
+.pgrow { flex: 1; min-height: 0; display: flex; position: relative; }
+.pgrow > .page { min-width: 0; }
+.ptcol { --row: 36px; --tile: 28px; --lead: 4px; --sub: 26px; --subtile: 22px; --off: 0px; --ring: 2px; flex: none; width: var(--col); position: relative; z-index: 4; }
+.ptcol.strip { width: 48px; }
+.ptcol.strip:not(.open) { --off: 4px; --ring: 2.5px; }
+.ptin {
+  position: absolute; inset: 0 auto 0 0; width: 100%; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel); border-right: 1px solid var(--line); transition: width var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.ptcol:not(.strip) .ptin { transition: none; }
+.ptcol.open .ptin { width: min(var(--col), var(--room) - 8px); box-shadow: 12px 0 32px -12px var(--shadow); }
+.pthd { flex: none; height: 30px; padding: 4px 6px 0 14px; display: flex; align-items: center; justify-content: space-between; }
+.pthd span { font-size: calc(12px * var(--fk, 1)); font-weight: 600; color: var(--muted); }
+.pthd .collapse { display: grid; place-items: center; padding: 0; }
+.ptlist { flex: 0 1 auto; min-height: 0; position: relative; overflow: hidden auto; scrollbar-width: none; padding: 4px 6px; scroll-padding: 8px; }
+.ptlist::-webkit-scrollbar { display: none; }
+.ptlist .ptab, .ptlist .phead { height: var(--row); padding-right: 4px; border-radius: calc(6px * var(--rk, 1)); color: var(--text); font-size: calc(13px * var(--fk, 1)); }
+.ptlist .pt-main { gap: 8px; padding-left: var(--lead); }
+.ptlist .ptile { position: relative; z-index: 1; width: var(--tile); height: var(--tile); flex: none; display: grid; place-items: center; border-radius: calc(7px * var(--rk, 1)); }
+/* Colour in the list means a group: a page on its own has a plain icon and a neutral row */
+.ptlist .phead .ptile { background: color-mix(in srgb, var(--gc) 22%, var(--raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gc) 45%, transparent); }
+.ptlist > .ptab .tfav { width: 18px; height: 18px; }
+.ptlist > .ptab .tfav :is(img, .mono) { width: 18px; height: 18px; }
+.ptlist > .ptab .tfav .mono { font-size: calc(10px * var(--fk, 1)); }
+.ptlist .ptc { color: var(--muted); }
+.ptlist .pgrp { position: relative; display: flex; flex-direction: column; gap: 1px; padding-bottom: 3px; }
+.ptlist .pgrp.bare:has(> .phead:last-child) { padding-bottom: 0; }
+.ptlist .pgrp:not(:has(> .phead:last-child))::before { content: ""; position: absolute; left: calc(var(--lead) + var(--tile) / 2); top: calc(var(--row) - 3px); bottom: calc(var(--sub) / 2 + 3px); border-left: 1px solid var(--line); }
+.ptlist .pgrp .ptab, .win .ptnew { height: var(--sub); font-size: calc(12px * var(--fk, 1)); }
+.ptlist .pgrp .ptab .pt-main, .win .ptnew { padding-left: calc(var(--lead) + (var(--tile) - var(--subtile)) / 2); }
+.ptlist .pgrp :is(.ptab, .ptnew) .ptile { width: var(--subtile); height: var(--subtile); border-radius: calc(5px * var(--rk, 1)); background: color-mix(in srgb, var(--gc) 24%, var(--panel)); border: 1px solid color-mix(in srgb, var(--gc) 55%, transparent); }
+.ptlist .pgrp .ptab.on { background: color-mix(in srgb, var(--gc) 16%, var(--raised)); }
+.ptlist .pgrp .ptab .tfav, .ptlist .pgrp .ptab .tfav :is(img, .mono) { width: 14px; height: 14px; }
+.win .ptnew { flex: none; width: 100%; display: flex; align-items: center; gap: 8px; border-radius: calc(6px * var(--rk, 1)); color: var(--muted); text-align: left; }
+.win .ptnew:hover { background: var(--hover); color: var(--text); }
+.ptlist .pgrp .ptnew .ptile { background: var(--panel); border: 1px dashed var(--line); }
+.ptadd { flex: none; width: auto; margin: 6px 6px 8px; }
+/* The strip: only the tiles, each where it is in the open list */
+.ptcol.strip:not(.open) :is(.pthd span, .ptn, .ptc, .ptx, .pdot, .ptadd .label) { display: none; }
+.ptcol.strip:not(.open) .pthd { justify-content: center; padding-inline: 6px; }
+.ptcol.strip:not(.open) .ptadd { justify-content: center; padding-inline: 0; }
+.ptcol.strip:not(.open) :is(.ptab, .phead) { padding-right: 0; }
+.ptcol.strip:not(.open) .ptab.on { background: none; }
+/* The shown page's one bold border, which slides to the next (.gliding) */
+.ptlist .ptab.on .ptn { font-weight: 700; }
+.ptlist:has(.on)::before {
+  content: ""; box-sizing: border-box; position: absolute; z-index: 2; pointer-events: none;
+  border: var(--ring) solid var(--accent); border-radius: calc(6px * var(--rk, 1));
+  position-anchor: --shown-page; top: calc(anchor(top) - var(--off)); left: calc(anchor(left) - var(--off)); right: calc(anchor(right) - var(--off));
+  height: calc(anchor-size(height) + 2 * var(--off));
+}
+.ptlist .ptab.on { anchor-name: --shown-page; }
+.ptcol.strip:not(.open) .ptab.on { anchor-name: none; }
+.ptcol.strip:not(.open) .ptab.on .ptile { anchor-name: --shown-page; }
+.ptcol.strip:not(.open) .ptlist:has(.on)::before { border-radius: calc(7px * var(--rk, 1) + var(--off)); }
+.ptcol.strip:not(.open) .ptlist:has(.pgrp .on)::before { border-radius: calc(5px * var(--rk, 1) + var(--off)); }
+:where(:root[data-motion="full"]) .ptlist.gliding::before {
+  transition: var(--dur-slow) var(--ease-out); transition-property: top, left, right, height, border-radius;
+}
+/* The border would hide the row's own focus ring, so that one sits inside it */
+.ptlist .pt-main:focus-visible { outline: none; }
+.ptlist :is(.ptab, .phead):has(> .pt-main:focus-visible) { outline: 2px solid var(--text); outline-offset: -4px; }
+/* Older macOS and WebKitGTK: the same border, drawn on the row, without the slide */
+@supports not (top: anchor(top)) {
+  .ptlist:has(.on)::before { content: none; }
+  .ptlist .ptab.on { box-shadow: inset 0 0 0 2px var(--accent); }
+  .ptcol.strip:not(.open) .ptab.on { box-shadow: none; }
+  .ptcol.strip:not(.open) .ptab.on .ptile { box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 4px var(--accent); }
+}
+/* A Page Group's name and colour */
+.grppop { width: 224px; }
+.grppop .fname { font: calc(13px * var(--fk, 1)) var(--ui); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: calc(4px * var(--rk, 1)); padding: 5px 8px; outline: none; user-select: text; }
+.grppop .fname:focus { border-color: var(--accent); }
+.grpcols { display: flex; justify-content: space-between; padding: 2px 0; }
+.grpcols button { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--gc); color: var(--bg-solid); }
+.grpcols button svg { stroke-width: 3; }
+.grpacts { display: grid; margin: 0 -8px -8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.grpacts button { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: calc(5px * var(--rk, 1)); color: var(--text); font-size: calc(12.5px * var(--fk, 1)); text-align: left; }
+.grpacts button svg { color: var(--muted); }
+.grpacts button:hover:not(:disabled) { background: var(--hover); }
+.grpacts button:disabled { opacity: .45; cursor: default; }
 
 /* Title-bar mark: the window's lucide icon, coloured by a terminal's status or a panel's kind. */
 .mark { color: var(--muted); }

@@ -40,7 +40,7 @@ import { loadIcons } from "../shared/ui/icons";
 import { installHotkeys } from "./hotkeys";
 import { installClipboardFallback } from "../shared/ui/clipboard";
 import {
-  openExternal, openExternalIn, openUrlInProject, setBrowsersOverlaid, setBrowsersSuspended, FavPopover, favEditOpen,
+  openExternal, openExternalIn, openUrlInProject, setBrowsersOverlaid, setBrowsersSuspended, FavPopover, favEditOpen, GroupPopover, groupEditOpen,
   TunnelPopover, tunnelPopOpen, ProfileMenu, profileMenuOpen, DebugMenu, debugMenuOpen, ExtensionMenu, extensionMenuOpen, DownloadMenu, downloadMenuOpen,
 } from "../modules/browser";
 import { Palette, paletteOpen, togglePalette } from "./Palette";
@@ -63,7 +63,7 @@ import {
 } from "../modules/issues";
 
 /** A menu, popover or dialog that can lie over a browser page is open. */
-const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || extensionMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || transferAskOpen() || envDialogOpen() || accountsOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
+const overlayOpen = () => holdMenuShown() || appearanceOpen() || settingsOpen() || tabMenuOpen() || ctxMenuOpen() || iconPickerOpen() || favEditOpen() || groupEditOpen() || tunnelPopOpen() || profileMenuOpen() || debugMenuOpen() || extensionMenuOpen() || downloadMenuOpen() || openProjectOpen() || linkDialogOpen() || transferAskOpen() || envDialogOpen() || accountsOpen() || newWorktreeOpen() || paletteOpen() || themeSwitchOpen() || themeDialogOpen() || aboutOpen() || askRestart() || signalsOpen() || feedbackOpen() || leftoversOpen() || mediaPopOpen();
 
 /** The toast, in the window in use. */
 function Toast() {
@@ -262,6 +262,7 @@ export default function App() {
         <ThemeSwitch />
         <ThemeDialog />
         <FavPopover />
+        <GroupPopover />
         <TunnelPopover />
         <ProfileMenu />
         <DebugMenu />

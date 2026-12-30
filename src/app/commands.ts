@@ -4,7 +4,7 @@
 
 import {
   ALL_SPACES, GAPS, Layout, Project, SPACES, Tab, activePage, activeProject, addTab, app, focusTab, focusedTab, goSpace, isPinned, spaceLabel, isRemote, live,
-  lastMinimised, minimiseTab, promote, setApp, setGap, setLayout, setMedia, setSettings, space, tabIcon, tabName, toggleMono, togglePin, visibleTabs, wsOf,
+  lastMinimised, minimiseTab, promote, setApp, setGap, setLayout, setMedia, setSettings, setTabsAt, space, tabIcon, tabName, toggleMono, togglePin, visibleTabs, wsOf,
 } from "../shared/state/state";
 import { secondOpen } from "../shared/screens";
 import { secondSupported, toggleSecond } from "./second/SecondWindow";
@@ -178,6 +178,10 @@ export function commands(p: Project | undefined = activeProject(), own = false):
         icon: space(p).mono === f.id ? "minimize-2" : "maximize-2", keys: capsOf("maximize"), run: () => maximize(p, f),
       });
       add({ id: "minimise", group: "Window", title: `Minimise ${windowTitle(f)}`, icon: "minus", keys: capsOf("minimise"), run: () => minimise(p, f) });
+      if (f.kind === "browser") {
+        const side = f.tabsAt === "side";
+        add({ id: "tabs-at", group: "Window", title: side ? "Tabs across the top" : "Tabs down the side", hint: `of ${windowTitle(f)}`, icon: side ? "panel-top" : "panel-left", run: () => setTabsAt(p.id, f.id, !side) });
+      }
       if (space(p).layout === "master") {
         add({ id: "main", group: "Window", title: `Make ${windowTitle(f)} main`, icon: "panel-left", keys: capsOf("main"), run: () => makeMain(p, f) });
       }

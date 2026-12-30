@@ -14,6 +14,7 @@ export { DebugButton, DebugMenu, closeDebugMenu, debugMenuOpen } from "./debugme
 export { DownloadBar, DownloadButton, DownloadMenu, closeDownloadMenu, downloadMenuOpen, forgetDownloads } from "./downloads";
 export { ExtensionButtons, ExtensionMenu, closeExtensionMenu, extensionMenuOpen, extensionsSupported } from "./extensions";
 export { FavBar, FavPopover, StartPage, closeFavEdit, favEditFor, favEditOpen, starPage } from "./favs";
+export { GroupPopover, SideTabs, TabIcon, TopTabs, closeGroupEdit, groupEditOpen, sideTabsWidth, tabDrag, tabDropOn } from "./pagetabs";
 export {
   BrowserPage, ProfileAvatar, ProfileMenu, closeProfileMenu, profileColor, profileMenuOpen, profilesInUse, toggleProfileMenu,
 } from "./profiles";

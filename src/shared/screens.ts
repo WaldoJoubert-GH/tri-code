@@ -58,6 +58,15 @@ export function screenOfPointer(e: PointerEvent, from: Screen): { screen: Screen
   if (x >= 0 && y >= 0 && x < w.outerWidth && y < w.outerHeight) return { screen: to, document: w.document };
 }
 
+/** Where a dragged pointer is, in the document of the Screen it is over: `from`'s, or the other one's. */
+export function pointerIn(e: PointerEvent, from: Screen): { screen: Screen; document: Document; x: number; y: number } {
+  const over = screenOfPointer(e, from);
+  if (!over) return { screen: from, document: documentOf(from), x: e.clientX, y: e.clientY };
+  // The OS window's frame: the same at the sides and the bottom, the rest is above the page.
+  const w = windowOf(over.screen), edge = (w.outerWidth - w.innerWidth) / 2;
+  return { ...over, x: e.screenX - w.screenX - edge, y: e.screenY - w.screenY - (w.outerHeight - w.innerHeight - edge) };
+}
+
 /** `instanceof`, for elements of either document. */
 export const isField = (el: Element | null | undefined): el is HTMLInputElement | HTMLTextAreaElement =>
   !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA");
