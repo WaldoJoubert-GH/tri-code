@@ -2,6 +2,13 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## 0.2.7 — 2026-12-31
+
+- Browser windows can list their tabs down the side instead of across the title bar. The button left of minimise switches a window, and Settings › Browser › Tabs sets it for new ones. Folded, or in a narrow window, the tabs are a strip that opens over the page when you point at it. ([#117](https://github.com/WaldoJoubert-GH/tri-code/pull/117))
+- Browser tabs can be grouped under a name and a colour: right-click a tab, or hold one over another and drop it there. A group can be folded, and its tabs stay together. ([#117](https://github.com/WaldoJoubert-GH/tri-code/pull/117))
+- Drag a browser tab or a whole group out of its window to give it a window of its own, or onto another browser window's tabs to move it there. The page doesn't reload. ([#117](https://github.com/WaldoJoubert-GH/tri-code/pull/117))
+- A project's background can be a GIF, an MP4 or WebM video (up to 500 MB), or a Wallpaper Engine video wallpaper, picked by its `project.json`. It plays without sound while tri-code is in front; Playback in the project's appearance changes that to Always or Paused. With Motion reduced it stays still unless you choose otherwise. Settings › Backup leaves background videos out of the exported file.
+
 ## 0.2.6 — 2026-12-29
 
 - The WhatsApp Window (`Alt+Shift+C`) shows your own chats beside your work, linked to your phone like WhatsApp Web. Reply, react, mention people, edit, delete, star and pin messages, send files, voice notes, polls and events, type a message into an agent's prompt or turn it into an issue. Several accounts share one list, and an account can hide its messages behind a PIN. It uses an unofficial client, and WhatsApp may suspend a number that uses one, so try it with a spare number first. ([#114](https://github.com/WaldoJoubert-GH/tri-code/pull/114))
